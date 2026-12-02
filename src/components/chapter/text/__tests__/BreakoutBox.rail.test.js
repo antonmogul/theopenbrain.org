@@ -14,6 +14,7 @@ import { computed, h } from "vue";
 import BreakoutBox from "../BreakoutBox.vue";
 import RailPart from "../RailPart.vue";
 import { RAIL_MIN_HEIGHT_QUERY } from "@/helper/exploreRail";
+import * as railHelpers from "@/helper/exploreRail";
 import { STAGE_DESKTOP_QUERY, STAGE_LAYER_ID } from "@/helper/stageLayer";
 
 vi.mock("gsap/ScrollTrigger", () => ({
@@ -205,6 +206,70 @@ describe("BreakoutBox rail", () => {
     expect(w.find(".bx-swipe-nav").exists()).toBe(false);
     expect(w.findAll(".bx-snap")).toHaveLength(0);
     w.unmount();
+  });
+
+  it("reopens Next when the content gains a page without resizing the phone viewport", async () => {
+    const originalObserver = globalThis.ResizeObserver;
+    const fitting = vi.spyOn(railHelpers, "fitRailColumns");
+    const observers = [];
+    globalThis.ResizeObserver = class {
+      targets = new Set();
+      constructor(callback) {
+        this.callback = callback;
+        observers.push(this);
+      }
+      observe(target) {
+        this.targets.add(target);
+      }
+      unobserve(target) {
+        this.targets.delete(target);
+      }
+      disconnect() {
+        this.targets.clear();
+      }
+    };
+    let w;
+    try {
+      w = mountBox();
+      await flushPromises();
+      const track = w.find("[data-rail-scroller]").element;
+      let contentWidth = 1875;
+      Object.defineProperty(track, "clientWidth", { value: 375 });
+      Object.defineProperty(track, "scrollWidth", { get: () => contentWidth });
+      track.getBoundingClientRect = () => ({ left: 0 });
+      track.scrollTo = vi.fn();
+      track.dispatchEvent(new Event("load"));
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await flushPromises();
+      track.scrollLeft = 1500;
+      track.dispatchEvent(new Event("scroll"));
+      await flushPromises();
+      expect(w.find(".bx-cue--more").element.disabled).toBe(true);
+
+      // A late column refit changes only the content wrapper, not the
+      // fixed 375px scroller and not the DOM tree or an image's load state.
+      contentWidth = 2250;
+      const fitCount = fitting.mock.calls.length;
+      const content = track.firstElementChild;
+      for (const observer of observers)
+        if (observer.targets.has(content))
+          observer.callback([{ target: content }]);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await flushPromises();
+      expect(track.dataset.railMax).toBe("1875");
+      expect(fitting).toHaveBeenCalledTimes(fitCount);
+      expect(w.findAll(".bx-snap")).toHaveLength(6);
+      expect(w.find(".bx-cue--more").element.disabled).toBe(false);
+      await w.find(".bx-cue--more").trigger("click");
+      expect(track.scrollTo).toHaveBeenLastCalledWith({
+        left: 1875,
+        behavior: "smooth",
+      });
+    } finally {
+      w?.unmount();
+      globalThis.ResizeObserver = originalObserver;
+      fitting.mockRestore();
+    }
   });
 
   it("offers the phone's two cues once there are pages to turn", async () => {
