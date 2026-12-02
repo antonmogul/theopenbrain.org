@@ -37,7 +37,12 @@
           class="ii-heading"
           :record="shellRecord"
         />
-        <img class="imageH object-contain" :src="imageUrl(paragraph.img)" />
+        <img
+          class="imageH object-contain"
+          :class="{ 'ii-screen-fit': paragraph.imgScreenFit }"
+          :src="imageUrl(paragraph.img)"
+          :alt="paragraph.imgAlt || paragraph.imgTitle || ''"
+        />
         <div
           v-if="paragraph?.imgCap"
           class="imgDesription text-justify break-before-all border-t border-black px-20 pr-28 py-4 pb-6 font-mono text-small w-full overflow-scroll"
@@ -74,7 +79,12 @@ const shellRecord = computed(() => ({
   title: props.paragraph.imgTitle || "",
   figureNumber: props.paragraph.imgNumber,
   caption: props.paragraph.imgCap || "",
-  images: [{ src: imageUrl(props.paragraph.img) }],
+  images: [
+    {
+      src: imageUrl(props.paragraph.img),
+      alt: props.paragraph.imgAlt || props.paragraph.imgTitle || "",
+    },
+  ],
 }));
 const numbered = computed(() => railFigureLabel(shellRecord.value) !== "");
 </script>
@@ -82,6 +92,10 @@ const numbered = computed(() => railFigureLabel(shellRecord.value) !== "");
 <style scoped>
 .ii-figure {
   width: 100%;
+}
+.ii-screen-fit {
+  width: 100%;
+  max-height: calc(100svh - 12rem);
 }
 /* The heading starts on the caption's left edge, in the block's own rules. */
 .ii-heading.figure-heading {

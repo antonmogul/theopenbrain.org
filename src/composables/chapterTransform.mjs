@@ -54,6 +54,8 @@ export function extractChapter1Meta(blocks) {
     }
     if (block.type === "image") {
       meta.img = block.src;
+      if (block.alt) meta.imgAlt = block.alt;
+      if (block.fit === "screen") meta.imgScreenFit = true;
       if (block.caption) meta.imgCap = block.caption;
       if (block.closed) meta.imgClosed = block.closed;
       if (block.wide) meta.imgWide = true; // FullBleed (OPENBRAIN-72)
