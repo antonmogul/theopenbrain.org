@@ -164,10 +164,14 @@ for (const { width, run } of Array.from({ length: repeat }, (_, index) =>
           "One wavelength, three numbers",
           "Three lights are enough",
           "Losing a channel",
-        ][i - 1]
+        ][i - 1],
+        { timeout: 1000 }
       );
-      await expect(part.locator(".rp-screen")).toBeVisible();
-      await expect(part).toBeInViewport({ ratio: width === 375 ? 0.9 : 0.5 });
+      await expect(part.locator(".rp-screen")).toBeVisible({ timeout: 1000 });
+      await expect(part).toBeInViewport({
+        ratio: width === 375 ? 0.9 : 0.5,
+        timeout: 1000,
+      });
       if (width === 375)
         await expect
           .poll(() =>
@@ -215,7 +219,7 @@ for (const { width, run } of Array.from({ length: repeat }, (_, index) =>
               name: left >= 0 ? "Explore more" : "Previous",
               exact: true,
             })
-            .click();
+            .click({ timeout: 1000 });
           await expect(part).toBeInViewport({ ratio: 0.9, timeout: 1000 });
         }
         // Loading can refit preceding prose. Retry navigation AND these
