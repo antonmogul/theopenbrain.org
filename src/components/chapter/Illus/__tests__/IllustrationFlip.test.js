@@ -15,6 +15,12 @@ afterEach(() => {
 });
 
 describe("IllustrationFlip", () => {
+  it("uses the original video selected by the figure record", () => {
+    wrapper = mount(IllustrationFlip, {
+      props: { animation: { ...RECORD, videoSrc: "/original-cow.mp4" } },
+    });
+    expect(wrapper.get("source").attributes("src")).toBe("/original-cow.mp4");
+  });
   it("is sized for the pane by default", () => {
     wrapper = mount(IllustrationFlip, { props: { animation: RECORD } });
     expect(wrapper.classes()).not.toContain("flip-figure--inline");

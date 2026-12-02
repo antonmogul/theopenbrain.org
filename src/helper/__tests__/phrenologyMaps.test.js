@@ -51,6 +51,38 @@ describe("phrenologyMaps", () => {
     expect(mapOutlines(SVG)).toHaveLength(6);
   });
 
+  it.each([23, 25])(
+    "keeps front organ %i bilateral in the outlines, targets and 3D picking",
+    (n) => {
+      const svg = readFileSync(
+        "public/publicAssets/images/phrenology/regions-front.svg",
+        "utf8"
+      );
+      const regions = regionShapes(svg).filter((r) => r.n === n);
+      expect(regions.map((r) => r.part)).toEqual([1, 2]);
+      const [left, right] = regions.map((r) => r.d[0]);
+      // Matching Bezier commands and reflected control/end points define
+      // precisely the same curve on opposite sides of the 750px map.
+      expect(right.match(/[A-Za-z]/g)).toEqual(left.match(/[A-Za-z]/g));
+      const coords = (d) => d.match(/-?\d+(?:\.\d+)?/g).map(Number);
+      const l = coords(left),
+        r = coords(right);
+      expect(r).toHaveLength(l.length);
+      l.forEach((v, i) => expect(r[i]).toBeCloseTo(i % 2 ? v : 750 - v, 8));
+      const outlines = mapOutlines(svg);
+      const picking = new DOMParser().parseFromString(
+        idMarkup(svg),
+        "image/svg+xml"
+      );
+      for (const region of regions) {
+        expect(outlines).toContain(region.d[0]);
+        const hit = picking.getElementById(region.key);
+        expect(hit.getAttribute("d")).toBe(region.d[0]);
+        expect(hit.getAttribute("fill")).toBe(`rgb(${n},${region.part},0)`);
+      }
+    }
+  );
+
   it.each([
     ["side", 31, 1],
     ["back", 5, 2],

@@ -67,7 +67,7 @@ describe("BreakoutBox treatment", () => {
     expect(aside.attributes("data-treatment")).toBe("pale");
     expect(aside.classes()).not.toContain("bx--panel");
     expect(aside.classes()).not.toContain("bx--dark");
-    expect(w.find(".bx-badge").text()).toBe("B");
+    expect(w.find(".bx-badge").exists()).toBe(false);
     expect(w.find(".bx-kicker").exists()).toBe(false);
     expect(w.find("[data-box-label]").classes()).toContain("sr-only");
   });
@@ -107,7 +107,7 @@ describe("BreakoutBox treatment", () => {
       props: { treatment: "pale" },
     });
     expect(prop.find("aside.bx").attributes("data-treatment")).toBe("pale");
-    expect(prop.find(".bx-badge").exists()).toBe(true);
+    expect(prop.find(".bx-badge").exists()).toBe(false);
   });
 
   it("marks the lighter dark plate as a dark panel and the chapter panel as a panel on colour", () => {
