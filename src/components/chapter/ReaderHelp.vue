@@ -29,19 +29,14 @@ import MotionSwitch from "@/components/settings/MotionSwitch.vue";
 import CloseIcon from "@/icons/custom/CloseIcon.vue";
 
 defineProps({
-  /* Signed in: offer Info, Notebook and Chat. */
+  /* Signed in: offer the Notebook and the Study partner. Info left the reader (Stuart, 1 Dec 2026); it moves to the dashboard. */
   tools: { type: Boolean, default: false },
-  /* The tab the reader's panel is showing: "info" | "notebook" | "chat". */
+  /* The tab the reader's panel is showing: "notebook" | "chat". */
   activeTool: { type: String, default: null },
 });
 defineEmits(["close", "tool"]);
 
 const TOOLS = [
-  {
-    key: "info",
-    title: "Info",
-    body: "This chapter: its sections, your progress, the references.",
-  },
   {
     key: "notebook",
     title: "Notebook",

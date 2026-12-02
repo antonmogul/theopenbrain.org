@@ -5,7 +5,6 @@ import { useReaderSidebar } from "@/composables/useReaderSidebar";
 import { useDraggablePanel } from "@/composables/useDraggablePanel";
 import { useAuth } from "@/composables/useAuth";
 import { PEEK_H } from "@/helper/chapterTimeline";
-import InfoTab from "./sidebar/InfoTab.vue";
 import CloseIcon from "@/icons/custom/CloseIcon.vue";
 import NotebookTab from "./sidebar/NotebookTab.vue";
 import ChatTab from "./sidebar/ChatTab.vue";
@@ -61,7 +60,6 @@ const {
 });
 
 const tabs = [
-  { key: "info", label: "Info" },
   { key: "notebook", label: "Notebook" },
   { key: "chat", label: "Study partner" },
 ].filter((tool) => tool.key !== "chat" || studyPartnerEnabled);
@@ -269,9 +267,8 @@ function demoModalTitle() {
           tabindex="0"
         >
           <KeepAlive include="ChatTab">
-            <InfoTab v-if="activeTab === 'info'" />
             <NotebookTab
-              v-else-if="activeTab === 'notebook'"
+              v-if="activeTab !== 'chat' || !studyPartnerEnabled"
               :module-id="moduleId"
             />
             <ChatTab
