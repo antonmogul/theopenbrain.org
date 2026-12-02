@@ -50,6 +50,18 @@ afterEach(() => {
 });
 
 describe("InlineImages", () => {
+  it.each([true, false])(
+    "keeps the authored alt text at narrow=%s",
+    async (narrow) => {
+      await mountImage(
+        { ...PARAGRAPH, imgAlt: "Foveal pit in cross-section" },
+        narrow
+      );
+      expect(wrapper.get("img").attributes("alt")).toBe(
+        "Foveal pit in cross-section"
+      );
+    }
+  );
   it("is the bare figure shell below the two-column reader", async () => {
     await mountImage(PARAGRAPH, true);
     expect(wrapper.find("[data-inline-image]").exists()).toBe(true);
