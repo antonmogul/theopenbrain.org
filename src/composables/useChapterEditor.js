@@ -139,6 +139,8 @@ export function useChapterEditor(slug) {
         `paragraphs?id=eq.${paragraphId}&select=content,content_text`
       );
       if (!stored) throw new Error("This paragraph no longer exists.");
+      if (JSON.stringify(stored.content?.blocks) === JSON.stringify(blocks))
+        return;
       await patchParagraph(paragraphId, {
         content: withBlocks(stored.content, blocks),
         content_text: blocksToPlainText(blocks),
@@ -738,8 +740,8 @@ export function useChapterEditor(slug) {
         image_file_url: m.image_file_url ?? null,
         config: m.config ?? {},
       };
-      const frames = images.map(({ src, alt, caption: c }) => ({
-        src,
+      const frames = images.map(({ alt, caption: c, ...frame }) => ({
+        ...frame,
         ...(alt ? { alt } : {}),
         ...(c ? { caption: c } : {}),
       }));

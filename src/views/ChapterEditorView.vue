@@ -920,7 +920,8 @@ onMounted(async () => {
 
         <p v-if="isPublished" class="ce-live-note">
           This chapter is published: saved edits reach readers straight away.
-          Every save can be undone.
+          Undo keeps the last 20 changes while this page stays open. There is no
+          saved draft or version to restore after leaving the page.
         </p>
 
         <section
@@ -1110,16 +1111,21 @@ onMounted(async () => {
                 'is-subhead': p.is_subsection_header,
               }"
             >
-              <ParagraphEditor
-                hover-images
-                @hover-image="openHover"
-                v-if="editingId === p.id"
-                :blocks="p.content?.blocks || []"
-                :saving="ed.saving.value"
-                :error="editError"
-                @save="(blocks) => save(p, blocks)"
-                @cancel="editingId = null"
-              />
+              <template v-if="editingId === p.id">
+                <ParagraphEditor
+                  hover-images
+                  @hover-image="openHover"
+                  :blocks="p.content?.blocks || []"
+                  :saving="ed.saving.value"
+                  :error="editError"
+                  @save="(blocks) => save(p, blocks)"
+                  @cancel="editingId = null"
+                />
+                <p v-if="p.content?.explore" role="status">
+                  Explore card copy cannot be edited here. It is kept unchanged
+                  when you edit this paragraph.
+                </p>
+              </template>
               <template v-else>
                 <div
                   class="ce-block-view"
@@ -1635,6 +1641,7 @@ onMounted(async () => {
 <style scoped>
 .ce {
   min-height: 100vh;
+  overflow-x: clip;
   background: rgb(var(--color-bg));
   color: rgb(var(--color-ink));
 }
@@ -1748,6 +1755,7 @@ onMounted(async () => {
 }
 .ce-main {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 48px;
   min-width: 0;
 }
@@ -1795,6 +1803,8 @@ onMounted(async () => {
 }
 .ce-section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 6px;
   scroll-margin-top: 88px;
 }
@@ -1887,6 +1897,8 @@ onMounted(async () => {
 }
 .ce-block {
   position: relative;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 /* Blocks inside a subsection hang off a rule from its heading (OPENBRAIN-70). */
 .ce-block.is-subhead {
@@ -1928,6 +1940,7 @@ onMounted(async () => {
 }
 .ce-block {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 .ce-tools {
   position: absolute;

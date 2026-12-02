@@ -4,11 +4,10 @@
  * blocksToDoc(blocks) → ProseMirror JSON in the schema from ./schema.js
  * docToBlocks(doc)    → blocks, the inverse
  *
- * Round trip: docToBlocks(blocksToDoc(b)) equals normalizeBlocks(b), where
- * normalizing only merges adjacent text runs, drops empty ones, and
- * re-serializes inline HTML (quote style, attribute order). Structured
- * blocks come back identical, key for key. Tested against every production
- * paragraph in __tests__/fixtures.
+ * A no-edit round trip returns the original blocks exactly. Nodes retain
+ * their source blocks as editor-only attributes; editing a node serializes
+ * its changed fields while keeping unknown metadata and untouched siblings.
+ * Inline formatting may normalize equivalent HTML after an edit.
  */
 import {
   getSchema,
@@ -63,7 +62,7 @@ function inlineGroupHtml(group) {
     .map((b) => {
       if (INLINE_RUN.has(b.type)) return b.content || "";
       if (b.type === "citation_ref")
-        return `<sup class="citation-ref" data-ref="${esc(b.number)}">${esc(b.number)}</sup>`;
+        return `<sup class="citation-ref" data-block-ref data-ref="${esc(b.number)}">${esc(b.number)}</sup>`;
       const cap =
         b.caption === undefined ? "" : ` data-caption="${esc(b.caption)}"`;
       return `<span class="figure-ref" data-figure="${esc(b.number ?? "")}"${cap}>x</span>`;
@@ -85,6 +84,7 @@ export function blocksToDoc(blocks) {
     if (!group.length) return;
     content.push({
       type: "paragraph",
+      attrs: { sourceBlocks: group },
       content: htmlToInline(inlineGroupHtml(group)),
     });
     group = [];
@@ -120,6 +120,12 @@ export function blocksToDoc(blocks) {
           content: [{ type: "paragraph", content: htmlToInline(item) }],
         })),
       });
+    } else if (b.type === "reference" || b.type === "footnote") {
+      content.push({
+        type: "richBlock",
+        attrs: { block: b },
+        content: htmlToInline(b.content),
+      });
     } else if (b.type === "image") {
       content.push({
         type: "imageBlock",
@@ -138,6 +144,8 @@ export function blocksToDoc(blocks) {
     } else {
       content.push({ type: "blockAtom", attrs: { block: b } });
     }
+    const node = content[content.length - 1];
+    node.attrs = { ...node.attrs, sourceBlocks: [b] };
   }
   flush();
   if (!content.length) content.push({ type: "paragraph" });
@@ -155,7 +163,8 @@ function firstParagraphInline(node) {
 
 function compact(attrs) {
   const out = {};
-  for (const [k, v] of Object.entries(attrs || {})) if (v !== null) out[k] = v;
+  for (const [k, v] of Object.entries(attrs || {}))
+    if (v !== null && k !== "sourceBlocks") out[k] = v;
   return out;
 }
 
@@ -163,6 +172,15 @@ function compact(attrs) {
 export function docToBlocks(doc) {
   const blocks = [];
   for (const node of doc?.content || []) {
+    const original = node.attrs?.sourceBlocks;
+    if (original) {
+      const initial = blocksToDoc(original).content[0];
+      if (JSON.stringify(node) === JSON.stringify(initial)) {
+        blocks.push(...original);
+        continue;
+      }
+    }
+    const start = blocks.length;
     if (node.type === "paragraph") {
       let run = [];
       const flushRun = () => {
@@ -171,7 +189,7 @@ export function docToBlocks(doc) {
         run = [];
       };
       for (const child of node.content || []) {
-        if (child.type === "citationRef") {
+        if (child.type === "citationRef" && !child.attrs.inlineHtml) {
           flushRun();
           blocks.push({ type: "citation_ref", number: child.attrs.number });
         } else if (child.type === "figureRef") {
@@ -211,8 +229,19 @@ export function docToBlocks(doc) {
       blocks.push({ type: "image", ...compact(node.attrs) });
     } else if (node.type === "widgetBlock") {
       blocks.push({ type: "widget", ...compact(node.attrs) });
+    } else if (node.type === "richBlock" && node.attrs?.block) {
+      blocks.push({ ...node.attrs.block, content: inlineToHtml(node.content) });
     } else if (node.type === "blockAtom" && node.attrs?.block) {
       blocks.push(node.attrs.block);
+    }
+    // Editing known fields must keep newer block keys (e.g. railPart,
+    // kicker and gallery layout) that have no editor control yet.
+    if (
+      original?.length === 1 &&
+      blocks.length === start + 1 &&
+      original[0].type === blocks[start].type
+    ) {
+      blocks[start] = { ...original[0], ...blocks[start] };
     }
   }
   return blocks;
