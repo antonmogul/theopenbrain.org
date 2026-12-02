@@ -592,6 +592,10 @@ onBeforeUnmount(() => {
       <span class="edit-bar-status" :class="{ 'is-saving': saving }">{{
         savedLabel
       }}</span>
+      <span v-if="module?.status === 'published'" class="edit-bar-status"
+        >Save changes the live chapter. Undo lasts while this page stays
+        open.</span
+      >
       <button
         v-if="editUndo.length"
         type="button"

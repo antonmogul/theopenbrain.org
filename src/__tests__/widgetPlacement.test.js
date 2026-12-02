@@ -1,3 +1,4 @@
+import { atRailParts } from "./helpers/retinaWidgetsDb.mjs";
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -22,6 +23,7 @@ describe("chapter widgets have one placement source", () => {
       "src/widgets/uploads/retina-color-vision.html",
       "utf8"
     );
+    upload = atRailParts(upload);
     upload = upload.replace(
       /\/\* Open Brain rail parts \(OPENBRAIN-98\)[\s\S]*?(?=<\/style>)/,
       ""

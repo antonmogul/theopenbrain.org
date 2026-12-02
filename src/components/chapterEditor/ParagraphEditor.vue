@@ -6,10 +6,12 @@
  * blocks are cards. Emits `save` with the new blocks (docToBlocks) or
  * `cancel`; Cmd/Ctrl+S saves, Esc cancels.
  */
-import { onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, ref } from "vue";
 import { useEditor, EditorContent, VueNodeViewRenderer } from "@tiptap/vue-3";
+import { Selection } from "@tiptap/pm/state";
 import { chapterExtensions } from "@/editor/schema";
 import { blocksToDoc, docToBlocks } from "@/editor/blocks";
+import { chapterLockReason } from "@/editor/safety";
 import InlineChip from "./nodes/InlineChip.vue";
 import BlockCard from "./nodes/BlockCard.vue";
 
@@ -31,8 +33,10 @@ const VIEWS = {
 };
 
 const dirty = ref(false);
+const serializationError = ref("");
+const lockReason = computed(() => chapterLockReason(props.blocks));
 const editor = useEditor({
-  content: blocksToDoc(props.blocks),
+  content: blocksToDoc(lockReason.value ? [] : props.blocks),
   extensions: chapterExtensions().map((ext) =>
     VIEWS[ext.name]
       ? ext.extend({
@@ -42,8 +46,19 @@ const editor = useEditor({
         })
       : ext
   ),
-  autofocus: "end",
-  onUpdate: () => (dirty.value = true),
+  // TipTap's delayed autofocus command holds a transaction while native
+  // mobile focus can synchronously change selection. Focus first, then use
+  // the current state so opening an editor cannot apply a stale transaction.
+  autofocus: false,
+  onCreate: ({ editor }) => {
+    editor.view.focus();
+    const { state } = editor;
+    editor.view.dispatch(state.tr.setSelection(Selection.atEnd(state.doc)));
+  },
+  onUpdate: () => {
+    dirty.value = true;
+    serializationError.value = "";
+  },
   editorProps: {
     handleKeyDown: (_view, event) => {
       if ((event.metaKey || event.ctrlKey) && event.key === "s") {
@@ -62,8 +77,26 @@ const editor = useEditor({
 });
 
 function save() {
-  if (!editor.value) return;
-  emit("save", docToBlocks(editor.value.getJSON()));
+  if (!editor.value || props.saving || lockReason.value) return;
+  try {
+    const blocks = docToBlocks(editor.value.getJSON());
+    const references = (list) =>
+      list
+        .filter((b) => ["reference", "footnote"].includes(b.type))
+        .map((b) => [b.type, b.number]);
+    if (
+      JSON.stringify(references(props.blocks)) !==
+      JSON.stringify(references(blocks))
+    ) {
+      serializationError.value =
+        "Reference numbers and entry structure cannot be changed here. Edit the words within the existing entry, or undo your last change.";
+      return;
+    }
+    emit("save", blocks);
+  } catch {
+    serializationError.value =
+      "This change cannot be safely saved. Undo your last change or cancel; the chapter has not been changed.";
+  }
 }
 
 const run = (fn) => () => fn(editor.value?.chain().focus())?.run();
@@ -151,13 +184,15 @@ defineExpose({ save });
 
 <template>
   <div class="pe">
-    <div class="pe-toolbar" role="toolbar" aria-label="Formatting">
+    <p v-if="lockReason" class="pe-error" role="alert">{{ lockReason }}</p>
+    <div v-else class="pe-toolbar" role="toolbar" aria-label="Formatting">
       <button
         v-for="t in tools"
         :key="t.label"
         type="button"
         :title="t.title"
         :class="{ active: isActive(t) }"
+        :disabled="!!t.node && editor?.isActive('richBlock')"
         @mousedown.prevent="t.cmd()"
       >
         {{ t.label }}
@@ -183,10 +218,12 @@ defineExpose({ save });
       <span class="pe-hint">Cmd+S to save · Esc to cancel</span>
     </div>
 
-    <EditorContent :editor="editor" class="pe-content" />
+    <EditorContent v-if="!lockReason" :editor="editor" class="pe-content" />
 
     <div class="pe-footer">
-      <p v-if="error" class="pe-error" role="alert">{{ error }}</p>
+      <p v-if="error || serializationError" class="pe-error" role="alert">
+        {{ error || serializationError }}
+      </p>
       <span class="pe-spacer" />
       <button type="button" class="pe-btn" @click="emit('cancel')">
         Cancel
@@ -194,7 +231,7 @@ defineExpose({ save });
       <button
         type="button"
         class="pe-btn pe-btn--solid"
-        :disabled="saving || !dirty"
+        :disabled="saving || !dirty || !!lockReason"
         @click="save"
       >
         {{ saving ? "Saving…" : "Save" }}
@@ -205,6 +242,7 @@ defineExpose({ save });
 
 <style scoped>
 .pe {
+  min-width: 0;
   border: 1px solid rgb(var(--color-accent) / 0.45);
   border-radius: 8px;
   background: rgb(var(--color-paper));
@@ -260,6 +298,7 @@ defineExpose({ save });
   font-size: 1.0625rem;
   line-height: 1.65;
   color: rgb(var(--color-ink));
+  overflow-wrap: anywhere;
 }
 .pe-content :deep(.ProseMirror p) {
   margin: 0 0 0.75rem;

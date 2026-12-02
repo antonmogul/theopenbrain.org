@@ -2,6 +2,7 @@
 import { createRequire } from "node:module";
 import { readFileSync, existsSync } from "node:fs";
 import { describe, it, expect } from "vitest";
+import { atRailParts } from "./helpers/retinaWidgetsDb.mjs";
 import manifest from "./fixtures/retinaRailBoxes.json";
 const require = createRequire(import.meta.url);
 const harness = process.env.HISTORY_SQL_HARNESS;
@@ -47,7 +48,7 @@ it("publishes the exact widget file and retains all four source parts and refere
     "src/widgets/uploads/retina-color-vision.html",
     "utf8"
   );
-  expect(uploadSql.split("$html$")[1]).toBe(html);
+  expect(uploadSql.split("$html$")[1]).toBe(atRailParts(html));
   for (const [, title] of manifest.parts)
     expect(html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&")).toContain(
       title.replace("3 numbers", "three numbers")

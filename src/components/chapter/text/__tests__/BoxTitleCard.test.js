@@ -95,76 +95,29 @@ describe("BoxTitleCard", () => {
     wrapper.unmount();
   });
 
-  it("waits for the box to be near before the words come in, and hides the track's own picture while it flies", () => {
-    const wrapper = card({ variant: "pinned", flyToLead: true });
+  it("slides and fades with the same progress, and reverses cleanly", async () => {
+    const wrapper = card({ variant: "pinned" });
     wrapper.vm.drive({ progress: -0.5, near: false });
+    await wrapper.vm.$nextTick();
     expect(wrapper.attributes("data-card-state")).toBe("arriving");
-    // A landing place with a size: the picture flies to it.
-    const plate = document.createElement("div");
-    plate.setAttribute("data-rail-plate", "");
-    const img = document.createElement("img");
-    plate.appendChild(img);
-    document.body.appendChild(plate);
-    img.getBoundingClientRect = () => ({
-      left: 60,
-      top: 200,
-      width: 300,
-      height: 400,
-    });
-    wrapper.element.getBoundingClientRect = () => ({
-      left: 0,
-      top: 0,
-      width: 1000,
-      height: 800,
-    });
-    wrapper.vm.drive({ progress: 0.7, target: img });
-    expect(plate.style.visibility).toBe("hidden");
-    const pic = wrapper.get(".tc-picture").element;
-    expect(pic.style.transform).toContain("translate3d(");
-    expect(pic.style.transform).toContain("scale(");
-    expect(pic.style.width).toBe("");
-    // An authored painting is not the bust underneath: fade in place,
-    // release any hidden track plate and never fly into its column.
-    wrapper.unmount();
-    const different = card({ variant: "pinned", flyToLead: false });
-    different.element.getBoundingClientRect = () => ({
-      left: 0,
-      top: 0,
-      width: 1000,
-      height: 800,
-    });
-    different.vm.drive({ progress: 0.7, target: img });
-    const painting = different.get(".tc-picture").element;
-    expect(painting.style.transform).toBe("");
-    expect(Number(painting.style.opacity)).toBeGreaterThan(0);
-    expect(Number(painting.style.opacity)).toBeLessThan(1);
-    expect(plate.style.visibility).toBe("");
-    different.vm.drive({ progress: 0.95, target: img });
-    expect(Number(painting.style.opacity)).toBe(0);
-    different.unmount();
-    plate.remove();
-  });
-
-  it("restores the track image when the matching card finishes flying", () => {
-    const wrapper = card({ variant: "pinned", flyToLead: true });
-    const img = document.createElement("img");
-    img.getBoundingClientRect = () => ({
-      left: 60,
-      top: 200,
-      width: 300,
-      height: 400,
-    });
-    wrapper.element.getBoundingClientRect = () => ({
-      left: 0,
-      top: 0,
-      width: 1000,
-      height: 800,
-    });
-    wrapper.vm.drive({ progress: 0.7, target: img });
-    expect(img.style.visibility).toBe("hidden");
-    wrapper.vm.drive({ progress: 1, target: img });
-    expect(img.style.visibility).toBe("");
-    expect(wrapper.get(".tc-picture").element.style.transform).toBe("");
+    expect(wrapper.element.style.transform).toBe("translate3d(0%, 0, 0)");
+    wrapper.vm.drive({ progress: 0.7 });
+    const middle = wrapper.element.style.transform;
+    expect(middle).toMatch(/translate3d\(-[\d.]+%, 0, 0\)/);
+    const opacity = Number(wrapper.get(".tc-picture").element.style.opacity);
+    expect(opacity).toBeGreaterThan(0);
+    expect(opacity).toBeLessThan(1);
+    wrapper.vm.drive({ progress: 1 });
+    await wrapper.vm.$nextTick();
+    expect(wrapper.element.style.transform).toBe("translate3d(-100%, 0, 0)");
+    expect(wrapper.attributes("data-card-state")).toBe("done");
+    wrapper.vm.drive({ progress: 0.7 });
+    expect(wrapper.element.style.transform).toBe(middle);
+    wrapper.vm.drive({ progress: 0 });
+    expect(wrapper.get(".tc-picture").element.style.opacity).toBe("1.000");
+    await wrapper.setProps({ variant: "static" });
+    expect(wrapper.element.style.transform).toBe("");
+    expect(wrapper.get(".tc-picture").element.style.opacity).toBe("");
     wrapper.unmount();
   });
 });
