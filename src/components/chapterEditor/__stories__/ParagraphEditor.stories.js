@@ -47,3 +47,8 @@ export const SaveFailed = {
     error: "The database didn't allow this change.",
   },
 };
+
+/** Unsupported markup stays intact and cannot accidentally be saved away. */
+export const UnsupportedFormatting = {
+  args: { blocks: [{ type: "text", content: "Rods <sub>2</sub>" }] },
+};

@@ -19,7 +19,7 @@
  * `<sup data-sup='…'>` (in-text citation numbers) and `<span id class>`
  * (hover images and figure scroll anchors).
  */
-import { Mark, Node, mergeAttributes } from "@tiptap/core";
+import { Extension, Mark, Node, mergeAttributes } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 
 /** `<sup>` in prose, optionally carrying data-sup (Retina citation numbers). */
@@ -115,6 +115,14 @@ export const CitationRef = Node.create({
   selectable: true,
   addAttributes() {
     return {
+      // An authored inline citation can include commas and accessibility
+      // markup. A citation_ref block is distinguished by data-block-ref.
+      inlineHtml: {
+        default: null,
+        rendered: false,
+        parseHTML: (el) =>
+          el.hasAttribute("data-block-ref") ? null : el.outerHTML,
+      },
       number: {
         default: null,
         parseHTML: (el) => {
@@ -130,6 +138,11 @@ export const CitationRef = Node.create({
     return [{ tag: "sup.citation-ref", priority: 60 }];
   },
   renderHTML({ node, HTMLAttributes }) {
+    if (node.attrs.inlineHtml) {
+      const el = document.createElement("div");
+      el.innerHTML = node.attrs.inlineHtml;
+      return el.firstElementChild;
+    }
     return [
       "sup",
       mergeAttributes(HTMLAttributes, { class: "citation-ref" }),
@@ -288,12 +301,78 @@ export const BlockAtom = Node.create({
   },
 });
 
+/** Reference/footnote prose is editable; its number and other keys are data. */
+export const RichBlock = Node.create({
+  name: "richBlock",
+  group: "block",
+  content: "inline*",
+  defining: true,
+  isolating: true,
+  addAttributes() {
+    return { block: { default: null, rendered: false } };
+  },
+  parseHTML() {
+    return [
+      {
+        tag: "div[data-rich-block]",
+        contentElement: "p",
+        getAttrs: (el) => {
+          try {
+            const block = JSON.parse(el.getAttribute("data-rich-json"));
+            return ["reference", "footnote"].includes(block?.type)
+              ? { block }
+              : false;
+          } catch {
+            return false;
+          }
+        },
+      },
+    ];
+  },
+  renderHTML({ node }) {
+    return [
+      "div",
+      {
+        "data-rich-block": node.attrs.block?.type,
+        "data-rich-json": JSON.stringify(node.attrs.block),
+      },
+      [
+        "span",
+        { contenteditable: "false" },
+        `${node.attrs.block?.number ?? ""}. `,
+      ],
+      ["p", {}, 0],
+    ];
+  },
+});
+
 /**
  * The extension list both editors and the converters use. Pass overrides for
  * editor-only behaviour (placeholder, node views) on top of this.
  */
 export function chapterExtensions() {
   return [
+    Extension.create({
+      name: "sourceBlocks",
+      addGlobalAttributes() {
+        return [
+          {
+            types: [
+              "paragraph",
+              "heading",
+              "blockquote",
+              "bulletList",
+              "orderedList",
+              "imageBlock",
+              "widgetBlock",
+              "blockAtom",
+              "richBlock",
+            ],
+            attributes: { sourceBlocks: { default: null, rendered: false } },
+          },
+        ];
+      },
+    }),
     StarterKit.configure({
       heading: { levels: [1, 2, 3, 4, 5, 6] },
       codeBlock: false,
@@ -301,7 +380,7 @@ export function chapterExtensions() {
       horizontalRule: false,
       strike: false,
       underline: false,
-      link: { openOnClick: false },
+      link: { openOnClick: false, HTMLAttributes: { target: null, rel: null } },
     }),
     SupMark,
     SpanMark,
@@ -310,5 +389,6 @@ export function chapterExtensions() {
     ImageBlock,
     WidgetBlock,
     BlockAtom,
+    RichBlock,
   ];
 }
