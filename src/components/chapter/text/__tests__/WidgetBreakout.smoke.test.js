@@ -52,6 +52,11 @@ import { fetchUploadedWidget } from "@/widgets/uploaded/useUploadedWidgets";
 import blocks from "@/__tests__/fixtures/retinaWidgetBlocks.json";
 import { transformParagraph } from "@/composables/chapterTransform.mjs";
 import WidgetBreakout from "@/components/chapter/text/WidgetBreakout.vue";
+import {
+  WIDGET_SCROLLABLE,
+  WIDGET_PART,
+  WIDGET_FIT_CONTENT,
+} from "@/widgets/uploaded/widgetHost";
 import { STAGE_LAYER_ID } from "@/helper/stageLayer";
 
 const RouterLinkStub = {
@@ -182,6 +187,27 @@ describe("WidgetBreakout — breakout card", () => {
 });
 
 describe("WidgetBreakout — inline stage", () => {
+  it("fits a rail upload without a duplicate heading or nested viewport", async () => {
+    const wrapper = mountBreakout({
+      ...breakout,
+      widgetId: "upload:built",
+      kind: "inline",
+    });
+    await flushPromises();
+    expect(wrapper.vm.$.provides[WIDGET_SCROLLABLE].value).toBe(true);
+    await wrapper.setProps({ railPart: true });
+    await flushPromises();
+    expect(wrapper.vm.$.provides[WIDGET_SCROLLABLE].value).toBe(false);
+    expect(wrapper.vm.$.provides[WIDGET_FIT_CONTENT].value).toBe(true);
+    expect(wrapper.vm.$.provides[WIDGET_PART].value).toBe("");
+    expect(wrapper.find(".wb-head").exists()).toBe(false);
+    const label = wrapper.find(".wb-stage").attributes("aria-labelledby");
+    expect(wrapper.find(`[id="${label}"]`).text()).toBe(breakout.title);
+    expect(wrapper.find(".fb-screen-hold").exists()).toBe(false);
+    expect(wrapper.find(".wb-stage").exists()).toBe(true);
+    wrapper.unmount();
+  });
+
   it("mounts the widget in the prose and offers a full-screen escape hatch", async () => {
     const wrapper = mountBreakout({
       ...breakout,

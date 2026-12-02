@@ -1,5 +1,11 @@
 # Production SQL: how migrations reach the database
 
+## Pending — OPENBRAIN-103
+
+| Migration                                   | State   | Order                                                                                                                                                                                    |
+| ------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261202030000_retina_rail_widget_fit.sql` | Pending | Deploy the shared rail sizing first, then apply the guarded colour-vision upload update; code remains compatible with the previous upload during the interval. No other content changes. |
+
 ## Pending — OPENBRAIN-99
 
 | Migration                                 | State   | Release order                                                                                                                                   |
