@@ -10,7 +10,7 @@ const sidebarState = vi.hoisted(() => ({
 vi.mock("@/composables/useReaderSidebar", async () => {
   const { ref } = await import("vue");
   sidebarState.isOpen ||= ref(true);
-  sidebarState.activeTab ||= ref("info");
+  sidebarState.activeTab ||= ref("notebook");
   return {
     useReaderSidebar: () => ({
       ...sidebarState,
@@ -41,7 +41,7 @@ vi.mock("@/composables/useAuth", async () => {
 
 beforeEach(() => {
   sidebarState.isOpen.value = true;
-  sidebarState.activeTab.value = "info";
+  sidebarState.activeTab.value = "notebook";
   vi.stubEnv("VITE_SUPABASE_URL", "https://example.supabase.co");
   vi.stubEnv("VITE_SUPABASE_ANON_KEY", "anon");
   vi.stubGlobal(

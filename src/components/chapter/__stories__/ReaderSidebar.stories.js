@@ -9,7 +9,7 @@ import { useReaderSidebar } from "@/composables/useReaderSidebar";
 import ReaderSidebar from "../ReaderSidebar.vue";
 import { chapterFrame, trending } from "./chapterFixtures";
 
-const TABS = ["info", "notebook", "chat"];
+const TABS = ["notebook", "chat"];
 
 export default {
   title: "Chapter/ReaderShell/ReaderSidebar",
@@ -19,7 +19,7 @@ export default {
     auth: { role: "student" },
     api: { trending_highlights: trending, ai_conversations: [] },
   },
-  args: { moduleId: "retina-module", isAuthenticated: true, tab: "info" },
+  args: { moduleId: "retina-module", isAuthenticated: true, tab: "notebook" },
   argTypes: {
     moduleId: { control: "text" },
     isAuthenticated: { control: "boolean" },
