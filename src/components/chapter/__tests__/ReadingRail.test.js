@@ -3,7 +3,6 @@ import { flushPromises, mount } from "@vue/test-utils";
 
 const fixtures = vi.hoisted(() => ({
   jump: vi.fn(() => true),
-  reduced: false,
   listeners: new Map(),
 }));
 vi.mock("gsap/ScrollTrigger", () => ({
@@ -14,7 +13,6 @@ vi.mock("gsap/ScrollTrigger", () => ({
 }));
 vi.mock("@/helper/readerJump", () => ({
   jumpToElement: fixtures.jump,
-  reducedMotionPreferred: () => fixtures.reduced,
 }));
 // The span is figureEnd's; here a trigger says where it ends (a scroll
 // position, as figureEnd gives for a figure that holds) or keeps its
@@ -113,7 +111,6 @@ beforeEach(() => {
   );
   vi.stubGlobal("cancelAnimationFrame", (id) => clearTimeout(id));
   wide = true;
-  fixtures.reduced = false;
   fixtures.jump.mockClear();
   fixtures.listeners.clear();
   window.innerHeight = 2 * HALF;
@@ -377,7 +374,10 @@ describe("a mark is a control", () => {
     );
     const rail = await mountRail();
     const tops = rail.findAll(".rr-mark").map((mark) => mark.element.style.top);
-    expect(tops).toEqual(["2320px", "3000px"]);
+    expect(tops).toEqual(["50vh", "3000px"]);
+    await toggle("AnimationFig1", false);
+    expect(rail.find(".rr-mark").element.style.top).toBe("2320px");
+    await toggle("AnimationFig1", true);
     expect(spans(rail)).toEqual([["2320px", "280px"]]);
   });
 
@@ -462,74 +462,32 @@ describe("when the pane changes (OPENBRAIN-91)", () => {
   });
 });
 
-describe("the arrow's stay (OPENBRAIN-101)", () => {
-  const center = (rail, index, origin) => {
-    const mark = rail.findAll(".rr-mark")[index].element;
-    return (
-      origin +
-      parseFloat(mark.style.top) +
-      (parseFloat(mark.style.translate.split(" ")[1]) || 0)
-    );
-  };
-
-  it("holds at the reading point across the ribbon, then hands over and returns on reverse scroll", async () => {
+describe("the arrow's stay (OPENBRAIN-101, OPENBRAIN-107)", () => {
+  it("holds the showing mark at the reading point, hands over, and restores its page position on reverse", async () => {
     page([
-      ["AnimationFig1", 1000, 300, { end: 2000 - HALF }],
-      ["AnimationFig2", 2000, 300, { end: 3000 - HALF }],
+      ["AnimationFig1", 1000.2, 300, { end: 2000.2 - HALF }],
+      ["AnimationFig2", 2000.2, 300, { end: 3000 - HALF }],
     ]);
     const rail = await mountRail();
-    await vi.advanceTimersByTimeAsync(32);
-    let origin = 0;
-    rail.element.getBoundingClientRect = () => ({ top: origin });
-    const scroll = (top) => {
-      origin = -top;
-      window.scrollY = top;
-      place(document.getElementById("triggerAnimationFig1"), 1000 - top, 300);
-      place(document.getElementById("triggerAnimationFig2"), 2000 - top, 300);
-      window.dispatchEvent(new Event("scroll"));
-    };
-    scroll(700);
+    const tops = () =>
+      rail.findAll(".rr-mark").map((mark) => mark.element.style.top);
+    expect(tops()).toEqual(["1000px", "2000px"]);
     await toggle("AnimationFig1", true);
+    expect(tops()).toEqual(["50vh", "2000px"]);
+    expect(spans(rail)).toEqual([["1000px", "1000px"]]);
+
+    // Scroll cannot start a tween or offset a mark from its ribbon.
     window.dispatchEvent(new Event("scroll"));
-    await vi.advanceTimersByTimeAsync(1200);
-    expect(center(rail, 0, origin)).toBeCloseTo(HALF, 0);
-
-    // Well past the first paragraph, the same arrow still relates its
-    // figure to the following text. No tween restarts while it is held.
-    scroll(1200);
     await vi.advanceTimersByTimeAsync(32);
-    expect(center(rail, 0, origin)).toBeCloseTo(HALF, 0);
+    expect(tops()).toEqual(["50vh", "2000px"]);
+    for (const mark of rail.findAll(".rr-mark"))
+      expect(mark.element.style.translate).toBeFalsy();
 
-    scroll(1700);
     await toggle("AnimationFig1", false);
     await toggle("AnimationFig2", true);
-    window.dispatchEvent(new Event("scroll"));
-    await vi.advanceTimersByTimeAsync(1200);
-    expect(center(rail, 1, origin)).toBeCloseTo(HALF, 0);
-    expect(center(rail, 0, origin)).toBeLessThan(0);
-
-    scroll(900);
+    expect(tops()).toEqual(["1000px", "50vh"]);
     await toggle("AnimationFig2", false);
     await toggle("AnimationFig1", true);
-    window.dispatchEvent(new Event("scroll"));
-    await vi.advanceTimersByTimeAsync(1200);
-    expect(center(rail, 0, origin)).toBeCloseTo(HALF, 0);
-    expect(center(rail, 1, origin)).toBeCloseTo(1100, 0);
-  });
-
-  it("eases an incoming arrow, but takes the final position immediately with reduced motion", async () => {
-    page([["AnimationFig1", 1000, 300, { end: 2000 - HALF }]]);
-    const rail = await mountRail();
-    await vi.advanceTimersByTimeAsync(32);
-    rail.element.getBoundingClientRect = () => ({ top: -700 });
-    await toggle("AnimationFig1", true);
-    await vi.advanceTimersByTimeAsync(32);
-    expect(center(rail, 0, -700)).toBeGreaterThan(HALF);
-    fixtures.reduced = true;
-    document.documentElement.dataset.reduceMotion = "1";
-    await flushPromises();
-    await vi.advanceTimersByTimeAsync(32);
-    expect(center(rail, 0, -700)).toBe(HALF);
-    delete document.documentElement.dataset.reduceMotion;
+    expect(tops()).toEqual(["50vh", "2000px"]);
   });
 });
