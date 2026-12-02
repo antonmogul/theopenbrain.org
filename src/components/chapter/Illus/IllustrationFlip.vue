@@ -27,7 +27,10 @@
           class="rounded-full flip-card-front"
         >
           <source
-            :src="'/publicAssets/video/9-1-diseases/9-1-' + video + '.mp4'"
+            :src="
+              animation.videoSrc ||
+              '/publicAssets/video/9-1-diseases/9-1-' + video + '.mp4'
+            "
             type="video/mp4"
           />
           Your browser does not support the video tag.

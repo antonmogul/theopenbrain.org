@@ -31,7 +31,7 @@ export const WIDGET_THUMBS = Object.freeze({
     "/publicAssets/images/widgets/thumbs/hillyard-attention-erp.jpg?v=03f062ae",
   "normalization-model":
     "/publicAssets/images/widgets/thumbs/normalization-model.jpg?v=d526ce7c",
-  phrenology: "/publicAssets/images/widgets/thumbs/phrenology.jpg?v=ae4c79f1",
+  phrenology: "/publicAssets/images/widgets/thumbs/phrenology.jpg?v=90cf1b17",
   "posner-cueing":
     "/publicAssets/images/widgets/thumbs/posner-cueing.jpg?v=0798497e",
   "psychometric-function":

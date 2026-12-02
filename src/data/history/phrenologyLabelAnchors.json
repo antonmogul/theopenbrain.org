@@ -1,6 +1,6 @@
 {
   "front": {
-    "sourceSvgSha256": "7d0973aa6653f241167e9104891f17fa1f22dd27ff9278cb7cbeeb2917bfe5df",
+    "sourceSvgSha256": "f7cc8bc42652e4b8fec9af4b2999881982ea8cf00754a8f62ec210c1da253597",
     "anchors": {
       "OB2_W1_Front_33_L": {
         "x": 258,
@@ -83,7 +83,7 @@
         "y": 294
       },
       "OB2_W1_Front_25_R": {
-        "x": 597,
+        "x": 610,
         "y": 388
       },
       "OB2_W1_Front_24_R": {
@@ -91,8 +91,8 @@
         "y": 334
       },
       "OB2_W1_Front_23_R": {
-        "x": 544,
-        "y": 364
+        "x": 553,
+        "y": 356
       },
       "OB2_W1_Front_21_R": {
         "x": 398,

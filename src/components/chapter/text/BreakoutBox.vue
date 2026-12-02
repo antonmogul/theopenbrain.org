@@ -433,12 +433,10 @@ onBeforeUnmount(() => arrival?.disconnect());
         <div class="bx-hold">
           <header class="bx-intro">
             <!-- No "Breakout box B" line over the title (Stuart, 14 Nov,
-                 OPENBRAIN-193). The letter is still how the timeline and
-                 the nav drawer name the box, so it is said, not shown; the
-                 pale card keeps its round badge. -->
-            <span v-if="label && !panel" class="bx-badge" aria-hidden="true">{{
-              label
-            }}</span>
+                 OPENBRAIN-193) and no round letter badge on the pale card
+                 either (Stuart, 1 Dec, OPENBRAIN-111: "what does this C in a
+                 circle refer to?"). The letter is still how the timeline and
+                 the nav drawer name the box, so it is said, not shown. -->
             <p v-if="label" class="sr-only" data-box-label>
               Breakout box {{ label }}
             </p>
@@ -738,17 +736,6 @@ onBeforeUnmount(() => arrival?.disconnect());
   align-items: flex-start;
   gap: 0.5rem;
   padding: 1.5rem 1.25rem 0.5rem;
-}
-.bx-badge {
-  display: grid;
-  place-items: center;
-  width: 3rem;
-  height: 3rem;
-  border: 1px solid var(--bx-ink);
-  border-radius: 50%;
-  background: rgb(var(--color-paper));
-  font: 1.25rem/1 var(--font-mono);
-  letter-spacing: 0.04em;
 }
 .bx-title {
   margin: 0;

@@ -21,8 +21,9 @@
  * increasing in size". It replaced a ring that left the reading point and a
  * beam that ran into the pane.
  * OPENBRAIN-101: the arrow now stays at that point for its ribbon's window,
- * handing over when the next figure comes on. Only the arrows follow the
- * sketch's 85ms exponential easing; the page and figure timing are unchanged.
+ * handing over when the next figure comes on. OPENBRAIN-107: CSS fixes the
+ * active mark to the reading point; upcoming marks scroll with their ribbon
+ * ends. No scroll-time transform or easing can separate the two layers.
  *
  * It measures the pane's own triggers and never decides what shows:
  * IllustrationsComp sets `.active` on a trigger while its figure is on, and
@@ -49,7 +50,7 @@ import {
   figureRecordFor,
   figureWait,
 } from "@/helper/historyFigureTiming";
-import { jumpToElement, reducedMotionPreferred } from "@/helper/readerJump";
+import { jumpToElement } from "@/helper/readerJump";
 import {
   cutSpan,
   railMarkFor,
@@ -90,56 +91,6 @@ let domObserver = null;
 let measureTimer = null;
 let unmounted = false;
 const settle = [];
-let arrowFrame = null;
-let arrowTime = null;
-let motionObserver = null;
-let motionQuery = null;
-const arrowPositions = new Map();
-
-/* Maura's sketch eases its scroll with 1 - exp(-dt / 85), stopping within
-   0.15px. Here that easing belongs only to the arrows. Store viewport
-   positions, rather than easing a scroll offset: an arrow already at the
-   reading point then stays perfectly still while the prose scrolls. */
-function drawArrows(now) {
-  arrowFrame = null;
-  if (!root.value || !wide.value || unmounted) return;
-  const origin = root.value.getBoundingClientRect().top;
-  const half = window.innerHeight / 2;
-  const reduced = reducedMotionPreferred();
-  const dt = Math.min(64, arrowTime === null ? 16 : now - arrowTime);
-  const ease = reduced ? 1 : 1 - Math.exp(-dt / 85);
-  let moving = false;
-  const buttons = root.value.querySelectorAll(".rr-mark");
-  visible.value.forEach((mark, index) => {
-    const button = buttons[index];
-    if (!button) return;
-    const active = mark.key === showing.value;
-    const natural = origin + mark.top;
-    const previous = arrowPositions.get(mark.key);
-    // The outgoing arrow leaves above the viewport as the incoming arrow
-    // takes its place. It never traverses the entire earlier paragraph on
-    // a fast jump. Reverse scrolling brings its ordinary mark back.
-    const leaving = natural < -30 && (previous?.active || previous?.leaving);
-    const target = active
-      ? Math.max(natural, Math.min(half, origin + mark.end))
-      : leaving
-        ? -30
-        : natural;
-    let y = previous ? previous.y + (target - previous.y) * ease : target;
-    if (Math.abs(target - y) < 0.15 || reduced) y = target;
-    else moving = true;
-    button.style.translate = `0 ${y - natural}px`;
-    arrowPositions.set(mark.key, { y, active, leaving });
-  });
-  arrowTime = moving ? now : null;
-  if (moving) arrowFrame = requestAnimationFrame(drawArrows);
-}
-
-function moveArrows() {
-  if (arrowFrame === null && !unmounted)
-    arrowFrame = requestAnimationFrame(drawArrows);
-}
-
 const visible = computed(() => marks.value.filter((mark) => !mark.stacked));
 const current = computed(
   () => marks.value.find((mark) => mark.key === showing.value) || null
@@ -167,7 +118,6 @@ function readShowing() {
   const on = at < 0 ? null : triggers[at];
   showing.value =
     (on && marks.value.find((mark) => mark.els.includes(on))?.key) || null;
-  moveArrows();
 }
 
 /* The figure records, once and only when there is a figure to name (a
@@ -193,7 +143,6 @@ function measure() {
     marks.value = [];
     bands.value = [];
     showing.value = null;
-    arrowPositions.clear();
     return;
   }
   const scope = reader();
@@ -230,11 +179,13 @@ function measure() {
     // not a third of a screen after passing it (OPENBRAIN-73). A paragraph
     // that carries on the figure before it never waits (OPENBRAIN-76).
     const wait = figureWait(el, window, end, triggers, list.value);
-    const top = rect.top - origin + wait;
-    const bottom = Math.min(
-      limit,
-      (typeof end === "number" ? end + half - window.scrollY : rect.bottom) -
-        origin
+    const top = Math.round(rect.top - origin + wait);
+    const bottom = Math.round(
+      Math.min(
+        limit,
+        (typeof end === "number" ? end + half - window.scrollY : rect.bottom) -
+          origin
+      )
     );
     const before = found[found.length - 1];
     // The same figure on the paragraphs that follow (the Retina's widgets
@@ -261,9 +212,6 @@ function measure() {
     });
   }
   marks.value = found;
-  const keys = new Set(found.map((mark) => mark.key));
-  for (const key of arrowPositions.keys())
-    if (!keys.has(key)) arrowPositions.delete(key);
   if (typeof MutationObserver === "function") {
     classObserver ||= new MutationObserver(readShowing);
     for (const trigger of triggers)
@@ -273,7 +221,6 @@ function measure() {
       });
   }
   readShowing();
-  nextTick(moveArrows);
 }
 
 // Fonts, images and stages keep moving the text after it mounts; every
@@ -325,16 +272,6 @@ function onKey(event, index) {
 onMounted(async () => {
   ScrollTrigger.addEventListener?.("refresh", remeasure);
   window.addEventListener("resize", remeasure);
-  window.addEventListener("scroll", moveArrows, { passive: true });
-  motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-  motionQuery.addEventListener?.("change", moveArrows);
-  if (typeof MutationObserver === "function") {
-    motionObserver = new MutationObserver(moveArrows);
-    motionObserver.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-reduce-motion"],
-    });
-  }
   const scope = reader();
   const content = root.value?.parentElement;
   if (content && typeof ResizeObserver === "function") {
@@ -362,11 +299,6 @@ onBeforeUnmount(() => {
   unmounted = true;
   ScrollTrigger.removeEventListener?.("refresh", remeasure);
   window.removeEventListener("resize", remeasure);
-  window.removeEventListener("scroll", moveArrows);
-  motionQuery?.removeEventListener?.("change", moveArrows);
-  motionObserver?.disconnect();
-  if (arrowFrame !== null) cancelAnimationFrame(arrowFrame);
-  arrowPositions.clear();
   classObserver?.disconnect();
   layoutObserver?.disconnect();
   domObserver?.disconnect();
@@ -407,7 +339,7 @@ onBeforeUnmount(() => {
             `rr-mark--${mark.kind}`,
             { 'rr-mark--operable': mark.interactive },
           ]"
-          :style="{ top: `${mark.top}px` }"
+          :style="{ top: mark.key === showing ? '50vh' : `${mark.top}px` }"
           :data-rail-mark="mark.id"
           :data-showing="mark.key === showing ? '' : null"
           :aria-label="mark.name"
@@ -474,7 +406,7 @@ onBeforeUnmount(() => {
   content: "";
   position: absolute;
   left: 0;
-  bottom: 0;
+  bottom: -1.5px;
   width: 0.625rem;
   height: 3px;
   background: inherit;
@@ -529,6 +461,10 @@ onBeforeUnmount(() => {
   outline: none;
 }
 .rr-mark[data-showing] {
+  /* The browser holds this on the reading point in the same scroll frame.
+     A JS translate on a scrolling button lags compositor-driven scrolling. */
+  position: fixed;
+  left: calc(var(--app-w, 100vw) - var(--reader-prose-w));
   z-index: 1;
 }
 .rr-pill {
@@ -536,7 +472,8 @@ onBeforeUnmount(() => {
   left: 0;
   top: 50%;
   /* Centred on the line: half on the pane, half on the paper. */
-  transform: translate(-50%, -50%);
+  margin-left: -0.625rem;
+  margin-top: -0.625rem;
   display: grid;
   place-items: center;
   width: 1.25rem;
@@ -546,8 +483,8 @@ onBeforeUnmount(() => {
   background: rgb(var(--color-paper));
   color: rgb(var(--color-ink));
   pointer-events: none;
-  /* `scale`, not `transform`: the translate above keeps the disc on the
-     line. The curve runs a touch past the size and settles. */
+  /* Margins centre the box before scaling, so the swell cannot move its
+     centre off the divider or reading point. */
   transition:
     background-color 0.2s ease,
     border-color 0.2s ease,

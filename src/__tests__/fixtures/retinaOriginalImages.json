@@ -1,0 +1,111 @@
+[
+  {
+    "table": "paragraphs",
+    "id": "03f92733-17dd-46a2-9131-c3c64875dba1",
+    "key": "src",
+    "path": ["blocks", "1", "src"],
+    "before": "GABAergic",
+    "after": "/publicAssets/images/the-retina/originals/GABAergic.webp"
+  },
+  {
+    "table": "paragraphs",
+    "id": "b9d2316d-f213-4d6d-a0ad-21aa85194e9a",
+    "key": "src",
+    "path": ["blocks", "1", "src"],
+    "before": "ONOFFLamina",
+    "after": "/publicAssets/images/the-retina/originals/ONOFFLamina.webp"
+  },
+  {
+    "table": "paragraphs",
+    "id": "c8b845f1-30b8-45b8-8dce-dd8ec14d1ab7",
+    "key": "src",
+    "path": ["blocks", "1", "src"],
+    "before": "RodBySchultze",
+    "after": "/publicAssets/images/the-retina/originals/schultze-rods-cones.webp"
+  },
+  {
+    "table": "paragraphs",
+    "id": "f1367906-547e-4bf2-886e-6e8a04cd0902",
+    "key": "src",
+    "path": ["blocks", "1", "src"],
+    "before": "testSpotLuminance",
+    "after": "/publicAssets/images/the-retina/originals/testSpotLuminance.webp"
+  },
+  {
+    "table": "paragraphs",
+    "id": "85132323-78dc-4bc7-9851-9bd36c8a59c7",
+    "key": "src",
+    "path": ["blocks", "1", "src"],
+    "before": "ramonYCajal",
+    "after": "/publicAssets/images/the-retina/originals/ramonYCajal.webp"
+  },
+  {
+    "table": "paragraphs",
+    "id": "b0173343-657f-409f-b4bc-c4518baaefdd",
+    "key": "fovea",
+    "append": {
+      "type": "image",
+      "src": "/publicAssets/images/the-retina/originals/fovea.webp",
+      "alt": "Cross-section of the retina showing the foveal pit and the displaced inner retinal layers",
+      "closed": false
+    },
+    "before": []
+  },
+  {
+    "table": "paragraphs",
+    "id": "42828df2-c097-4ecc-9a06-978899b5ccad",
+    "key": "src",
+    "path": ["blocks", "1", "src"],
+    "before": "waveLength",
+    "after": "/publicAssets/images/the-retina/originals/waveLength.webp"
+  },
+  {
+    "table": "paragraphs",
+    "id": "0b0abadc-4e4c-44a8-b1a8-c146e1549324",
+    "key": "src",
+    "path": ["blocks", "1", "src"],
+    "before": "bipolarCellTerminal",
+    "after": "/publicAssets/images/the-retina/originals/bipolarCellTerminal.webp"
+  },
+  {
+    "table": "paragraphs",
+    "id": "82e3b741-f487-483d-961b-83710b62557e",
+    "key": "src",
+    "path": ["blocks", "1", "src"],
+    "before": "retinoRecipientRegions",
+    "after": "/publicAssets/images/the-retina/originals/retinoRecipientRegions.webp"
+  },
+  {
+    "table": "paragraphs",
+    "id": "c8b845f1-30b8-45b8-8dce-dd8ec14d1ab7",
+    "key": "fit",
+    "path": ["blocks", "1", "fit"],
+    "after": "screen"
+  },
+  {
+    "table": "animations",
+    "id": "3d26f62a-03c1-4757-9551-2ca856e1c47c",
+    "key": "images",
+    "after": [
+      {
+        "src": "/publicAssets/images/the-retina/originals/photoreceptors_illu.webp",
+        "alt": "Rod outer-segment current–voltage relationships in darkness, half-saturating light and saturating light"
+      }
+    ]
+  },
+  {
+    "table": "animations",
+    "id": "04b0d60a-8191-492a-8bf6-a1caffac0159",
+    "key": "videoSrc",
+    "after": "/publicAssets/images/the-retina/originals/glaucoma-cow.mp4"
+  },
+  {
+    "table": "sections",
+    "id": "ba809667-6a09-5748-8376-d897571dcea4",
+    "key": "video",
+    "path": ["image", "video"],
+    "column": "box_card",
+    "before": "/publicAssets/images/the-retina/boxes/eye-dilate.mp4",
+    "after": "/publicAssets/images/the-retina/originals/eye-dilate-slow.mp4"
+  }
+]

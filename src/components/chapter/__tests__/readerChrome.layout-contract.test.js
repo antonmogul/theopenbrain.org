@@ -122,10 +122,11 @@ describe("the divider, its dot and the figure marks share one x (1 Oct, item 3; 
     expect(rule(rail, ".rr-mark[data-showing] .rr-pill")).toMatch(
       /scale:\s*1\.2;/
     );
-    // `scale`, so the translate that centres the disc on the line stands.
-    expect(rule(rail, ".rr-pill")).toMatch(
-      /transform:\s*translate\(-50%, -50%\)/
-    );
+    // Centre before scaling: scaling a centring transform moved the disc
+    // by 2px as it swelled (OPENBRAIN-107).
+    expect(rule(rail, ".rr-pill")).toMatch(/margin-left:\s*-0\.625rem/);
+    expect(rule(rail, ".rr-pill")).toMatch(/margin-top:\s*-0\.625rem/);
+    expect(rule(rail, ".rr-pill")).not.toMatch(/transform:/);
     expect(rule(rail, ".rr-pill")).toMatch(
       /scale 0\.2s cubic-bezier\(0\.34, 1\.5, 0\.64, 1\)/
     );
