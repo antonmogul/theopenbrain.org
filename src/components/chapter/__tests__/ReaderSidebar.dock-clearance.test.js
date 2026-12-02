@@ -10,7 +10,7 @@ import { PEEK_H, REST_H } from "@/helper/chapterTimeline";
 vi.mock("@/composables/useReaderSidebar", async () => {
   const { ref } = await import("vue");
   const isOpen = ref(true);
-  const activeTab = ref("info");
+  const activeTab = ref("notebook");
   return {
     useReaderSidebar: () => ({
       isOpen,
