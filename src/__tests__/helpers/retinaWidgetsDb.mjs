@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import { readFileSync, readdirSync } from "node:fs";
+import { beforePaneGround } from "../../../scripts/lib/retina-pane-ground.mjs";
 
 export const migration = "20261120066200_retina_widgets_db.sql";
 export const sql = readFileSync(`supabase/migrations/${migration}`, "utf8");
@@ -7,7 +8,7 @@ export const sql = readFileSync(`supabase/migrations/${migration}`, "utf8");
 // the separate guarded phone-fit repair.
 // The file as 066210 left it, before the phone blocks of OPENBRAIN-71.
 export const atPhoneFit = (html) =>
-  html
+  beforePaneGround(html)
     .replace(
       /\/\* Open Brain rail parts \(OPENBRAIN-98\)[\s\S]*?(?=<\/style>)/,
       ""

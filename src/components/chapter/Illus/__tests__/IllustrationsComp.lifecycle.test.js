@@ -20,6 +20,11 @@ vi.mock("@/composables/useAnimations", async () => {
         { id: "animationFoundationsFig2", mediaType: "image" },
         // A key the chapter editor made: no "animation" prefix.
         { id: "image-ab12", mediaType: "image", imageUrl: "/up/ab12.jpg" },
+        { id: "animationRetinalCircuitsTransition" },
+        {
+          id: "widget-upload:retina-center-surround",
+          widgetId: "upload:retina-center-surround",
+        },
       ]),
       fetchAnimations: fixtures.fetch,
     }),
@@ -88,6 +93,41 @@ afterEach(() => {
 });
 
 describe("reader figure lifecycle", () => {
+  it("prepares chapter handoffs before activation and seeks retained entrances on every pass", async () => {
+    vi.spyOn(window, "matchMedia").mockReturnValue({
+      matches: true,
+      addEventListener() {},
+      removeEventListener() {},
+    });
+    document
+      .querySelector("#container")
+      .insertAdjacentHTML(
+        "beforeend",
+        '<span id="triggerAnimationRetinalCircuitsTransition" class="animationTrigger"></span><span id="triggerwidget-upload:retina-center-surround" class="animationTrigger"></span>'
+      );
+    const pane = mountPane();
+    await settle();
+    const sequence = pane.findComponent({ name: "TransitionWidgetSequence" });
+    expect(sequence.exists()).toBe(true);
+    expect(sequence.props("showing")).toBe(false);
+    expect(sequence.attributes("style") || "").not.toContain("display: none");
+    const trigger = fixtures.triggers.find(
+      (t) => t.trigger.id === "triggerAnimationRetinalCircuitsTransition"
+    );
+    const instance = sequence.vm;
+    for (let pass = 0; pass < 2; pass++) {
+      toggle(trigger, true);
+      trigger.vars.onUpdate({ progress: 0.35 });
+      await flushPromises();
+      expect(sequence.props("showing")).toBe(true);
+      expect(sequence.props("progress")).toBe(0.35);
+      toggle(trigger, false);
+      await flushPromises();
+      expect(sequence.vm).toBe(instance);
+      expect(sequence.props("showing")).toBe(false);
+    }
+  });
+
   it("keeps the same shell mounted from a section card into its first figure and back", async () => {
     vi.spyOn(window, "matchMedia").mockReturnValue({
       matches: true,

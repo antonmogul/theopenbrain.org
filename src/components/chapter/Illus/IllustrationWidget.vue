@@ -22,7 +22,7 @@ import {
 } from "vue";
 import { useReaderEvents } from "@/composables/useReaderEvents";
 import { embedLoader, hasEmbed } from "@/widgets/embeds";
-import { WIDGET_FIT } from "@/widgets/uploaded/widgetHost";
+import { WIDGET_FIT, WIDGET_PANE_GROUND } from "@/widgets/uploaded/widgetHost";
 import { railFigureLabel } from "@/helper/railFigure";
 import FigureHeading from "./FigureHeading.vue";
 
@@ -37,10 +37,15 @@ const stage = ref(null);
 const recordEvent = useReaderEvents();
 const stageHeight = ref(0);
 provide(WIDGET_FIT, stageHeight);
+const paneGround = ref(null);
+provide(WIDGET_PANE_GROUND, paneGround);
 
 let observer = null;
+let themeObserver = null;
 function measure() {
   stageHeight.value = Math.floor(stage.value?.clientHeight || 0);
+  const pane = stage.value?.closest(".figure-pane--paper");
+  paneGround.value = pane ? getComputedStyle(pane).backgroundColor : null;
 }
 onMounted(() => {
   measure();
@@ -48,8 +53,16 @@ onMounted(() => {
     observer = new ResizeObserver(measure);
     observer.observe(stage.value);
   }
+  themeObserver = new MutationObserver(measure);
+  themeObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme"],
+  });
 });
-onBeforeUnmount(() => observer?.disconnect());
+onBeforeUnmount(() => {
+  observer?.disconnect();
+  themeObserver?.disconnect();
+});
 
 const available = computed(() => hasEmbed(props.animation.widgetId));
 watch(

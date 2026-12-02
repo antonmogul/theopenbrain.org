@@ -27,6 +27,7 @@ import {
   fitScale,
   themeMessage,
   motionChoiceOf,
+  safePaneGround,
 } from "./widgetHost";
 
 const props = defineProps({
@@ -52,6 +53,7 @@ const props = defineProps({
   part: { type: String, default: "" },
   eager: { type: Boolean, default: false },
   waitForArtwork: { type: Boolean, default: false },
+  paneGround: { type: String, default: null },
   /** The frame is the full-screen dialog's: the widget is told so. */
   fullScreen: { type: Boolean, default: false },
 });
@@ -98,6 +100,7 @@ const doc = computed(() =>
     waitForArtwork: props.waitForArtwork,
     fullScreen: props.fullScreen,
     motionChoice: motionChoice.value,
+    paneGround: props.paneGround,
   })
 );
 
@@ -260,7 +263,11 @@ onBeforeUnmount(() => {
   <div
     class="widget-box"
     :class="{ 'widget-box--scaled': scale < 1 }"
-    :style="{ height: `${height}px`, width: width ? `${width}px` : '100%' }"
+    :style="{
+      height: `${height}px`,
+      width: width ? `${width}px` : '100%',
+      '--widget-ground': safePaneGround(paneGround),
+    }"
     :data-widget-scale="scale < 1 ? scale : undefined"
   >
     <iframe
@@ -286,13 +293,13 @@ onBeforeUnmount(() => {
   max-width: 100%;
   overflow-x: hidden;
   overflow-y: auto;
-  background: #1c1c1c;
+  background: var(--widget-ground, #1c1c1c);
 }
 .widget-frame {
   display: block;
   width: 100%;
   border: 0;
-  background: #1c1c1c;
+  background: var(--widget-ground, #1c1c1c);
 }
 .widget-box--scaled .widget-frame {
   transform-origin: top center;

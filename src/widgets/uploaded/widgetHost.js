@@ -224,9 +224,12 @@ export function buildWidgetDoc(
     waitForArtwork = false,
     fullScreen = false,
     motionChoice = null,
+    paneGround = null,
   } = {}
 ) {
   const tokens = widgetTokens(ramp);
+  const ground = safePaneGround(paneGround);
+  if (ground) tokens["--ob-pane-ground"] = ground;
   const fit = Number(maxHeight) > 0 ? Math.round(maxHeight) : 0;
   if (fit) tokens["--ob-max-height"] = `${fit}px`;
   if (fullScreen) tokens["--ob-close-clear"] = `${FULLSCREEN_CLOSE_CLEAR}px`;
@@ -240,6 +243,7 @@ export function buildWidgetDoc(
     `ipt>`;
   let doc = answerMotionQueries(html, motionChoice);
   const attrs =
+    (ground ? " data-ob-pane-ground" : "") +
     (/^[a-z0-9-]{1,40}$/.test(part) ? ` data-ob-part="${part}"` : "") +
     (reduceMotion ? " data-ob-reduce-motion" : "") +
     (fit ? " data-ob-fit" : "") +
@@ -269,6 +273,16 @@ export function themeMessage(ramp, reduceMotion) {
     reduceMotion: !!reduceMotion,
   };
 }
+
+// Only a computed solid RGB colour may enter the sandbox's stylesheet.
+export function safePaneGround(value) {
+  return typeof value === "string" &&
+    /^rgb\(\s*\d{1,3}[ ,]+\d{1,3}[ ,]+\d{1,3}\s*\)$/.test(value)
+    ? value
+    : null;
+}
+
+export const WIDGET_PANE_GROUND = Symbol("widget-pane-ground");
 
 /**
  * The message the host sends the frame with the height it must fit, or

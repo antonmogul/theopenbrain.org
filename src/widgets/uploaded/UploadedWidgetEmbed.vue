@@ -18,6 +18,7 @@ import {
   WIDGET_FULLSCREEN,
   WIDGET_SCROLLABLE,
   WIDGET_PART,
+  WIDGET_PANE_GROUND,
 } from "./widgetHost";
 
 const props = defineProps({
@@ -30,6 +31,7 @@ const fit = inject(WIDGET_FIT, null);
 const scrollable = inject(WIDGET_SCROLLABLE, ref(false));
 const fullScreen = inject(WIDGET_FULLSCREEN, ref(false));
 const part = inject(WIDGET_PART, ref(""));
+const paneGround = inject(WIDGET_PANE_GROUND, ref(null));
 const maxHeight = computed(() => (fit && fit.value > 0 ? fit.value : null));
 
 const widget = ref(null);
@@ -55,7 +57,7 @@ const ramp = computed(
 </script>
 
 <template>
-  <div class="uw">
+  <div class="uw" :style="{ '--widget-ground': paneGround }">
     <WidgetFrame
       v-if="state === 'ready'"
       :html="widget.html"
@@ -67,6 +69,7 @@ const ramp = computed(
       :part="part"
       :initial-explanation="slug === 'retina-refraction-errors'"
       :eager="eager"
+      :pane-ground="paneGround"
       :wait-for-artwork="
         ['retina-retinal-cell-types', 'retina-center-surround'].includes(slug)
       "
@@ -91,6 +94,6 @@ const ramp = computed(
 }
 .uw-wait {
   min-height: 12rem;
-  background: #1c1c1c;
+  background: var(--widget-ground, #1c1c1c);
 }
 </style>

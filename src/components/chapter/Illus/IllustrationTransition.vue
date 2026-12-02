@@ -65,7 +65,7 @@ onMounted(async () => {
   const lottie = await loadLottie();
   if (unmounted || !container.value) return;
   animationLottie = lottie.loadAnimation({
-    rendererSettings: { progressiveLoad: true },
+    rendererSettings: { progressiveLoad: false },
     wrapper: container.value,
     animType: "svg",
     loop: false,

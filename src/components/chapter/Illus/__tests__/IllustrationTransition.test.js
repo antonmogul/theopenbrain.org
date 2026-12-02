@@ -145,6 +145,8 @@ describe("authored retinal transition", () => {
       widget = w.findComponent({ name: "IllustrationWidget" });
     expect(zoom.props("progress")).toBe(1);
     expect(widget.attributes("style")).toContain("hidden");
+    expect(zoom.attributes("style")).toContain("hidden");
+    expect(zoom.props("autoPlay")).toBe(false);
     widget.vm.$emit("ready", {
       artwork: {
         x: 80,
@@ -166,5 +168,10 @@ describe("authored retinal transition", () => {
     expect(zoom.props("progress")).toBe(0.4);
     expect(zoom.attributes("style")).toContain("visible");
     expect(widget.attributes("inert")).toBeDefined();
+    await w.setProps({ showing: false });
+    expect(zoom.attributes("style")).toContain("hidden");
+    expect(widget.attributes("style")).toContain("hidden");
+    expect(w.attributes("inert")).toBeDefined();
+    expect(w.attributes("style")).not.toContain("display: none");
   });
 });

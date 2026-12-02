@@ -10,6 +10,7 @@ const props = defineProps({
   successor: { type: Object, required: true },
   active: String,
   progress: { type: Number, default: 0 },
+  showing: { type: Boolean, default: true },
 });
 const ready = ref(false);
 const root = ref(null);
@@ -19,7 +20,7 @@ function widgetReady(report) {
   const rect = root.value?.getBoundingClientRect();
   if (art && rect && art.width > 0 && art.height > 0)
     framing.value = { ...art, x: art.x - rect.x, y: art.y - rect.y };
-  ready.value = true;
+  ready.value = !!framing.value;
 }
 const atSuccessor = computed(
   () => props.active === props.successor.id.toLowerCase()
@@ -32,20 +33,24 @@ const showSuccessor = computed(() => atSuccessor.value && ready.value);
     ref="root"
     class="figure-sequence w-full h-full"
     :data-sequence-ready="ready"
+    :inert="!showing"
+    :aria-hidden="!showing"
+    :style="{ visibility: showing ? 'visible' : 'hidden' }"
   >
     <IllustrationTransition
       :animation="transition"
       :progress="atSuccessor ? 1 : progress"
       :framing="framing"
-      :auto-play="!transition.isTransition"
-      :style="{ visibility: showSuccessor ? 'hidden' : 'visible' }"
+      :style="{
+        visibility: showing && ready && !showSuccessor ? 'visible' : 'hidden',
+      }"
       :aria-hidden="showSuccessor"
       class="sequence-layer"
     />
     <IllustrationWidget
       :animation="successor"
       preload
-      :style="{ visibility: showSuccessor ? 'visible' : 'hidden' }"
+      :style="{ visibility: showing && showSuccessor ? 'visible' : 'hidden' }"
       :inert="!showSuccessor"
       :aria-hidden="!showSuccessor"
       class="sequence-layer"
