@@ -2,7 +2,7 @@ import { ref } from "vue";
 
 // Module-scoped refs — shared singleton state across all consumers
 const isOpen = ref(false);
-const activeTab = ref("notebook"); // "info" | "notebook" | "chat"
+const activeTab = ref("notebook"); // "notebook" | "chat"
 
 export function useReaderSidebar() {
   function open(tab) {
