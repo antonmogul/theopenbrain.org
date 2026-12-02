@@ -1,5 +1,11 @@
 # Production SQL: how migrations reach the database
 
+## Pending — OPENBRAIN-105
+
+| Migration                                       | State   | Release order                                                                                                                                                                                                                              |
+| ----------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `20261202050000_retina_bipolar_section_art.sql` | Pending | Deploy the refreshed section art and new Bipolar cells asset first, then apply SQL. Replaces only the Bipolar cells placeholder art; preserves unrelated metadata and aborts on author edits. No figure, prose or review-feedback changes. |
+
 ## Pending — OPENBRAIN-99
 
 | Migration                                 | State   | Release order                                                                                                                                   |
