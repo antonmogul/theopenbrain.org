@@ -31,7 +31,7 @@ const props = defineProps({
   animation: { type: Object, required: true },
   preload: { type: Boolean, default: false },
 });
-const emit = defineEmits(["ready"]);
+const emit = defineEmits(["ready", "unavailable"]);
 
 const stage = ref(null);
 const recordEvent = useReaderEvents();
@@ -95,6 +95,7 @@ const view = computed(() =>
         v-if="view"
         :eager="preload"
         @ready="(report) => emit('ready', report)"
+        @unavailable="emit('unavailable')"
       />
       <p v-else class="iw-missing">
         This interactive ({{ animation.widgetId || "unknown" }}) isn't available

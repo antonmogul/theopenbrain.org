@@ -174,4 +174,25 @@ describe("authored retinal transition", () => {
     expect(w.attributes("inert")).toBeDefined();
     expect(w.attributes("style")).not.toContain("display: none");
   });
+  it("retains the authored drawing when the successor is unavailable", async () => {
+    const w = mount(TransitionWidgetSequence, {
+      props: {
+        transition: animation,
+        successor,
+        active: successor.id.toLowerCase(),
+      },
+      global: {
+        stubs: { IllustrationTransition: true, IllustrationWidget: true },
+      },
+    });
+    wrappers.push(w);
+    w.findComponent({ name: "IllustrationWidget" }).vm.$emit("unavailable");
+    await flushPromises();
+    expect(
+      w.findComponent({ name: "IllustrationTransition" }).attributes("style")
+    ).toContain("visible");
+    expect(
+      w.findComponent({ name: "IllustrationWidget" }).attributes("style")
+    ).toContain("hidden");
+  });
 });

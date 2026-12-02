@@ -16,7 +16,14 @@ for (const name of ["before", "after-final"]) {
     /^pass1-\d+\.png$/.test(f)
   )) {
     const second = file.replace("pass1-", "pass2-");
-    if (!existsSync(`${dir}/${second}`)) continue;
+    // Compare the same scroll positions before and after, even when the
+    // original capture was denser than the final verification.
+    if (
+      !existsSync(`${dir}/${second}`) ||
+      !existsSync(`${root}/after-final/${file}`) ||
+      !existsSync(`${root}/after-final/${second}`)
+    )
+      continue;
     const y = Number(file.match(/-(\d+)\./)[1]);
     const a = PNG.sync.read(readFileSync(`${dir}/${file}`));
     const b = PNG.sync.read(readFileSync(`${dir}/${second}`));
@@ -25,7 +32,9 @@ for (const name of ["before", "after-final"]) {
       sum = 0;
     for (let i = 0; i < a.data.length; i += 4) {
       const d = Math.max(
-        ...[0, 1, 2].map((c) => Math.abs(a.data[i + c] - b.data[i + c]))
+        Math.abs(a.data[i] - b.data[i]),
+        Math.abs(a.data[i + 1] - b.data[i + 1]),
+        Math.abs(a.data[i + 2] - b.data[i + 2])
       );
       if (d > 8) changed++;
       sum += d;

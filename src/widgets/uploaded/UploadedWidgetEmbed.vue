@@ -25,7 +25,7 @@ const props = defineProps({
   slug: { type: String, required: true },
   eager: { type: Boolean, default: false },
 });
-const emit = defineEmits(["ready"]);
+const emit = defineEmits(["ready", "unavailable"]);
 
 const fit = inject(WIDGET_FIT, null);
 const scrollable = inject(WIDGET_SCROLLABLE, ref(false));
@@ -41,9 +41,11 @@ onMounted(async () => {
   try {
     widget.value = await fetchUploadedWidget(props.slug);
     state.value = widget.value?.html ? "ready" : "missing";
+    if (state.value === "missing") emit("unavailable");
   } catch (err) {
     console.warn(`[uploaded widget] ${props.slug} didn't load`, err);
     state.value = "missing";
+    emit("unavailable");
   }
 });
 

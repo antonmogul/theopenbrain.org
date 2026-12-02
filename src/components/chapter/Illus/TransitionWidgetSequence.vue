@@ -13,6 +13,8 @@ const props = defineProps({
   showing: { type: Boolean, default: true },
 });
 const ready = ref(false);
+// A removed/unpublished successor must not hide its authored drawing forever.
+const unavailable = ref(false);
 const root = ref(null);
 const framing = ref(null);
 function widgetReady(report) {
@@ -42,7 +44,10 @@ const showSuccessor = computed(() => atSuccessor.value && ready.value);
       :progress="atSuccessor ? 1 : progress"
       :framing="framing"
       :style="{
-        visibility: showing && ready && !showSuccessor ? 'visible' : 'hidden',
+        visibility:
+          showing && (ready || unavailable) && !showSuccessor
+            ? 'visible'
+            : 'hidden',
       }"
       :aria-hidden="showSuccessor"
       class="sequence-layer"
@@ -55,6 +60,7 @@ const showSuccessor = computed(() => atSuccessor.value && ready.value);
       :aria-hidden="!showSuccessor"
       class="sequence-layer"
       @ready="widgetReady"
+      @unavailable="unavailable = true"
     />
   </div>
 </template>
