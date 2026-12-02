@@ -30,6 +30,50 @@ const title = computed(() => {
   return b.title || "";
 });
 const onPage = computed(() => props.node.attrs.kind === "inline");
+// Change only named copy fields; the rest of the block stays opaque data.
+const fields = computed(() => {
+  const a = type.value === "blockAtom" ? block.value : props.node.attrs;
+  const keys =
+    type.value === "imageBlock"
+      ? ["title", "caption", "alt"]
+      : type.value === "widgetBlock"
+        ? ["title", "blurb", "credit"]
+        : a.type === "break_section"
+          ? ["title"]
+          : a.type === "break_video"
+            ? ["title", "text", "speaker"]
+            : a.type === "further_reading"
+              ? ["title"]
+              : [];
+  return keys
+    .filter((key) => typeof a[key] === "string")
+    .map((key) => ({
+      key,
+      value: a[key],
+      label:
+        { alt: "Image description", blurb: "Description", text: "Description" }[
+          key
+        ] || key[0].toUpperCase() + key.slice(1),
+    }));
+});
+function setField(key, value) {
+  props.updateAttributes(
+    type.value === "blockAtom"
+      ? { block: { ...block.value, [key]: value } }
+      : { [key]: value }
+  );
+}
+function setStep(index, value) {
+  const steps = block.value.steps.slice();
+  steps[index] = value;
+  setField("steps", steps);
+}
+function setLinkText(index, value) {
+  const links = block.value.links.map((link, i) =>
+    i === index ? { ...link, text: value } : link
+  );
+  setField("links", links);
+}
 function setOnPage(on) {
   props.updateAttributes({ kind: on ? "inline" : "breakout" });
 }
@@ -58,6 +102,42 @@ function setOnPage(on) {
       />
       On the page
     </label>
+    <div
+      v-if="editor.isEditable && fields.length"
+      class="copy-fields"
+      @mousedown.stop
+    >
+      <label v-for="field in fields" :key="field.key">
+        {{ field.label }}
+        <textarea
+          :value="field.value"
+          rows="2"
+          @input="setField(field.key, $event.target.value)"
+        />
+      </label>
+      <label v-for="(step, i) in block.steps || []" :key="`step-${i}`">
+        Step {{ i + 1 }}
+        <textarea
+          :value="step"
+          rows="3"
+          @input="setStep(i, $event.target.value)"
+        />
+      </label>
+      <label v-for="(link, i) in block.links || []" :key="`link-${i}`">
+        Link {{ i + 1 }} label
+        <textarea
+          :value="link.text"
+          rows="2"
+          @input="setLinkText(i, $event.target.value)"
+        />
+      </label>
+    </div>
+    <p
+      v-else-if="editor.isEditable && type === 'blockAtom'"
+      class="copy-fields"
+    >
+      This block is kept unchanged. Its contents cannot be edited here.
+    </p>
   </NodeViewWrapper>
 </template>
 
@@ -74,6 +154,33 @@ function setOnPage(on) {
   font-family: var(--font-ui);
   font-size: var(--ui-size-14);
   user-select: none;
+  flex-wrap: wrap;
+}
+.copy-fields {
+  flex-basis: 100%;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.copy-fields label {
+  display: grid;
+  gap: 4px;
+}
+.copy-fields textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid rgb(var(--color-line));
+  border-radius: var(--radius-control);
+  color: rgb(var(--color-ink));
+  background: rgb(var(--color-bg));
+  font: inherit;
+  resize: vertical;
+}
+.copy-fields textarea:focus-visible {
+  outline: 2px solid rgb(var(--color-accent));
+  outline-offset: 2px;
 }
 .card.is-selected {
   outline: 2px solid rgb(var(--color-accent));

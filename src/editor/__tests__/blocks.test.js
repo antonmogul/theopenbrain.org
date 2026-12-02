@@ -87,7 +87,7 @@ describe("block format round trip over every production paragraph (OPENBRAIN-59)
     "%s %s",
     (_chapter, _id, blocks) => {
       const back = docToBlocks(blocksToDoc(blocks));
-      expect(back).toEqual(normalizeBlocks(blocks));
+      expect(back).toEqual(blocks);
       expect(words(back)).toBe(words(normalizeBlocks(blocks)));
       // The reader renders the same thing from the original and the copy.
       expect(rendered(back)).toEqual(rendered(blocks));
