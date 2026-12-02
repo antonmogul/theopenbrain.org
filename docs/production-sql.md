@@ -6,6 +6,12 @@
 | --------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `20261202060000_retina_pane_ground.sql` | Pending | Deploy the shared pane-ground bridge first, then apply this guarded common-template opt-in to the 13 Retina uploads. Old code and old uploads remain compatible; full colour continuity requires both. Preserves authored content and metadata. |
 
+## Pending — OPENBRAIN-105
+
+| Migration                                       | State   | Release order                                                                                                                                                                                                                              |
+| ----------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `20261202050000_retina_bipolar_section_art.sql` | Pending | Deploy the refreshed section art and new Bipolar cells asset first, then apply SQL. Replaces only the Bipolar cells placeholder art; preserves unrelated metadata and aborts on author edits. No figure, prose or review-feedback changes. |
+
 ## Pending — OPENBRAIN-99
 
 | Migration                                 | State   | Release order                                                                                                                                   |
