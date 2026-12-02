@@ -6,6 +6,12 @@
 | ------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `20261202030000_retina_rail_widget_fit.sql` | Pending | Deploy the shared rail sizing first, then apply the guarded colour-vision upload update; code remains compatible with the previous upload during the interval. No other content changes. |
 
+## Pending — OPENBRAIN-105
+
+| Migration                                       | State   | Release order                                                                                                                                                                                                                              |
+| ----------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `20261202050000_retina_bipolar_section_art.sql` | Pending | Deploy the refreshed section art and new Bipolar cells asset first, then apply SQL. Replaces only the Bipolar cells placeholder art; preserves unrelated metadata and aborts on author edits. No figure, prose or review-feedback changes. |
+
 ## Pending — OPENBRAIN-99
 
 | Migration                                 | State   | Release order                                                                                                                                   |
