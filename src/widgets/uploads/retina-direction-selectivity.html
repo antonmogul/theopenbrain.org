@@ -408,6 +408,12 @@ html[data-ob-fit].tob-choices .tob-view { align-self: stretch; }
   html[data-ob-fit].tob-picker .tob-picks { flex: none; }
 }
 </style>
+
+<!-- Open Brain book (OPENBRAIN-106): the site theme shares its host pane ground. -->
+<style>
+html[data-ob-pane-ground].tob-site { --tob-stage: var(--ob-pane-ground) !important; }
+html[data-ob-pane-ground].tob-site .tob-canvas { background: var(--ob-pane-ground) !important; }
+</style>
 </head>
 <body>
 

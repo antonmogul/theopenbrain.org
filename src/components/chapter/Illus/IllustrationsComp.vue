@@ -96,7 +96,7 @@ const ground = ref("dark");
 const store = useGeneral();
 const progress = ref(0);
 const transitionProgress = ref({});
-const visitedSequences = ref(new Set());
+const preparedSequences = ref(new Set());
 const sequences = computed(() =>
   Object.entries(FIGURE_TRANSITIONS).flatMap(([next, before]) => {
     const successor = animationList.value.find((a) => a.id === next);
@@ -110,10 +110,6 @@ const sequenceActive = (s) =>
   [s.successor.id.toLowerCase(), s.transition.id.toLowerCase()].includes(
     activeAnimation.value
   );
-watch(activeAnimation, () => {
-  for (const s of sequences.value)
-    if (sequenceActive(s)) visitedSequences.value.add(s.successor.id);
-});
 
 // Use Supabase animations composable
 const { animations: dbAnimations, fetchAnimations } = useAnimations();
@@ -249,6 +245,23 @@ function setupTriggers() {
   const reader = paneElement.value?.closest(".chapter-reader") || document;
   const animationTriggers = readerTriggers();
   measureGround();
+  // Prepare only this chapter's authored handoffs, with real pane dimensions
+  // before scrolling reaches them. display:none prevented iframe layout and
+  // made the first visit adopt a different crop midway through the entrance.
+  preparedSequences.value = new Set(
+    sequences.value
+      .filter((s) =>
+        animationTriggers.some((trigger) =>
+          [s.transition.id, s.successor.id].includes(
+            figureRecordFor(
+              trigger.id.replace(/^trigger/i, ""),
+              animationList.value
+            )?.id
+          )
+        )
+      )
+      .map((s) => s.successor.id)
+  );
   clog("SCROLL", `wiring ${animationTriggers.length} reader figure triggers`);
   for (const trigger of animationTriggers) {
     const key = trigger.id.replace(/^trigger/i, "");
@@ -301,6 +314,17 @@ function setupTriggers() {
         ),
       end,
       markers: false,
+      onUpdate: (self) => {
+        // A retained entrance must seek from scroll on every pass; playing
+        // once on mount leaves its endpoint as a memory on the next visit.
+        const record = figureRecordFor(key, animationList.value);
+        if (
+          record &&
+          !record.isTransition &&
+          sequences.value.some((s) => s.transition.id === record.id)
+        )
+          transitionProgress.value[record.id.toLowerCase()] = self.progress;
+      },
       onToggle: (self) => {
         if (videoFullscreen?.held() || readerScrollLocked()) return;
         trigger.classList.toggle("active", self.isActive);
@@ -438,8 +462,8 @@ onBeforeUnmount(() => {
   >
     <template v-for="sequence in sequences" :key="sequence.successor.id">
       <TransitionWidgetSequence
-        v-if="panelShows && visitedSequences.has(sequence.successor.id)"
-        v-show="sequenceActive(sequence)"
+        v-if="panelShows && preparedSequences.has(sequence.successor.id)"
+        :showing="sequenceActive(sequence)"
         :transition="sequence.transition"
         :successor="sequence.successor"
         :active="activeAnimation"
@@ -557,6 +581,10 @@ onBeforeUnmount(() => {
      contract the children's on-dark rules and the stories key on, so a
      wrapper carrying the class must get it without this component loaded. -->
 <style scoped>
+.figure-pane > :deep(.figure-sequence) {
+  position: absolute;
+  inset: 0;
+}
 .figure-pane > :deep(*) {
   translate: 0 var(--pane-box-y, 0px);
 }

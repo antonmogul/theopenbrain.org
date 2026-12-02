@@ -18,6 +18,7 @@ import {
   WIDGET_FULLSCREEN,
   WIDGET_SCROLLABLE,
   WIDGET_PART,
+  WIDGET_PANE_GROUND,
   WIDGET_FIT_CONTENT,
 } from "./widgetHost";
 
@@ -25,13 +26,14 @@ const props = defineProps({
   slug: { type: String, required: true },
   eager: { type: Boolean, default: false },
 });
-const emit = defineEmits(["ready"]);
+const emit = defineEmits(["ready", "unavailable"]);
 
 const fit = inject(WIDGET_FIT, null);
 const scrollable = inject(WIDGET_SCROLLABLE, ref(false));
 const fullScreen = inject(WIDGET_FULLSCREEN, ref(false));
 const fitContent = inject(WIDGET_FIT_CONTENT, ref(false));
 const part = inject(WIDGET_PART, ref(""));
+const paneGround = inject(WIDGET_PANE_GROUND, ref(null));
 const maxHeight = computed(() => (fit && fit.value > 0 ? fit.value : null));
 
 const widget = ref(null);
@@ -41,9 +43,11 @@ onMounted(async () => {
   try {
     widget.value = await fetchUploadedWidget(props.slug);
     state.value = widget.value?.html ? "ready" : "missing";
+    if (state.value === "missing") emit("unavailable");
   } catch (err) {
     console.warn(`[uploaded widget] ${props.slug} didn't load`, err);
     state.value = "missing";
+    emit("unavailable");
   }
 });
 
@@ -57,7 +61,7 @@ const ramp = computed(
 </script>
 
 <template>
-  <div class="uw">
+  <div class="uw" :style="{ '--widget-ground': paneGround }">
     <WidgetFrame
       v-if="state === 'ready'"
       :html="widget.html"
@@ -70,6 +74,7 @@ const ramp = computed(
       :part="part"
       :initial-explanation="slug === 'retina-refraction-errors'"
       :eager="eager"
+      :pane-ground="paneGround"
       :wait-for-artwork="
         ['retina-retinal-cell-types', 'retina-center-surround'].includes(slug)
       "
@@ -94,6 +99,6 @@ const ramp = computed(
 }
 .uw-wait {
   min-height: 12rem;
-  background: #1c1c1c;
+  background: var(--widget-ground, #1c1c1c);
 }
 </style>

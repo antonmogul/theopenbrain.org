@@ -6960,8 +6960,8 @@
       "title": "Center-surround receptive fields",
       "ramp": "perc",
       "status": "published",
-      "bytes": 736075,
-      "sha256": "5a20504fc2356244ca3669a25ca1746719a854500ca949d117be656382e76c3d"
+      "bytes": 736362,
+      "sha256": "d6279a51db619e11a433964738dd4bd462e452d6ef695b97357633123efc881f"
     },
     {
       "slug": "retina-color-vision",
@@ -6976,64 +6976,64 @@
       "title": "Direction selectivity",
       "ramp": "perc",
       "status": "published",
-      "bytes": 735470,
-      "sha256": "75c15042c1adda5cb54ca348c381d28c7226b5d246c2de0d91e4e331764b4da2"
+      "bytes": 735757,
+      "sha256": "a8e7e523dd455d98776feaf4b2910f0b8ab0af9911492e29300a2581c0421e4f"
     },
     {
       "slug": "retina-light-sensitive-ganglion-cells",
       "title": "Light-sensitive ganglion cells",
       "ramp": "perc",
       "status": "published",
-      "bytes": 453276,
-      "sha256": "055680c59b365a9b2120a06c5225b94736f1266c336e1cfeea414a2d33c2c928"
+      "bytes": 453563,
+      "sha256": "5fcb8163c4d60ec3920cb64406fa1565de219e091adac7050763abf9ef30360a"
     },
     {
       "slug": "retina-object-motion-sensitivity",
       "title": "Object motion sensitivity",
       "ramp": "perc",
       "status": "published",
-      "bytes": 783227,
-      "sha256": "69745136e94050e3c4155e14a6a4a4a074f47d5d21f0d682f46fe2f930bd1c1d"
+      "bytes": 783514,
+      "sha256": "683c9d22f1332db4cd4dff2970dc4fcf57e26b253f2ad6930817fb1ce409410b"
     },
     {
       "slug": "retina-on-off-bipolar-cells",
       "title": "ON and OFF bipolar cells",
       "ramp": "perc",
       "status": "published",
-      "bytes": 1566557,
-      "sha256": "9632853c9ca0ef5ef8dcca0d011a5c1909bf4ed044daad025c47e5e0a5ab2ea1"
+      "bytes": 1566844,
+      "sha256": "257dbe28b51be750cdc424aaeb065ce9bba2148186ec66e25e8c0826daec3a42"
     },
     {
       "slug": "retina-photoreceptors",
       "title": "Photoreceptors",
       "ramp": "perc",
       "status": "published",
-      "bytes": 681967,
-      "sha256": "36383fae3f432b96955f402ebb212b6b19e631954ee803c5f66ad8312661d5b7"
+      "bytes": 682254,
+      "sha256": "8e998cadddb7b4065e7b2a06373d81b39083568d4d9301ebe0993b1fe1c313ef"
     },
     {
       "slug": "retina-phototransduction",
       "title": "Phototransduction",
       "ramp": "perc",
       "status": "published",
-      "bytes": 974483,
-      "sha256": "fab9508a0085833621093bd43e9b1dbe6da6c2c30a16bd34310c3228b406935d"
+      "bytes": 974770,
+      "sha256": "51e4946459bb02a80a78e04763c8c3b7dd4175d49c4e676b2d2fa10d9e46c260"
     },
     {
       "slug": "retina-pupillary-light-reflex",
       "title": "Pathway for the pupillary light reflex",
       "ramp": "perc",
       "status": "published",
-      "bytes": 658464,
-      "sha256": "90110f2e8c20449e68f4e1969bbd5fb52145564dcc84f8c0acb456cee4fbe4a9"
+      "bytes": 658751,
+      "sha256": "96398ad9c074f101f4c60abf7a06b6d7044e75c053e2ad972fb84bdb0f649cc1"
     },
     {
       "slug": "retina-refraction-errors",
       "title": "Refractive errors",
       "ramp": "perc",
       "status": "published",
-      "bytes": 842786,
-      "sha256": "3638b62d4705824f334f568ccb6a39c5a84a1a4ab56f4239bab449dd62bd6565"
+      "bytes": 843073,
+      "sha256": "9ee6c6faf4c8149993eb486d5c54d91c0ae969316b14698da093ff1ebada16ff"
     },
     {
       "slug": "retina-retinabox",
@@ -7048,32 +7048,32 @@
       "title": "Retinal cell types",
       "ramp": "perc",
       "status": "published",
-      "bytes": 387198,
-      "sha256": "a8ad1b464e5a1cf917de3f6d55aa9b222a9e1bb873233e26477a265239e972ea"
+      "bytes": 387485,
+      "sha256": "ffc7e7625f92ceeebef245838d6f67c7c87de2d685e7d91983490d42368fc5e6"
     },
     {
       "slug": "retina-rod-vs-cone-circuits",
       "title": "Rod and cone circuits",
       "ramp": "perc",
       "status": "published",
-      "bytes": 638790,
-      "sha256": "368eb4d5e9f97e39b9ed69613a7adfc85f471cfe218400700b4484fb98a50e7b"
+      "bytes": 639077,
+      "sha256": "490fa825cc426895accdd3a97e402de5af252a3e5ea249119ab7e78e56558004"
     },
     {
       "slug": "retina-synaptic-architecture",
       "title": "Synaptic architecture",
       "ramp": "perc",
       "status": "published",
-      "bytes": 436593,
-      "sha256": "c25e83516cb275ce5f7271e9bba5203693e09266a90dfda15eecfcb4b298e66c"
+      "bytes": 436880,
+      "sha256": "919db0bac03abc7c5a84b995098d9941b11c0f4204c3174d09dd3c52f7520c99"
     },
     {
       "slug": "retina-visual-cycle",
       "title": "The visual cycle",
       "ramp": "perc",
       "status": "published",
-      "bytes": 690975,
-      "sha256": "b46e49b3fabf69d0aeccc468680a70747d8098476b40aedd67a1941e0d9c2055"
+      "bytes": 691262,
+      "sha256": "360f1ba9f40aab2ad76b933392fdd8c6440cdff299f992b06455245d91fdda12"
     }
   ],
   "states": [

@@ -1,5 +1,11 @@
 # Production SQL: how migrations reach the database
 
+## Pending — OPENBRAIN-106
+
+| Migration                               | State   | Release order                                                                                                                                                                                                                                   |
+| --------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261202060000_retina_pane_ground.sql` | Pending | Deploy the shared pane-ground bridge first, then apply this guarded common-template opt-in to the 13 Retina uploads. Old code and old uploads remain compatible; full colour continuity requires both. Preserves authored content and metadata. |
+
 ## Pending — OPENBRAIN-103
 
 | Migration                                   | State   | Order                                                                                                                                                                                    |

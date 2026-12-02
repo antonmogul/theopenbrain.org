@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import { readFileSync, readdirSync } from "node:fs";
+import { beforePaneGround } from "../../../scripts/lib/retina-pane-ground.mjs";
 
 export const migration = "20261120066200_retina_widgets_db.sql";
 export const sql = readFileSync(`supabase/migrations/${migration}`, "utf8");
@@ -12,7 +13,7 @@ export const atRailParts = (html) =>
     ""
   );
 export const atPhoneFit = (html) =>
-  atRailParts(html)
+  atRailParts(beforePaneGround(html))
     .replace(
       /\/\* Open Brain rail parts \(OPENBRAIN-98\)[\s\S]*?(?=<\/style>)/,
       ""

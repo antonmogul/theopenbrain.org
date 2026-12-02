@@ -18,6 +18,18 @@ import { embedLoader, hasEmbed } from "../../embeds.js";
 
 // Uploaded widgets run in a sandbox the book builds (OPENBRAIN-105).
 describe("buildWidgetDoc", () => {
+  it("shares an explicit pane ground with the legacy site family without changing standalone widgets", () => {
+    const html = '<html class="tob-site"><head></head><body></body></html>';
+    const doc = buildWidgetDoc(html, { paneGround: "rgb(247, 245, 240)" });
+    expect(doc).toContain("--ob-pane-ground:rgb(247, 245, 240)");
+    expect(doc).toContain('<html class="tob-site" data-ob-pane-ground>');
+    expect(buildWidgetDoc(html)).not.toContain("--ob-pane-ground:");
+    expect(
+      buildWidgetDoc(html, {
+        paneGround: "red;}</style><script>bad()</script>",
+      })
+    ).not.toContain("bad()");
+  });
   it("passes a safe authored part to the sandbox without injecting host presentation", () => {
     expect(
       buildWidgetDoc("<html><head></head><body>Source</body></html>", {

@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import manifest from "./fixtures/retinaPhoneWidgets.json";
 import fixture from "../stories/retinaFullReaderData.json";
 import { atPhoneFit } from "./helpers/retinaWidgetsDb.mjs";
+import { beforePaneGround } from "../../scripts/lib/retina-pane-ground.mjs";
 const require = createRequire(import.meta.url);
 const harness = process.env.HISTORY_SQL_HARNESS;
 const sql = readFileSync(
@@ -40,7 +41,7 @@ it("guards the published bytes and adds one marked phone block per file", () => 
   for (const row of manifest) {
     const html = file(row.slug);
     expect(hash("md5", atPhoneFit(html))).toBe(row.beforeMd5);
-    expect(hash("md5", html)).toBe(row.afterMd5);
+    expect(hash("md5", beforePaneGround(html))).toBe(row.afterMd5);
     expect(sql).toContain(
       `'${row.slug}', '${row.beforeMd5}', '${row.afterMd5}'`
     );
@@ -81,7 +82,9 @@ describe.skipIf(!harness || !existsSync(harness))(
             old.status,
           ]);
           expect(row.html).toBe(
-            row.slug === "unrelated" ? "Keep me" : file(row.slug)
+            row.slug === "unrelated"
+              ? "Keep me"
+              : beforePaneGround(file(row.slug))
           );
         }
         await db.exec(sql);
