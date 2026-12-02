@@ -93,6 +93,7 @@ export function useExploreRail({
   let motionObserver = null;
   let motionQuery = null;
   let measureQueued = false;
+  let fitQueued = false;
   let disposed = false;
   let frame = 0;
   let previousTime = 0;
@@ -235,7 +236,7 @@ export function useExploreRail({
     report(x);
   }
 
-  function measure() {
+  function measure(refit = true) {
     const scroller = scrollerEl.value;
     if (!on.value || !scroller || disposed) return;
     reduced.value = reducedMotionPreferred();
@@ -247,8 +248,10 @@ export function useExploreRail({
     scroller.style.setProperty("--rail-visual-offset", "0px");
     scroller.dataset.railVisualOffset = "0";
     delete scroller.dataset.railMax;
-    fitRailFigures(scroller);
-    fitRailColumns(scroller);
+    if (refit) {
+      fitRailFigures(scroller);
+      fitRailColumns(scroller);
+    }
     if (!pinned.value && scroller.scrollLeft !== keep)
       scroller.scrollLeft = keep;
     view = scroller.clientWidth;
@@ -297,12 +300,15 @@ export function useExploreRail({
     lastWidth = width;
     queueMeasure();
   }
-  function queueMeasure() {
+  function queueMeasure(refit = true) {
+    fitQueued ||= refit !== false;
     if (measureQueued) return;
     measureQueued = true;
     setTimeout(() => {
+      const refit = fitQueued;
+      fitQueued = false;
       measureQueued = false;
-      measure();
+      measure(refit);
     }, 0);
   }
 
@@ -354,14 +360,26 @@ export function useExploreRail({
     scroller.addEventListener("load", queueMeasure, true);
     scroller.addEventListener("toggle", queueMeasure, true);
     if (typeof ResizeObserver === "function") {
-      resizeObserver = new ResizeObserver(queueMeasure);
+      resizeObserver = new ResizeObserver((entries) =>
+        queueMeasure(entries.some((entry) => entry.target === scroller))
+      );
       resizeObserver.observe(scroller);
+      // Fitting prose or mounting a widget can change the max-content row
+      // after the viewport was measured. Its viewport stays the same size,
+      // so watching that alone leaves max/stops stale and Next disabled a
+      // page early. Observe the slot wrapper as well as the viewport, but
+      // only read its settled geometry: refitting on our own width change
+      // would repeatedly reset the columns and create a resize loop.
+      if (scroller.firstElementChild)
+        resizeObserver.observe(scroller.firstElementChild);
     }
     if (typeof MutationObserver === "function") {
       // Text edited, a highlight painted, a figure mounted. Not attributes:
       // fitRailColumns writes style.width.
       mutationObserver = new MutationObserver(queueMeasure);
-      mutationObserver.observe(scroller, {
+      // Our page-count updates add/remove snap markers beside the slot.
+      // Observing those would refit again in response to our own result.
+      mutationObserver.observe(scroller.firstElementChild || scroller, {
         childList: true,
         subtree: true,
         characterData: true,
