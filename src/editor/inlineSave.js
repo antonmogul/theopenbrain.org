@@ -54,6 +54,8 @@ export async function saveInlineEdit(
     );
     if (!row)
       throw new Error("This paragraph no longer exists. Reload the chapter.");
+    if (JSON.stringify(row.content?.blocks) === JSON.stringify(editedBlocks))
+      return { content: row.content };
     const next = withBlocks(row.content, editedBlocks);
     const saved = await rest(`paragraphs?id=eq.${paragraphId}`, {
       method: "PATCH",

@@ -37,7 +37,7 @@ function framesOf(f) {
   return raw.map((x) =>
     typeof x === "string"
       ? { src: x, alt: "", caption: "" }
-      : { src: x.src, alt: x.alt || "", caption: x.caption || "" }
+      : { ...x, alt: x.alt || "", caption: x.caption || "" }
   );
 }
 watch(
@@ -83,7 +83,7 @@ function save() {
     title: title.value.trim(),
     caption: caption.value.trim(),
     images: frames.value.map((f) => ({
-      src: f.src,
+      ...f,
       alt: f.alt.trim(),
       caption: f.caption.trim(),
     })),
