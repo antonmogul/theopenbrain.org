@@ -101,7 +101,6 @@ function onScroll() {
 
 /* ── Tools ── */
 const TOOLS = [
-  { key: "info", label: "Info" },
   { key: "notebook", label: "Notebook" },
   { key: "chat", label: "Study partner" },
 ].filter((tool) => tool.key !== "chat" || studyPartnerEnabled);

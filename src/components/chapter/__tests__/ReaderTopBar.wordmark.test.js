@@ -39,7 +39,7 @@ vi.mock("@/composables/useReaderSidebar", async () => {
   return {
     useReaderSidebar: () => ({
       isOpen: ref(false),
-      activeTab: ref("info"),
+      activeTab: ref("notebook"),
       open: vi.fn(),
     }),
   };

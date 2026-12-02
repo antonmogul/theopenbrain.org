@@ -47,7 +47,7 @@ vi.mock("@/composables/useAnimations", async () => {
 vi.mock("@/composables/useReaderSidebar", async () => {
   const { ref } = await import("vue");
   sidebar.isOpen = ref(false);
-  sidebar.activeTab = ref("info");
+  sidebar.activeTab = ref("notebook");
   sidebar.open = vi.fn((tab) => {
     sidebar.activeTab.value = tab;
     sidebar.isOpen.value = true;
@@ -389,14 +389,14 @@ describe("ReaderTopBar accessibility", () => {
       ).toBe("2");
       out.unmount();
       const signedIn = mountBar({ isAuthenticated: true });
-      // URL unset: Info, Notebook, "?": the "?" is beside TOOLS.
-      expect(places(signedIn)).toEqual(["2", "1", "0"]);
+      // URL unset: Notebook, "?": the "?" is beside TOOLS.
+      expect(places(signedIn)).toEqual(["1", "0"]);
       expect(
         signedIn
           .get("#reader-tools")
           .element.style.getPropertyValue("--n")
           .trim()
-      ).toBe("4");
+      ).toBe("3");
       signedIn.unmount();
     });
 
@@ -464,7 +464,7 @@ describe("ReaderTopBar accessibility", () => {
       wrapper.unmount();
     });
 
-    it("hides Study partner without its URL; signed in offers Info and Notebook", () => {
+    it("hides Study partner without its URL; signed in offers the Notebook (Info left the reader)", () => {
       const names = (wrapper) =>
         wrapper
           .get("#reader-tools")
@@ -474,7 +474,7 @@ describe("ReaderTopBar accessibility", () => {
       expect(names(out)).toEqual(["help"]);
       out.unmount();
       const signedIn = mountBar({ isAuthenticated: true });
-      expect(names(signedIn)).toEqual(["info", "notebook", "help"]);
+      expect(names(signedIn)).toEqual(["notebook", "help"]);
       for (const tool of signedIn.findAll("[data-tool]"))
         expect(tool.attributes("aria-controls")).toBe("reader-sidebar");
       signedIn.unmount();
@@ -496,9 +496,7 @@ describe("ReaderTopBar accessibility", () => {
       expect(
         wrapper.get('[data-tool="notebook"]').attributes("aria-current")
       ).toBe("true");
-      expect(
-        wrapper.get('[data-tool="info"]').attributes("aria-current")
-      ).toBeUndefined();
+      expect(wrapper.find('[data-tool="info"]').exists()).toBe(false);
       wrapper.unmount();
     });
 
