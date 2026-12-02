@@ -7,8 +7,13 @@ export const sql = readFileSync(`supabase/migrations/${migration}`, "utf8");
 // Historical replay tests compare the file as 066200 published it, before
 // the separate guarded phone-fit repair.
 // The file as 066210 left it, before the phone blocks of OPENBRAIN-71.
+export const atRailParts = (html) =>
+  html.replace(
+    /<style>\n\/\* Open Brain rail fit \(OPENBRAIN-103\)[\s\S]*?<\/style>\n(?=<\/head>)/,
+    ""
+  );
 export const atPhoneFit = (html) =>
-  beforePaneGround(html)
+  atRailParts(beforePaneGround(html))
     .replace(
       /\/\* Open Brain rail parts \(OPENBRAIN-98\)[\s\S]*?(?=<\/style>)/,
       ""

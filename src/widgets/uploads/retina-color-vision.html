@@ -222,6 +222,70 @@ body { margin: 0; }
 html[data-ob-fit] { height: var(--ob-max-height); overflow-y: auto; scrollbar-gutter: stable; }
 html[data-ob-fit] .ob-color { max-width: none; }
 </style>
+<style>
+/* Open Brain rail fit (OPENBRAIN-103): spend the measured stage on the
+   active exercise, letting diagrams yield before controls and readouts.
+   The complete explorer and phone flow keep their original layout. */
+@media (min-width: 1024px) {
+  html[data-ob-part][data-ob-fit] .ob-color {
+    height: var(--ob-max-height);
+    padding: 16px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  html[data-ob-part] .ob-sec { margin: 0; padding-top: 0; border: 0; min-height: 0; }
+  html[data-ob-part] .ob-sec:not(:nth-of-type(5)) { flex: 1; }
+  html[data-ob-part="spectrum"] .ob-sec:nth-of-type(1),
+  html[data-ob-part="cones"] .ob-sec:nth-of-type(2),
+  html[data-ob-part="lights"] .ob-sec:nth-of-type(3),
+  html[data-ob-part="channel"] .ob-sec:nth-of-type(4) {
+    display: flex;
+    flex-direction: column;
+  }
+  html[data-ob-part] .ob-sechead,
+  html[data-ob-part] .ob-lede { flex-shrink: 0; }
+  html[data-ob-part] .ob-lede { margin-bottom: 10px; }
+  html[data-ob-part] .ob-panel { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 12px; }
+  html[data-ob-part] .ob-wl,
+  html[data-ob-part] .ob-mix { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  html[data-ob-part] .ob-wl > div,
+  html[data-ob-part] .ob-mix > div { min-height: 0; }
+  html[data-ob-part] .ob-mix > div:first-child,
+  html[data-ob-part] .ob-wl > div:first-child { display: flex; flex-direction: column; }
+  html[data-ob-part] #waveCv,
+  html[data-ob-part] #coneCv { flex: 1; min-height: 0; width: 100%; height: 0 !important; object-fit: contain; }
+  html[data-ob-part] #mixCv { flex: 1; min-height: 0; width: 100%; height: 0 !important; object-fit: contain; }
+  html[data-ob-part] .ob-mix { align-items: stretch; }
+  html[data-ob-part] .ob-wl { grid-template-columns: minmax(0, 1fr) minmax(400px, .7fr); }
+  html[data-ob-part] .ob-swatch { height: 48px; }
+  html[data-ob-part] .ob-wl .ob-cell { padding-block: 8px; }
+  html[data-ob-part] .ob-wl .ob-note { line-height: 1.4; }
+  html[data-ob-part] .ob-readout { margin: 8px 0; }
+  html[data-ob-part] .ob-note { margin-top: 6px; }
+  html[data-ob-part] .ob-ctl { flex-shrink: 0; margin-bottom: 6px; }
+  html[data-ob-part] .ob-mixout { height: 50px; margin-bottom: 6px; }
+  html[data-ob-part] .ob-chip { height: 40px; }
+  html[data-ob-part] .ob-em { flex: 1; min-height: 0; height: 0; }
+  html[data-ob-part="channel"][data-ob-fit] .ob-color {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(260px, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 16px;
+  }
+  html[data-ob-part="channel"] .ob-sec:nth-of-type(4) { grid-row: 1 / 3; }
+  html[data-ob-part="channel"] .ob-sec:nth-of-type(5) { grid-column: 2; }
+  html[data-ob-part="channel"] .ob-foot { grid-column: 2; }
+  html[data-ob-part="channel"] .ob-panel { display: flex; flex-direction: column; }
+  html[data-ob-part="channel"] .ob-toolbar { flex-shrink: 0; margin-bottom: 8px; gap: 12px; }
+  html[data-ob-part="channel"] .ob-cmp { flex: 1; min-height: 0; }
+  html[data-ob-part="channel"] .ob-fig { display: flex; flex-direction: column; min-height: 0; }
+  html[data-ob-part="channel"] .ob-fig canvas { flex: 1; min-height: 0; height: 0; object-fit: contain; }
+  html[data-ob-part="channel"] .ob-sec:nth-of-type(5) { flex-shrink: 0; }
+  html[data-ob-part="channel"] .ob-note { margin-top: 4px; }
+  html[data-ob-part="channel"] .ob-foot { flex-shrink: 0; margin: 0; padding-top: 6px; }
+}
+</style>
 </head>
 <body style="margin:0;background:#131417">
 

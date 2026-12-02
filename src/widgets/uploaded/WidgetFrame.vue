@@ -19,7 +19,14 @@
  * OPENBRAIN-178) the document is built saying so, and the widget lays itself
  * out for a screen of its own.
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from "vue";
 import {
   buildWidgetDoc,
   fitHeight,
@@ -48,6 +55,8 @@ const props = defineProps({
   maxHeight: { type: Number, default: null },
   /** A full-width stage keeps its width; long content remains scrollable. */
   shrinkToFit: { type: Boolean, default: true },
+  /** Rails include nested controls in the fit and expand the virtual stage. */
+  fitContent: { type: Boolean, default: false },
   /** Open an explanation once through a compatible widget's own controller. */
   initialExplanation: { type: Boolean, default: false },
   part: { type: String, default: "" },
@@ -97,6 +106,7 @@ const doc = computed(() =>
     maxHeight: initialFit,
     initialExplanation: props.initialExplanation,
     part: props.part,
+    fitContent: props.fitContent,
     waitForArtwork: props.waitForArtwork,
     fullScreen: props.fullScreen,
     motionChoice: motionChoice.value,
@@ -122,12 +132,18 @@ function decide() {
   clearTimeout(decideTimer);
   decideTimer = null;
   deciding = false;
-  const s = props.shrinkToFit
-    ? fitScale(report.value.height, props.maxHeight)
-    : 1;
+  const contentHeight = props.fitContent
+    ? Math.max(report.value.height, report.value.contentHeight || 0)
+    : report.value.height;
+  const s = props.shrinkToFit ? fitScale(contentHeight, props.maxHeight) : 1;
   scale.value = s;
   frameHeight.value =
-    s < 1 ? Math.round(fitHeight(report.value.height, sizing()) / s) : 0;
+    s < 1
+      ? (props.fitContent ? Math.ceil : Math.round)(
+          fitHeight(contentHeight, sizing()) / s
+        )
+      : 0;
+  if (props.fitContent) nextTick(sendFit);
 }
 
 function redecide() {
@@ -147,7 +163,14 @@ function sendTheme() {
 }
 
 function sendFit() {
-  frame.value?.contentWindow?.postMessage(fitMessage(props.maxHeight), "*");
+  frame.value?.contentWindow?.postMessage(
+    fitMessage(
+      props.fitContent && frameHeight.value
+        ? frameHeight.value
+        : props.maxHeight
+    ),
+    "*"
+  );
 }
 
 function onMessage(e) {
@@ -182,6 +205,7 @@ function onMessage(e) {
   }
   if (m.type === "size") {
     r.height = m.height;
+    r.contentHeight = m.contentHeight || m.height;
     r.scrollWidth = m.scrollWidth;
     r.viewport = m.viewport;
     height.value = fitHeight(m.height, sizing());

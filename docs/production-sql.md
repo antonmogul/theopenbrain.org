@@ -6,6 +6,12 @@
 | --------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `20261202060000_retina_pane_ground.sql` | Pending | Deploy the shared pane-ground bridge first, then apply this guarded common-template opt-in to the 13 Retina uploads. Old code and old uploads remain compatible; full colour continuity requires both. Preserves authored content and metadata. |
 
+## Pending — OPENBRAIN-103
+
+| Migration                                   | State   | Order                                                                                                                                                                                    |
+| ------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261202030000_retina_rail_widget_fit.sql` | Pending | Deploy the shared rail sizing first, then apply the guarded colour-vision upload update; code remains compatible with the previous upload during the interval. No other content changes. |
+
 ## Pending — OPENBRAIN-105
 
 | Migration                                       | State   | Release order                                                                                                                                                                                                                              |

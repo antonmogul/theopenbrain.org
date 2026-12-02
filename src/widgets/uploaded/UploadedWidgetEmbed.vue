@@ -19,6 +19,7 @@ import {
   WIDGET_SCROLLABLE,
   WIDGET_PART,
   WIDGET_PANE_GROUND,
+  WIDGET_FIT_CONTENT,
 } from "./widgetHost";
 
 const props = defineProps({
@@ -30,6 +31,7 @@ const emit = defineEmits(["ready", "unavailable"]);
 const fit = inject(WIDGET_FIT, null);
 const scrollable = inject(WIDGET_SCROLLABLE, ref(false));
 const fullScreen = inject(WIDGET_FULLSCREEN, ref(false));
+const fitContent = inject(WIDGET_FIT_CONTENT, ref(false));
 const part = inject(WIDGET_PART, ref(""));
 const paneGround = inject(WIDGET_PANE_GROUND, ref(null));
 const maxHeight = computed(() => (fit && fit.value > 0 ? fit.value : null));
@@ -67,6 +69,7 @@ const ramp = computed(
       :title="widget.title"
       :max-height="maxHeight"
       :shrink-to-fit="!scrollable"
+      :fit-content="fitContent"
       :full-screen="fullScreen"
       :part="part"
       :initial-explanation="slug === 'retina-refraction-errors'"

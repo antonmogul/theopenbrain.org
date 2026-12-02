@@ -29,9 +29,9 @@
  * the box's name, its text follows), so they are hidden from assistive
  * technology; the two buttons are real and say what they do.
  */
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { onMounted, ref, watch } from "vue";
 import Button from "@/components/dashboard/shared/Button.vue";
-import { cardFrame, cardRect } from "@/helper/boxTitleCard";
+import { cardFrame } from "@/helper/boxTitleCard";
 import { layerTransform } from "@/helper/boxCard.mjs";
 import { useReducedMotion } from "@/composables/useReducedMotion";
 import { primeInlineLoop } from "@/helper/inlineVideo";
@@ -43,8 +43,6 @@ const props = defineProps({
   /** { src, alt }: the box's lead picture. */
   picture: { type: Object, required: true },
   layers: { type: Array, default: () => [] },
-  /** Fly only when the flat card image is the track's first lead image. */
-  flyToLead: { type: Boolean, default: false },
   /** "pinned" | "static" | "simple". */
   variant: { type: String, default: "static" },
   /** A pinned card's place in its scroll, 0 to 1, for a card nothing
@@ -63,82 +61,34 @@ const pictureEl = ref(null);
 /* "arriving" (the picture alone), "open" (the words are in), "done". */
 const state = ref("arriving");
 const copyVisible = ref(false);
-let hidden = null; // the track's own picture, out of sight while ours flies
-
-function show(el) {
-  if (hidden && hidden !== el) hidden.style.visibility = "";
-  hidden = el || null;
-  if (hidden) hidden.style.visibility = "hidden";
-}
-
-/**
- * Put the card where the page's scroll says.
- * @param {{ progress: number, near?: boolean, target?: Element | null }} at
- *   `near`: the box is close enough to its pin for the words to come in;
- *   `target`: the track's own lead image, where the picture lands.
- */
-function drive({ progress = 0, near = true, target = null } = {}) {
+/** The same progress drives the entering track in BreakoutBox. Moving
+ * the whole card keeps its fade tied to sideways travel, even when its
+ * artwork is different from the first part (or the part is a widget). */
+function drive({ progress = 0, near = true } = {}) {
   const el = root.value;
-  const pic = pictureEl.value;
-  if (!el || !pic || props.variant !== "pinned") return;
+  if (!el || props.variant !== "pinned") return;
   const frame = cardFrame(progress);
   copyVisible.value = near && frame.copy > 0.05;
   state.value = frame.done ? "done" : near ? "open" : "arriving";
+  el.style.transform = `translate3d(${-100 * frame.move}%, 0, 0)`;
   el.style.setProperty("--tc-copy", frame.copy.toFixed(3));
   el.style.setProperty("--tc-scrim", frame.scrim.toFixed(3));
   el.style.setProperty("--tc-ground", frame.ground.toFixed(3));
+  if (pictureEl.value) pictureEl.value.style.opacity = frame.ground.toFixed(3);
   el.querySelectorAll("[data-card-layer]").forEach((layer, i) => {
     layer.style.transform = layerTransform(
       props.layers[i]?.depth || 0,
       progress
     );
   });
-
-  const flying = frame.move > 0 && !frame.done;
-  const box = flying ? el.getBoundingClientRect() : null;
-  const to =
-    flying && props.flyToLead ? target?.getBoundingClientRect?.() : null;
-  if (box && to && to.width > 1 && to.height > 1) {
-    // Fit the travelling composition without stretching people/artwork as
-    // the target column changes aspect ratio. The source frame stays fixed.
-    const scale = Math.min(to.width / box.width, to.height / box.height);
-    const width = box.width * scale;
-    const height = box.height * scale;
-    const rect = cardRect(
-      { left: 0, top: 0, width: box.width, height: box.height },
-      {
-        left: to.left - box.left + (to.width - width) / 2,
-        top: to.top - box.top + (to.height - height) / 2,
-        width,
-        height,
-      },
-      frame.move
-    );
-    // Transform only: layout and the rail's landing coordinates stay exact.
-    pic.style.transformOrigin = "0 0";
-    pic.style.transform = `translate3d(${rect.left}px, ${rect.top}px, 0) scale(${rect.width / box.width}, ${rect.height / box.height})`;
-    pic.style.opacity = String(
-      1 - Math.min(1, Math.max(0, (progress - 0.88) / 0.12))
-    );
-    // One picture on screen: the track's own stays out until ours lands.
-    show(
-      progress < 0.88 ? target.closest?.("[data-rail-plate]") || target : null
-    );
-  } else {
-    // Different artwork (or no loaded landing image): fade in place with
-    // the ground, leaving the track's own figure visible throughout.
-    pic.style.transform = "";
-    pic.style.opacity = flying ? frame.ground.toFixed(3) : "";
-    show(null);
-  }
 }
 
 watch(
   () => [props.progress, props.variant],
   () => {
     if (props.variant !== "pinned") {
-      show(null);
-      if (pictureEl.value) pictureEl.value.style.transform = "";
+      if (root.value) root.value.style.transform = "";
+      if (pictureEl.value) pictureEl.value.style.opacity = "";
     }
     if (props.progress !== null) drive({ progress: props.progress });
   },
@@ -147,7 +97,6 @@ watch(
 onMounted(() => {
   if (props.progress !== null) drive({ progress: props.progress });
 });
-onBeforeUnmount(() => show(null));
 
 defineExpose({ drive });
 </script>

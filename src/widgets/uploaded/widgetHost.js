@@ -117,9 +117,18 @@ const BRIDGE = `(function(){
   var last="";
   function report(){var d=document.documentElement,b=document.body;
     var h=Math.ceil(Math.max(d.scrollHeight,b?b.scrollHeight:0));
+    // A rail must fit controls inside nested scrollers too (for example
+    // a step list beside the artwork), not just the document's height.
+    var contentHeight=h;
+    if(window.__obFitContent)document.querySelectorAll("*").forEach(function(el){
+      if(el===d||el===b||!el.clientHeight||el.scrollHeight<=el.clientHeight+1)return;
+      if(!/auto|scroll/.test(getComputedStyle(el).overflowY))return;
+      var bottom=el.getBoundingClientRect().bottom+window.scrollY;
+      contentHeight=Math.max(contentHeight,Math.ceil(bottom+el.scrollHeight-el.clientHeight));
+    });
     var w=Math.ceil(d.scrollWidth),v=d.clientWidth;
-    var art=artwork();var k=h+"x"+w+"x"+v+JSON.stringify(art);if(k===last)return;last=k;
-    post({type:"size",height:h,scrollWidth:w,viewport:v,artwork:art});}
+    var art=artwork();var k=h+"x"+contentHeight+"x"+w+"x"+v+JSON.stringify(art);if(k===last)return;last=k;
+    post({type:"size",height:h,contentHeight:contentHeight,scrollWidth:w,viewport:v,artwork:art});}
   window.addEventListener("error",function(e){post({type:"error",message:String(e.message||e)})});
   window.addEventListener("unhandledrejection",function(e){post({type:"error",message:String(e.reason&&e.reason.message||e.reason)})});
   var ce=console.error;console.error=function(){post({type:"error",message:[].slice.call(arguments).join(" ").slice(0,300)});return ce.apply(console,arguments)};
@@ -220,6 +229,7 @@ export function buildWidgetDoc(
     reduceMotion = false,
     maxHeight = null,
     initialExplanation = false,
+    fitContent = false,
     part = "",
     waitForArtwork = false,
     fullScreen = false,
@@ -239,7 +249,7 @@ export function buildWidgetDoc(
   const head =
     `<meta http-equiv="Content-Security-Policy" content="${escapeAttr(CSP)}">` +
     `<style>:root{${vars}}html,body{overflow-x:hidden}${HOST_STYLE}</style>` +
-    `<script>${motionChoice === "on" || motionChoice === "off" ? `window.__obMotion="${motionChoice}";` : ""}${fit ? `window.__obFit=${fit};` : ""}${fullScreen ? "window.__obFull=true;" : ""}${initialExplanation ? "window.__obInitialExplanation=true;" : ""}${waitForArtwork ? "window.__obWaitForArtwork=true;" : ""}${BRIDGE}</scr` +
+    `<script>${motionChoice === "on" || motionChoice === "off" ? `window.__obMotion="${motionChoice}";` : ""}${fit ? `window.__obFit=${fit};` : ""}${fullScreen ? "window.__obFull=true;" : ""}${initialExplanation ? "window.__obInitialExplanation=true;" : ""}${waitForArtwork ? "window.__obWaitForArtwork=true;" : ""}${fitContent ? "window.__obFitContent=true;" : ""}${BRIDGE}</scr` +
     `ipt>`;
   let doc = answerMotionQueries(html, motionChoice);
   const attrs =
@@ -337,6 +347,8 @@ export const WIDGET_SCROLLABLE = Symbol("widgetScrollable");
 /** True inside the full-screen dialog (DemoModal → UploadedWidgetEmbed). */
 export const WIDGET_FULLSCREEN = Symbol("widgetFullScreen");
 export const WIDGET_PART = Symbol("widgetPart");
+/** Fit nested controls as well as the document in a horizontal rail. */
+export const WIDGET_FIT_CONTENT = Symbol("widgetFitContent");
 
 /**
  * Checks we can make from the file alone (the Studio adds the ones that

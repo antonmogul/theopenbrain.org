@@ -6968,8 +6968,8 @@
       "title": "Colour vision",
       "ramp": "perc",
       "status": "published",
-      "bytes": 56245,
-      "sha256": "a5288f6853691e3dd246d82bc0004bca2633f1e90e6e36b5da7de9ead24355f2"
+      "bytes": 59707,
+      "sha256": "dcdf96192e23e53b343a12fcea66012503312e5560c6b3542fc0852c474acf1e"
     },
     {
       "slug": "retina-direction-selectivity",

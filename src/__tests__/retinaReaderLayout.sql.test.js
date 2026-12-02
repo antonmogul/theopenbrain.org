@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import railManifest from "./fixtures/retinaRailBoxes.json";
+import { atRailParts } from "./helpers/retinaWidgetsDb.mjs";
 import {
   retinaReaderChapter,
   retinaFigureConfig,
@@ -201,9 +202,8 @@ describe.skipIf(!harness || !existsSync(harness))(
     });
     it("applies after both Retina rail migrations without changing their boxes, parts or source prose", async () => {
       const db = await fresh();
-      const upload = readFileSync(
-        "src/widgets/uploads/retina-color-vision.html",
-        "utf8"
+      const upload = atRailParts(
+        readFileSync("src/widgets/uploads/retina-color-vision.html", "utf8")
       );
       const previousUpload = upload.replace(
         /\/\* Open Brain rail parts \(OPENBRAIN-98\)[\s\S]*?(?=<\/style>)/,
