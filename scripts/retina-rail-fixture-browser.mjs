@@ -1,6 +1,7 @@
 // Offline pending-migration lane; the published Retina lane stays separate.
 import { chromium, expect } from "@playwright/test";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { parseArgs } from "node:util";
 const fixture = JSON.parse(
   await readFile(
     new URL("../src/stories/retinaFullReaderData.json", import.meta.url),
@@ -11,9 +12,33 @@ const base = process.env.STORYBOOK_URL || "http://127.0.0.1:6010";
 const out =
   process.env.RAIL_FIXTURE_OUT ||
   "history-fixture-browser-artifacts/retina-rails";
+// Reproduce the phone lane without editing the test:
+// STORYBOOK_URL=http://127.0.0.1:5203 node scripts/retina-rail-fixture-browser.mjs --width 375 --repeat 10
+const { values } = parseArgs({
+  options: {
+    width: { type: "string" },
+    repeat: { type: "string", default: "1" },
+  },
+});
+const widths = values.width ? [Number(values.width)] : [1920, 1440, 1331, 375];
+const repeat = Number(values.repeat);
+if (
+  widths.some((w) => ![1920, 1440, 1331, 375].includes(w)) ||
+  !Number.isInteger(repeat) ||
+  repeat < 1
+)
+  throw new Error(
+    "Use --width 1920|1440|1331|375 and a positive integer --repeat"
+  );
 await mkdir(out, { recursive: true });
+const results = [];
 const browser = await chromium.launch();
-for (const width of [1920, 1440, 1331, 375]) {
+for (const { width, run } of Array.from({ length: repeat }, (_, index) =>
+  widths.map((width) => ({ width, run: index + 1 }))
+).flat()) {
+  const runOut = repeat > 1 ? `${out}/run-${run}` : out;
+  await mkdir(runOut, { recursive: true });
+  const result = { width, run, parts: [] };
   const page = await browser.newPage({
     viewport: {
       width,
@@ -94,7 +119,7 @@ for (const width of [1920, 1440, 1331, 375]) {
     });
     await page.waitForTimeout(700);
     await page.screenshot({
-      path: `${out}/${width}-${i}.png`,
+      path: `${runOut}/${width}-${i}.png`,
       animations: "disabled",
       timeout: 15000,
     });
@@ -105,55 +130,115 @@ for (const width of [1920, 1440, 1331, 375]) {
   await expect(color.locator(".rp-screen")).toHaveCount(4);
   await expect(color).toContainText("John Dalton");
   const track = color.locator("[data-rail-scroller]");
+  if (width === 375) {
+    await track.evaluate((el) => {
+      el.scrollTo({ left: 0, behavior: "instant" });
+      scrollTo({
+        top: el.getBoundingClientRect().top + scrollY - 72,
+        behavior: "instant",
+      });
+    });
+    await expect(track).toBeInViewport({ ratio: 0.9 });
+    await expect.poll(() => track.evaluate((el) => el.scrollLeft)).toBe(0);
+    // A rail upload has a zero-margin IntersectionObserver: waiting longer
+    // cannot mount a page that the native horizontal scroller still clips.
+    const lastFrame = color
+      .locator("[data-rail-part]")
+      .nth(4)
+      .locator("iframe");
+    await expect(lastFrame).toHaveCount(0);
+    result.lastPartMountedBeforeNavigation = false;
+  }
   for (let i = 1; i < 5; i++) {
     console.log(`${width}: checking Colour vision part ${i}`);
     const part = color.locator("[data-rail-part]").nth(i);
     const frame = part.locator("iframe");
-    // Mounting a widget can refit the preceding prose from two phone pages
-    // to one. Re-read the landing coordinates until the requested part is
-    // actually on screen; an attached iframe alone can be on an old page.
-    await expect(async () => {
-      await track.evaluate((el, index) => {
-        const part = el.querySelectorAll("[data-rail-part]")[index];
-        // Match railXOf / railLandingY: the visual follow is a transform,
-        // and a final part's start can be beyond the track's maximum travel.
-        // Raw geometry can overshoot the pin and unmount a lazy widget.
-        const at =
-          part.getBoundingClientRect().left -
-          el.getBoundingClientRect().left +
-          el.scrollLeft -
-          parseFloat(getComputedStyle(el).paddingLeft) -
-          Number(el.dataset.railVisualOffset || 0);
-        const max = Number(
-          el.dataset.railMax ?? Math.max(0, el.scrollWidth - el.clientWidth)
-        );
-        const pageX =
-          el.dataset.railMode === "swipe" && el.clientWidth > 0
-            ? Math.floor((at + 2) / el.clientWidth) * el.clientWidth
-            : at;
-        const x = Math.max(0, Math.min(max, pageX));
-        if (el.dataset.railPinned === "1") {
-          const pause = el.closest("[data-rail-pause]");
-          scrollTo({
-            top:
-              pause.getBoundingClientRect().top +
-              scrollY -
-              Number(el.dataset.railTop) +
-              Number(el.dataset.railLead) +
-              x,
-            behavior: "instant",
-          });
-        } else {
-          el.scrollLeft = x;
-          scrollTo({
-            top: el.getBoundingClientRect().top + scrollY - 72,
-            behavior: "instant",
-          });
+    if (width === 375) {
+      // Exercise the reader's native page controls, including any prose
+      // pages before the widget. Do not reuse a pre-refit scrollLeft/max.
+      await expect(async () => {
+        try {
+          await expect(part).toBeInViewport({ ratio: 0.9, timeout: 500 });
+        } catch {
+          await color
+            .getByRole("button", { name: "Explore more", exact: true })
+            .click();
+          await expect(part).toBeInViewport({ ratio: 0.9, timeout: 1000 });
         }
-      }, i);
-      await expect(part).toBeInViewport({ ratio: 0.5 });
-      await expect(frame).toBeVisible({ timeout: 1000 });
-    }).toPass({ timeout: 15000, intervals: [250, 500, 1000] });
+      })
+        .toPass({ timeout: 15000, intervals: [250, 500, 1000] })
+        .catch(async (error) => {
+          console.log(
+            "PHONE FAILURE",
+            JSON.stringify(
+              await color.evaluate((el) => {
+                const t = el.querySelector("[data-rail-scroller]");
+                return {
+                  scrollLeft: t.scrollLeft,
+                  scrollWidth: t.scrollWidth,
+                  max: t.dataset.railMax,
+                  nav: el.querySelector(".bx-swipe-nav")?.innerText,
+                  disabled: el.querySelector(".bx-cue--more")?.disabled,
+                  parts: [...t.querySelectorAll("[data-rail-part]")].map(
+                    (p) => ({
+                      rect: p.getBoundingClientRect().toJSON(),
+                      mounted: !!p.querySelector("iframe"),
+                    })
+                  ),
+                };
+              })
+            )
+          );
+          await page.screenshot({ path: `${runOut}/phone-failure.png` });
+          throw error;
+        });
+      await expect(frame).toBeVisible({ timeout: 15000 });
+    } else {
+      // Desktop entry settles through the scroll driver. Re-read its
+      // landing coordinates and require the part to be on screen.
+      await expect(async () => {
+        await track.evaluate((el, index) => {
+          const part = el.querySelectorAll("[data-rail-part]")[index];
+          // Match railXOf / railLandingY: the visual follow is a transform,
+          // and a final part's start can be beyond the track's maximum travel.
+          // Raw geometry can overshoot the pin and unmount a lazy widget.
+          const at =
+            part.getBoundingClientRect().left -
+            el.getBoundingClientRect().left +
+            el.scrollLeft -
+            parseFloat(getComputedStyle(el).paddingLeft) -
+            Number(el.dataset.railVisualOffset || 0);
+          const max = Number(
+            el.dataset.railMax ?? Math.max(0, el.scrollWidth - el.clientWidth)
+          );
+          const pageX =
+            el.dataset.railMode === "swipe" && el.clientWidth > 0
+              ? Math.floor((at + 2) / el.clientWidth) * el.clientWidth
+              : at;
+          const x = Math.max(0, Math.min(max, pageX));
+          if (el.dataset.railPinned === "1") {
+            const pause = el.closest("[data-rail-pause]");
+            scrollTo({
+              top:
+                pause.getBoundingClientRect().top +
+                scrollY -
+                Number(el.dataset.railTop) +
+                Number(el.dataset.railLead) +
+                x,
+              behavior: "instant",
+            });
+          } else {
+            el.scrollLeft = x;
+            scrollTo({
+              top: el.getBoundingClientRect().top + scrollY - 72,
+              behavior: "instant",
+            });
+          }
+        }, i);
+        await expect(part).toBeInViewport({ ratio: 0.5 });
+        await expect(frame).toBeVisible({ timeout: 1000 });
+      }).toPass({ timeout: 15000, intervals: [250, 500, 1000] });
+    }
     await expect(
       frame.contentFrame().locator(".ob-sec:visible .ob-h2").first()
     ).toHaveText(
@@ -165,6 +250,31 @@ for (const width of [1920, 1440, 1331, 375]) {
       ][i - 1]
     );
     await expect(part.locator(".rp-screen")).toBeVisible();
+    await expect(part).toBeInViewport({ ratio: width === 375 ? 0.9 : 0.5 });
+    if (width === 375)
+      await expect
+        .poll(() =>
+          track.evaluate((el) =>
+            Math.abs(
+              Number(el.dataset.railMax) - (el.scrollWidth - el.clientWidth)
+            )
+          )
+        )
+        .toBeLessThanOrEqual(1);
+    result.parts.push(
+      await part.evaluate((el, part) => {
+        const rail = el.closest("[data-rail-scroller]");
+        return {
+          part,
+          scrollLeft: rail.scrollLeft,
+          left: el.getBoundingClientRect().left,
+          width: el.clientWidth,
+          max: Number(rail.dataset.railMax),
+          nativeMax: rail.scrollWidth - rail.clientWidth,
+          iframeMounted: !!el.querySelector("iframe"),
+        };
+      }, i)
+    );
   }
   expect(
     await page.evaluate(
@@ -175,8 +285,13 @@ for (const width of [1920, 1440, 1331, 375]) {
   ).toBeLessThanOrEqual(1);
   expect(errors).toEqual([]);
   await page.close();
+  results.push(result);
+  await writeFile(`${out}/results.json`, JSON.stringify(results, null, 2));
+  console.log(
+    `PASS ${width}px run ${run}/${repeat}: all four colour parts reached and mounted`
+  );
 }
 await browser.close();
 console.log(
-  "Retina rail fixtures and every nested box anchor passed at 1920, 1440, 1331 and 375"
+  `Retina rail fixtures and every nested box anchor passed: ${results.length} runs at ${widths.join(", ")}`
 );
