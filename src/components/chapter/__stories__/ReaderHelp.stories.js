@@ -22,7 +22,7 @@ export default {
     },
     activeTool: {
       control: "select",
-      options: [null, "info", "notebook", "chat"],
+      options: [null, "notebook", "chat"],
       description: "The tab the reader's panel is showing, marked in the list.",
     },
   },
