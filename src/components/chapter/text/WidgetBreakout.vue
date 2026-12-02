@@ -51,6 +51,7 @@ import {
   WIDGET_FIT,
   WIDGET_SCROLLABLE,
   WIDGET_PART,
+  WIDGET_FIT_CONTENT,
 } from "@/widgets/uploaded/widgetHost";
 import { useMediaQuery } from "@/composables/useMediaQuery";
 import { READER_NARROW_QUERY } from "@/helper/readerLayout";
@@ -109,7 +110,16 @@ const fullScreen = computed(() => kind.value === "inline");
 const widgetStage = ref(null);
 const stageHeight = ref(0);
 provide(WIDGET_FIT, stageHeight);
-provide(WIDGET_SCROLLABLE, fullScreen);
+provide(
+  WIDGET_FIT_CONTENT,
+  computed(() => props.railPart)
+);
+// A rail part must show the whole tool. Keep the existing fit fallback
+// enabled here; ordinary vertical bands may still scroll long content.
+provide(
+  WIDGET_SCROLLABLE,
+  computed(() => fullScreen.value && !props.railPart)
+);
 provide(
   WIDGET_PART,
   computed(() => props.placement?.part || "")
@@ -330,6 +340,9 @@ const headingId = computed(
           }"
         >
           <header
+            v-if="
+              !railPart || !ownsHeading || kicker || railFigureLabel(placement)
+            "
             class="wb-head"
             :class="{
               'wb-head--owned': ownsHeading,
@@ -366,6 +379,7 @@ const headingId = computed(
               Made for a larger screen: it opens full screen.
             </p>
           </header>
+          <h3 v-else :id="headingId" class="wb-sr">{{ title }}</h3>
 
           <!-- inline: the widget lives here once it is near the viewport. -->
           <div

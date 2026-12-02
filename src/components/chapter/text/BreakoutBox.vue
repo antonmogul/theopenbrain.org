@@ -39,6 +39,7 @@ import DemoModal from "@/components/chapter/demos/DemoModal.vue";
 import { normalizeBoxCard } from "@/helper/boxCard.mjs";
 import {
   CARD_NEAR,
+  cardFrame,
   cardExcerptOf,
   cardLeadFigureId,
   cardLeadIsPlate,
@@ -103,6 +104,13 @@ const boxEl = ref(null);
 const trackEl = ref(null);
 const navEl = ref(null);
 const layout = computed(() => railLayoutOf(props.section));
+// Rails containing widgets use the whole stage; reading-column gutters and a
+// repeated heading belong to prose parts, not to full-screen tools.
+const hasScreens = computed(
+  () =>
+    !!layout.value?.parts.length &&
+    layout.value.parts.some((part) => part.screen)
+);
 const wantsRail = computed(
   () =>
     !!layout.value && (props.rail ?? boxIsRail(props.section, slugOfChapter()))
@@ -157,19 +165,18 @@ const cardExcerpt = computed(() =>
 /* How far past its pin the box is, as the card last heard it. */
 let cardScrolled = -Infinity;
 let cardIntro = 0;
-/* The track's own lead image: where the card's picture lands. */
-const leadTarget = () =>
-  trackEl.value
-    ?.querySelector("[data-rail-part]")
-    ?.querySelector("[data-rail-figure] img") || null;
 function driveCard(scrolled, intro) {
   cardScrolled = scrolled;
   cardIntro = intro;
+  const move = intro ? cardFrame(scrolled / intro).move : 1;
+  boxEl.value?.style.setProperty(
+    "--rail-entry-offset",
+    `${(1 - move) * (boxEl.value?.clientWidth || 0)}px`
+  );
   if (!intro) return;
   cardEl.value?.drive?.({
     progress: scrolled / intro,
     near: scrolled > -(window.innerHeight || 0) * CARD_NEAR,
-    target: leadTarget(),
   });
 }
 const {
@@ -403,6 +410,7 @@ onBeforeUnmount(() => arrival?.disconnect());
           'bx--swipe': swipeOn,
           'bx--tailed': hasTail,
           'bx--carded': stillCard,
+          'bx--screens': hasScreens,
         }"
         :aria-labelledby="titleId"
         :data-box-card="cardVariant || undefined"
@@ -418,7 +426,6 @@ onBeforeUnmount(() => arrival?.disconnect());
           :excerpt="cardExcerpt"
           :picture="cardPicture"
           :layers="ownCard?.layers || []"
-          :fly-to-lead="ownsLead"
           variant="pinned"
           @more="intoBox"
           @skip="keepGoing"
@@ -458,7 +465,11 @@ onBeforeUnmount(() => arrival?.disconnect());
         <!-- The rail's way around: the parts by name (or how far along),
              and Previous / Next (a page at a time inside a part wider than
              the screen). -->
-        <nav v-if="railOn" class="bx-rail-nav" aria-label="Parts of this box">
+        <nav
+          v-if="railOn && (parts.length > 1 || stopCount > 1)"
+          class="bx-rail-nav"
+          aria-label="Parts of this box"
+        >
           <span class="bx-rail-progress" aria-hidden="true"></span>
           <p v-if="!named" class="bx-rail-where">
             <span class="bx-rail-count">{{ pad2(stop + 1) }}</span>
@@ -1024,6 +1035,36 @@ onBeforeUnmount(() => arrival?.disconnect());
   min-width: calc(100cqw - var(--rail-gutter));
 }
 
+/* Entry is visual only: native track coordinates and jump targets stay
+   unchanged while the card and content move sideways together. */
+.bx[data-box-card="pinned"] > .bx-body,
+.bx[data-box-card="pinned"] > .bx-hold,
+.bx[data-box-card="pinned"] > .bx-rail-nav {
+  transform: translate3d(var(--rail-entry-offset, 0px), 0, 0);
+}
+/* Full-screen parts already have their own heading and controls. Match
+   the old full-width band instead of nesting it inside a prose frame. */
+.bx--floating.bx--rail.bx--screens {
+  --rail-gutter: 0px;
+  --rail-peek: 0px;
+  --rail-gap: 0px;
+  padding-top: 0;
+}
+.bx--screens:is(.bx--rail, .bx--swipe) > .bx-hold {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.bx--screens.bx--rail :deep(.bx-rail-row > .rp:not(:first-child)) {
+  padding-left: 0;
+  border-left: 0;
+}
+.bx--screens .bx-rail-nav {
+  margin: 0 1.5rem;
+  padding-block: 0.25rem;
+}
 .bx-rail-nav {
   position: relative;
   display: flex;

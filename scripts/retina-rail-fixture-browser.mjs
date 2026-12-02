@@ -107,47 +107,53 @@ for (const width of [1920, 1440, 1331, 375]) {
   const track = color.locator("[data-rail-scroller]");
   for (let i = 1; i < 5; i++) {
     console.log(`${width}: checking Colour vision part ${i}`);
-    await track.evaluate((el, index) => {
-      const part = el.querySelectorAll("[data-rail-part]")[index];
-      // Match railXOf / railLandingY: the visual follow is a transform,
-      // and a final part's start can be beyond the track's maximum travel.
-      // Raw geometry can overshoot the pin and unmount a lazy widget.
-      const at =
-        part.getBoundingClientRect().left -
-        el.getBoundingClientRect().left +
-        el.scrollLeft -
-        parseFloat(getComputedStyle(el).paddingLeft) -
-        Number(el.dataset.railVisualOffset || 0);
-      const max = Number(
-        el.dataset.railMax ?? Math.max(0, el.scrollWidth - el.clientWidth)
-      );
-      const pageX =
-        el.dataset.railMode === "swipe" && el.clientWidth > 0
-          ? Math.floor((at + 2) / el.clientWidth) * el.clientWidth
-          : at;
-      const x = Math.max(0, Math.min(max, pageX));
-      if (el.dataset.railPinned === "1") {
-        const pause = el.closest("[data-rail-pause]");
-        scrollTo({
-          top:
-            pause.getBoundingClientRect().top +
-            scrollY -
-            Number(el.dataset.railTop) +
-            Number(el.dataset.railLead) +
-            x,
-          behavior: "instant",
-        });
-      } else {
-        el.scrollLeft = x;
-        scrollTo({
-          top: el.getBoundingClientRect().top + scrollY - 72,
-          behavior: "instant",
-        });
-      }
-    }, i);
     const part = color.locator("[data-rail-part]").nth(i);
     const frame = part.locator("iframe");
-    await expect(frame).toBeVisible({ timeout: 15000 });
+    // Mounting a widget can refit the preceding prose from two phone pages
+    // to one. Re-read the landing coordinates until the requested part is
+    // actually on screen; an attached iframe alone can be on an old page.
+    await expect(async () => {
+      await track.evaluate((el, index) => {
+        const part = el.querySelectorAll("[data-rail-part]")[index];
+        // Match railXOf / railLandingY: the visual follow is a transform,
+        // and a final part's start can be beyond the track's maximum travel.
+        // Raw geometry can overshoot the pin and unmount a lazy widget.
+        const at =
+          part.getBoundingClientRect().left -
+          el.getBoundingClientRect().left +
+          el.scrollLeft -
+          parseFloat(getComputedStyle(el).paddingLeft) -
+          Number(el.dataset.railVisualOffset || 0);
+        const max = Number(
+          el.dataset.railMax ?? Math.max(0, el.scrollWidth - el.clientWidth)
+        );
+        const pageX =
+          el.dataset.railMode === "swipe" && el.clientWidth > 0
+            ? Math.floor((at + 2) / el.clientWidth) * el.clientWidth
+            : at;
+        const x = Math.max(0, Math.min(max, pageX));
+        if (el.dataset.railPinned === "1") {
+          const pause = el.closest("[data-rail-pause]");
+          scrollTo({
+            top:
+              pause.getBoundingClientRect().top +
+              scrollY -
+              Number(el.dataset.railTop) +
+              Number(el.dataset.railLead) +
+              x,
+            behavior: "instant",
+          });
+        } else {
+          el.scrollLeft = x;
+          scrollTo({
+            top: el.getBoundingClientRect().top + scrollY - 72,
+            behavior: "instant",
+          });
+        }
+      }, i);
+      await expect(part).toBeInViewport({ ratio: 0.5 });
+      await expect(frame).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 15000, intervals: [250, 500, 1000] });
     await expect(
       frame.contentFrame().locator(".ob-sec:visible .ob-h2").first()
     ).toHaveText(
