@@ -115,9 +115,12 @@ describe("published Retina editing (OPENBRAIN-110)", () => {
         }
       });
       expect(target).toBeDefined();
-      editor.commands.insertContentAt(
-        { from: target.from, to: target.from + target.word.length },
-        "Editedword"
+      editor.view.dispatch(
+        editor.state.tr.insertText(
+          "Editedword",
+          target.from,
+          target.from + target.word.length
+        )
       );
       const back = docToBlocks(editor.getJSON());
       const expected = structuredClone(p.content.blocks);
@@ -236,7 +239,7 @@ it("keeps explore metadata, widget options and a quote through a small edit", ()
     content: blocksToDoc(content.blocks),
   });
   try {
-    editor.commands.insertContentAt({ from: 2, to: 6 }, "Cells");
+    editor.view.dispatch(editor.state.tr.insertText("Cells", 2, 6));
     const back = withBlocks(content, docToBlocks(editor.getJSON()));
     expect(back.explore).toEqual(content.explore);
     expect(back.animationFlags).toEqual(content.animationFlags);

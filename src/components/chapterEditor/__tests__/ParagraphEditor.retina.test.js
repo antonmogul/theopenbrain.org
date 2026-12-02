@@ -66,7 +66,7 @@ describe("the actual Retina paragraph editor", () => {
     wrapper = mount(ParagraphEditor, { props: { blocks: p.content.blocks } });
     await flushPromises();
     const ed = wrapper.findComponent(EditorContent).props("editor");
-    ed.commands.insertContentAt(1, "Editedword ");
+    ed.view.dispatch(ed.state.tr.insertText("Editedword ", 1));
     wrapper.vm.save();
     const [back] = wrapper.emitted("save")[0][0];
     expect(back.number).toBe(p.content.blocks[0].number);
