@@ -153,6 +153,51 @@ for (const { width, run } of Array.from({ length: repeat }, (_, index) =>
     console.log(`${width}: checking Colour vision part ${i}`);
     const part = color.locator("[data-rail-part]").nth(i);
     const frame = part.locator("iframe");
+    let measurement;
+    const assertLoadedPart = async () => {
+      await expect(frame).toBeVisible({ timeout: 1000 });
+      await expect(
+        frame.contentFrame().locator(".ob-sec:visible .ob-h2").first()
+      ).toHaveText(
+        [
+          "The sliver we can see",
+          "One wavelength, three numbers",
+          "Three lights are enough",
+          "Losing a channel",
+        ][i - 1]
+      );
+      await expect(part.locator(".rp-screen")).toBeVisible();
+      await expect(part).toBeInViewport({ ratio: width === 375 ? 0.9 : 0.5 });
+      if (width === 375)
+        await expect
+          .poll(() =>
+            track.evaluate((el) =>
+              Math.abs(
+                Number(el.dataset.railMax) - (el.scrollWidth - el.clientWidth)
+              )
+            )
+          )
+          .toBeLessThanOrEqual(1);
+      const measurement = await part.evaluate((el, part) => {
+        const rail = el.closest("[data-rail-scroller]");
+        return {
+          part,
+          scrollLeft: rail.scrollLeft,
+          left: el.getBoundingClientRect().left,
+          width: el.clientWidth,
+          max: Number(rail.dataset.railMax),
+          nativeMax: rail.scrollWidth - rail.clientWidth,
+          iframeMounted: !!el.querySelector("iframe"),
+        };
+      }, i);
+      if (width === 375) {
+        expect(Math.abs(measurement.left)).toBeLessThanOrEqual(1);
+        expect(
+          Math.abs(measurement.max - measurement.nativeMax)
+        ).toBeLessThanOrEqual(1);
+      }
+      return measurement;
+    };
     if (width === 375) {
       // Exercise the reader's native page controls, including any prose
       // pages before the widget. Do not reuse a pre-refit scrollLeft/max.
@@ -160,11 +205,22 @@ for (const { width, run } of Array.from({ length: repeat }, (_, index) =>
         try {
           await expect(part).toBeInViewport({ ratio: 0.9, timeout: 500 });
         } catch {
+          const left = await part.evaluate(
+            (el) =>
+              el.getBoundingClientRect().left -
+              el.closest("[data-rail-scroller]").getBoundingClientRect().left
+          );
           await color
-            .getByRole("button", { name: "Explore more", exact: true })
+            .getByRole("button", {
+              name: left >= 0 ? "Explore more" : "Previous",
+              exact: true,
+            })
             .click();
           await expect(part).toBeInViewport({ ratio: 0.9, timeout: 1000 });
         }
+        // Loading can refit preceding prose. Retry navigation AND these
+        // loaded-widget assertions together if the page moved meanwhile.
+        measurement = await assertLoadedPart();
       })
         .toPass({ timeout: 15000, intervals: [250, 500, 1000] })
         .catch(async (error) => {
@@ -192,7 +248,6 @@ for (const { width, run } of Array.from({ length: repeat }, (_, index) =>
           await page.screenshot({ path: `${runOut}/phone-failure.png` });
           throw error;
         });
-      await expect(frame).toBeVisible({ timeout: 15000 });
     } else {
       // Desktop entry settles through the scroll driver. Re-read its
       // landing coordinates and require the part to be on screen.
@@ -236,45 +291,10 @@ for (const { width, run } of Array.from({ length: repeat }, (_, index) =>
           }
         }, i);
         await expect(part).toBeInViewport({ ratio: 0.5 });
-        await expect(frame).toBeVisible({ timeout: 1000 });
+        measurement = await assertLoadedPart();
       }).toPass({ timeout: 15000, intervals: [250, 500, 1000] });
     }
-    await expect(
-      frame.contentFrame().locator(".ob-sec:visible .ob-h2").first()
-    ).toHaveText(
-      [
-        "The sliver we can see",
-        "One wavelength, three numbers",
-        "Three lights are enough",
-        "Losing a channel",
-      ][i - 1]
-    );
-    await expect(part.locator(".rp-screen")).toBeVisible();
-    await expect(part).toBeInViewport({ ratio: width === 375 ? 0.9 : 0.5 });
-    if (width === 375)
-      await expect
-        .poll(() =>
-          track.evaluate((el) =>
-            Math.abs(
-              Number(el.dataset.railMax) - (el.scrollWidth - el.clientWidth)
-            )
-          )
-        )
-        .toBeLessThanOrEqual(1);
-    result.parts.push(
-      await part.evaluate((el, part) => {
-        const rail = el.closest("[data-rail-scroller]");
-        return {
-          part,
-          scrollLeft: rail.scrollLeft,
-          left: el.getBoundingClientRect().left,
-          width: el.clientWidth,
-          max: Number(rail.dataset.railMax),
-          nativeMax: rail.scrollWidth - rail.clientWidth,
-          iframeMounted: !!el.querySelector("iframe"),
-        };
-      }, i)
-    );
+    result.parts.push(measurement);
   }
   expect(
     await page.evaluate(

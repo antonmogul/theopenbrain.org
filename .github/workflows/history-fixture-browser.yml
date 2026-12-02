@@ -79,6 +79,8 @@ jobs:
       - name: Supply and verify published Retina artwork
         id: prepare-retina
         run: npm run retina:fixture:prepare
+      - name: Verify pending Retina rail boxes
+        run: npx start-server-and-test 'serve storybook-static -c ../.storybook/serve.json -l tcp://127.0.0.1:6010' http://127.0.0.1:6010 'node scripts/retina-rail-fixture-browser.mjs'
       - name: Run fixture-only browser assertions
         shell: bash
         run: npm run history:fixture:browser:ci 2>&1 | tee history-fixture-browser-artifacts/browser.log
@@ -92,8 +94,6 @@ jobs:
         run: |
           set -euo pipefail
           npx start-server-and-test 'serve storybook-static -c ../.storybook/serve.json -l tcp://127.0.0.1:6010' http://127.0.0.1:6010 'npm run retina:fixture:browser' 2>&1 | tee history-fixture-browser-artifacts/retina-full-reader-browser.log
-      - name: Verify pending Retina rail boxes
-        run: npx start-server-and-test 'serve storybook-static -c ../.storybook/serve.json -l tcp://127.0.0.1:6010' http://127.0.0.1:6010 'node scripts/retina-rail-fixture-browser.mjs'
       - name: Upload screenshots, measurements and failure context
         if: always()
         uses: actions/upload-artifact@v4
