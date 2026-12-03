@@ -5,6 +5,7 @@ import { useCodeLabs } from "@/composables/useCodeLabs";
 import CodeEditor from "@/components/lab/CodeEditor.vue";
 import CodeOutput from "@/components/lab/CodeOutput.vue";
 import TestResults from "@/components/lab/TestResults.vue";
+import ConfirmDialog from "@/components/dashboard/shared/ConfirmDialog.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -46,18 +47,30 @@ async function handleRun() {
   }
 }
 
+// Reset and Solution both replace what the student has written, so both ask
+// first (OPENBRAIN-67). `pending` is "reset" | "solution" | null.
+const pending = ref(null);
+
 function handleReset() {
-  if (confirm("Reset code to starter code? Your changes will be lost.")) {
-    resetCode();
-    showingSolution.value = false;
-  }
+  pending.value = "reset";
 }
 
 function handleShowSolution() {
-  const solution = showSolution();
-  if (solution) {
-    showingSolution.value = true;
-    userCode.value = solution;
+  pending.value = "solution";
+}
+
+function confirmPending() {
+  const action = pending.value;
+  pending.value = null;
+  if (action === "reset") {
+    resetCode();
+    showingSolution.value = false;
+  } else if (action === "solution") {
+    const solution = showSolution();
+    if (solution) {
+      showingSolution.value = true;
+      userCode.value = solution;
+    }
   }
 }
 
@@ -82,6 +95,7 @@ const failedTestCount = computed(() => {
           <button
             @click="goBack"
             class="p-2 hover:bg-gray-800 transition-colors"
+            aria-label="Back"
             data-testid="lab-back-btn"
           >
             <svg
@@ -376,6 +390,24 @@ const failedTestCount = computed(() => {
         </div>
       </div>
     </main>
+
+    <ConfirmDialog
+      :model-value="!!pending"
+      :title="pending === 'solution' ? 'Show the solution?' : 'Start again?'"
+      :confirm-label="
+        pending === 'solution' ? 'Show solution' : 'Reset my code'
+      "
+      cancel-label="Keep my code"
+      variant="warn"
+      @update:model-value="(open) => !open && (pending = null)"
+      @confirm="confirmPending"
+    >
+      {{
+        pending === "solution"
+          ? "The solution replaces what you have written."
+          : "Your code goes back to the starter code. What you have written is lost."
+      }}
+    </ConfirmDialog>
   </div>
 </template>
 
