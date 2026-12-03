@@ -69,7 +69,11 @@ function select(v) {
 }
 .chip.on {
   border-color: rgb(var(--color-accent));
-  color: rgb(var(--color-accent));
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-ink))
+  );
 }
 .chip-count {
   font-size: var(--ui-size-10);

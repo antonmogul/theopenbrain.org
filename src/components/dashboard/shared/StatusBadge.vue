@@ -72,16 +72,36 @@ const autoLabel = computed(() =>
   color: rgb(var(--color-mute));
   background: rgb(var(--color-mute) / 0.1);
 }
+/* The hue on its own pale tint was 1.6–3.6 : 1 (teal, amber, magenta). The
+   text is the hue deepened with ink, which reads at 6 : 1 or better on the
+   same tint in both themes; the dot keeps the pure hue (OPENBRAIN-67). */
 .v-accent {
-  color: rgb(var(--color-accent));
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 45%,
+    rgb(var(--color-ink))
+  );
   background: rgb(var(--color-accent) / 0.1);
 }
+.v-accent .dot {
+  background: rgb(var(--color-accent));
+}
 .v-complete {
-  color: rgb(var(--color-complete));
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-complete)) 45%,
+    rgb(var(--color-ink))
+  );
   background: rgb(var(--color-complete) / 0.12);
 }
+.v-complete .dot {
+  background: rgb(var(--color-complete));
+}
 .v-warn {
-  color: rgb(var(--color-warn));
+  color: color-mix(in srgb, rgb(var(--color-warn)) 45%, rgb(var(--color-ink)));
   background: rgb(var(--color-warn) / 0.12);
+}
+.v-warn .dot {
+  background: rgb(var(--color-warn));
 }
 </style>

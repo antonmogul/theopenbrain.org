@@ -88,7 +88,13 @@
   font-size: 0.6875rem;
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  color: rgb(var(--color-accent));
+  /* The accent alone is 2 : 1 (amber) to 4.2 : 1 (magenta) at this size:
+     deepened with ink it stays the accent's hue and reads at AA. */
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-ink))
+  );
 }
 
 .meta-row {
@@ -555,7 +561,12 @@
 .q-option.correct {
   border-color: rgb(var(--color-complete));
   background: rgb(var(--color-complete) / 0.1);
-  color: rgb(var(--color-complete));
+  /* Teal on its own tint was 1.7 : 1. */
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-complete)) 45%,
+    rgb(var(--color-ink))
+  );
 }
 .option-input-row {
   display: flex;

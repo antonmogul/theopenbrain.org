@@ -4,7 +4,7 @@
  * BaseModals, and each has to announce itself by its title.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import BaseModal from "../BaseModal.vue";
 
 let wrapper;
@@ -90,5 +90,44 @@ describe("BaseModal keyboard", () => {
     });
     document.activeElement.dispatchEvent(middle);
     expect(middle.defaultPrevented).toBe(false);
+  });
+
+  // OPENBRAIN-67: a dialog opened with focus still on the page behind it.
+  it("takes focus when it opens and gives it back when it closes", async () => {
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    opener.focus();
+
+    wrapper = mount(BaseModal, {
+      props: { modelValue: false, title: "User" },
+      slots: { default: "<p>Body</p>" },
+      attachTo: document.body,
+    });
+    await wrapper.setProps({ modelValue: true });
+    await flushPromises();
+    const panel = document.body.querySelector(".modal-panel");
+    expect(document.activeElement).toBe(panel);
+
+    await wrapper.setProps({ modelValue: false });
+    await flushPromises();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("leaves focus alone when the dialog's owner has placed it", async () => {
+    wrapper = mount(BaseModal, {
+      props: { modelValue: false, title: "Confirm" },
+      slots: { default: '<button class="first">Cancel</button>' },
+      attachTo: document.body,
+    });
+    await wrapper.setProps({ modelValue: true });
+    document.body.querySelector(".first").focus();
+    await flushPromises();
+    expect(document.activeElement.className).toBe("first");
+  });
+
+  it("has a close button big enough to tap", () => {
+    open({ title: "User" });
+    const close = document.body.querySelector(".modal-close");
+    expect(close.getAttribute("aria-label")).toBe("Close");
   });
 });

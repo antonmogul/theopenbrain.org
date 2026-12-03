@@ -69,6 +69,7 @@ const metaLine = computed(() =>
         type="button"
         class="rail-link"
         :class="{ active: activeSection === item.id }"
+        :aria-current="activeSection === item.id ? 'page' : undefined"
         @click="$emit('update:activeSection', item.id)"
       >
         <span class="rail-bar" />
@@ -191,7 +192,7 @@ const metaLine = computed(() =>
 .rail-soon {
   font-family: var(--font-mono);
   font-size: var(--ui-size-10);
-  color: rgb(var(--color-mute) / 0.7);
+  color: rgb(var(--color-mute));
 }
 .rail-count {
   font-family: var(--font-mono);

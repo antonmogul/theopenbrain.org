@@ -77,4 +77,37 @@ describe("AuthForm (render smoke)", () => {
     await link.trigger("click");
     expect(w.emitted("set-view")?.[0]).toEqual(["forgot"]);
   });
+
+  // OPENBRAIN-67: every field has a name a screen reader can read, and the
+  // form's messages are announced.
+  it.each([
+    ["login", "drawer"],
+    ["register", "drawer"],
+    ["forgot", "drawer"],
+    ["login", "panel"],
+    ["register", "panel"],
+    ["forgot", "panel"],
+  ])("names every field of the %s view (%s variant)", (view, variant) => {
+    const w = mountForm({ view, variant });
+    const inputs = w.findAll("input");
+    expect(inputs.length).toBeGreaterThan(0);
+    for (const input of inputs) {
+      const id = input.attributes("id");
+      const named =
+        !!input.attributes("aria-label") ||
+        (!!id && w.find(`label[for="${id}"]`).exists());
+      expect(named).toBe(true);
+    }
+  });
+
+  it("announces an error", async () => {
+    const w = mountForm({ view: "register", variant: "panel" });
+    const pw = w.findAll('input[type="password"]');
+    await w.find('input[type="email"]').setValue("a@b.com");
+    await pw[0].setValue("secret123");
+    await pw[1].setValue("different");
+    await w.find("form").trigger("submit.prevent");
+    await Promise.resolve();
+    expect(w.get('[role="alert"]').text()).toContain("Passwords do not match");
+  });
 });

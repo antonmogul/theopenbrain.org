@@ -146,6 +146,7 @@ async function handleForgot() {
         class="auth-input"
         type="email"
         placeholder="Email"
+        aria-label="Email"
         autocomplete="email"
         :disabled="authStore.authLoading"
       />
@@ -154,6 +155,7 @@ async function handleForgot() {
         class="auth-input"
         type="password"
         placeholder="Password"
+        aria-label="Password"
         autocomplete="current-password"
         :disabled="authStore.authLoading"
       />
@@ -184,6 +186,7 @@ async function handleForgot() {
         class="auth-input"
         type="email"
         placeholder="Email"
+        aria-label="Email"
         autocomplete="email"
         :disabled="authStore.authLoading"
       />
@@ -192,6 +195,7 @@ async function handleForgot() {
         class="auth-input"
         type="password"
         placeholder="Password (min 6 chars)"
+        aria-label="Password"
         autocomplete="new-password"
         :disabled="authStore.authLoading"
       />
@@ -200,6 +204,7 @@ async function handleForgot() {
         class="auth-input"
         type="password"
         placeholder="Confirm password"
+        aria-label="Confirm password"
         autocomplete="new-password"
         :disabled="authStore.authLoading"
       />
@@ -223,6 +228,7 @@ async function handleForgot() {
         class="auth-input"
         type="email"
         placeholder="Email"
+        aria-label="Email"
         autocomplete="email"
         :disabled="authStore.authLoading"
       />
@@ -242,10 +248,10 @@ async function handleForgot() {
       </button>
     </form>
 
-    <p v-if="authStore.authError" class="auth-msg auth-msg--error">
+    <p v-if="authStore.authError" class="auth-msg auth-msg--error" role="alert">
       {{ authStore.authError }}
     </p>
-    <p v-if="authStore.authSuccess" class="auth-msg auth-msg--ok">
+    <p v-if="authStore.authSuccess" class="auth-msg auth-msg--ok" role="status">
       {{ authStore.authSuccess }}
     </p>
   </div>
@@ -256,8 +262,13 @@ async function handleForgot() {
     <section v-if="view === 'register'" class="pb-8">
       <form @submit.prevent="handleRegister" class="flex flex-col gap-6">
         <div class="flex flex-col gap-2">
-          <label class="text-small uppercase font-mono text-light">Email</label>
+          <label
+            class="text-small uppercase font-mono text-light"
+            for="af-email-1"
+            >Email</label
+          >
           <input
+            id="af-email-1"
             v-model="email"
             type="email"
             placeholder="your@email.com"
@@ -266,10 +277,13 @@ async function handleForgot() {
           />
         </div>
         <div class="flex flex-col gap-2">
-          <label class="text-small uppercase font-mono text-light"
+          <label
+            class="text-small uppercase font-mono text-light"
+            for="af-password-1"
             >Password</label
           >
           <input
+            id="af-password-1"
             v-model="password"
             type="password"
             placeholder="Min 6 characters"
@@ -278,10 +292,13 @@ async function handleForgot() {
           />
         </div>
         <div class="flex flex-col gap-2">
-          <label class="text-small uppercase font-mono text-light"
+          <label
+            class="text-small uppercase font-mono text-light"
+            for="af-confirm-password-1"
             >Confirm Password</label
           >
           <input
+            id="af-confirm-password-1"
             v-model="confirmPassword"
             type="password"
             placeholder="Confirm password"
@@ -290,10 +307,18 @@ async function handleForgot() {
           />
         </div>
 
-        <p v-if="authStore.authError" class="text-small text-red-400">
+        <p
+          v-if="authStore.authError"
+          class="text-small text-red-400"
+          role="alert"
+        >
           {{ authStore.authError }}
         </p>
-        <p v-if="authStore.authSuccess" class="text-small text-green-400">
+        <p
+          v-if="authStore.authSuccess"
+          class="text-small text-green-400"
+          role="status"
+        >
           {{ authStore.authSuccess }}
         </p>
 
@@ -323,8 +348,13 @@ async function handleForgot() {
     <section v-else-if="view === 'login'" class="pb-8">
       <form @submit.prevent="handleLogin" class="flex flex-col gap-6">
         <div class="flex flex-col gap-2">
-          <label class="text-small uppercase font-mono text-light">Email</label>
+          <label
+            class="text-small uppercase font-mono text-light"
+            for="af-email-2"
+            >Email</label
+          >
           <input
+            id="af-email-2"
             v-model="email"
             type="email"
             placeholder="your@email.com"
@@ -333,10 +363,13 @@ async function handleForgot() {
           />
         </div>
         <div class="flex flex-col gap-2">
-          <label class="text-small uppercase font-mono text-light"
+          <label
+            class="text-small uppercase font-mono text-light"
+            for="af-password-2"
             >Password</label
           >
           <input
+            id="af-password-2"
             v-model="password"
             type="password"
             placeholder="Your password"
@@ -345,10 +378,18 @@ async function handleForgot() {
           />
         </div>
 
-        <p v-if="authStore.authError" class="text-small text-red-400">
+        <p
+          v-if="authStore.authError"
+          class="text-small text-red-400"
+          role="alert"
+        >
           {{ authStore.authError }}
         </p>
-        <p v-if="authStore.authSuccess" class="text-small text-green-400">
+        <p
+          v-if="authStore.authSuccess"
+          class="text-small text-green-400"
+          role="status"
+        >
           {{ authStore.authSuccess }}
         </p>
 
@@ -386,8 +427,13 @@ async function handleForgot() {
     <section v-else-if="view === 'forgot'" class="pb-8">
       <form @submit.prevent="handleForgot" class="flex flex-col gap-6">
         <div class="flex flex-col gap-2">
-          <label class="text-small uppercase font-mono text-light">Email</label>
+          <label
+            class="text-small uppercase font-mono text-light"
+            for="af-email-3"
+            >Email</label
+          >
           <input
+            id="af-email-3"
             v-model="email"
             type="email"
             placeholder="your@email.com"
@@ -396,10 +442,18 @@ async function handleForgot() {
           />
         </div>
 
-        <p v-if="authStore.authError" class="text-small text-red-400">
+        <p
+          v-if="authStore.authError"
+          class="text-small text-red-400"
+          role="alert"
+        >
           {{ authStore.authError }}
         </p>
-        <p v-if="authStore.authSuccess" class="text-small text-green-400">
+        <p
+          v-if="authStore.authSuccess"
+          class="text-small text-green-400"
+          role="status"
+        >
           {{ authStore.authSuccess }}
         </p>
 

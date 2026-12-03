@@ -93,9 +93,16 @@ const tag = computed(() => props.as);
 .v-ghost:hover {
   background: rgb(var(--color-ink) / 0.06);
 }
+/* Accent as text was 2 : 1 with the amber accent and 4.2 : 1 with magenta:
+   the label is the accent deepened with ink, the border keeps the accent
+   (OPENBRAIN-67). */
 .v-danger {
   background: transparent;
-  color: rgb(var(--color-accent));
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-ink))
+  );
   border-color: rgb(var(--color-accent));
 }
 .v-danger:hover {

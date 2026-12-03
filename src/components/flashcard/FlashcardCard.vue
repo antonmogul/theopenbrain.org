@@ -22,16 +22,22 @@ defineEmits(["flip"]);
 </script>
 
 <template>
+  <!-- A button to the keyboard and to screen readers (OPENBRAIN-67). Enter
+       flips it here; Space is the study page's own shortcut. -->
   <div
     class="flashcard-wrapper"
-    @click="$emit('flip')"
+    role="button"
+    tabindex="0"
+    :aria-pressed="isFlipped"
     data-testid="flashcard-card"
+    @click="$emit('flip')"
+    @keydown.enter.self.prevent="$emit('flip')"
   >
     <div class="card-counter">{{ cardNumber }} / {{ totalCards }}</div>
 
     <div class="flashcard" :class="{ flipped: isFlipped }">
       <!-- Front -->
-      <div class="card-face front">
+      <div class="card-face front" :aria-hidden="isFlipped">
         <div class="card-label">Term</div>
         <div class="card-content">
           <p>{{ card.front_text || card.front_content || card.front }}</p>
@@ -58,7 +64,7 @@ defineEmits(["flip"]);
       </div>
 
       <!-- Back -->
-      <div class="card-face back">
+      <div class="card-face back" :aria-hidden="!isFlipped">
         <div class="card-label">Definition</div>
         <div class="card-content">
           <p>{{ card.back_text || card.back_content || card.back }}</p>
@@ -203,6 +209,10 @@ defineEmits(["flip"]);
   transition: opacity 0.2s;
 }
 
+.flashcard-wrapper:focus-visible {
+  outline: 2px solid rgb(var(--color-ink));
+  outline-offset: 4px;
+}
 .flashcard-wrapper:hover .flip-hint {
   opacity: 0.85;
 }

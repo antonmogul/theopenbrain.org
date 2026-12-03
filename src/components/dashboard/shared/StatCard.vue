@@ -1,8 +1,16 @@
 <script setup>
 // Big-number stat: value + mono uppercase label, optional delta + icon.
 // Replaces MetricCard. Delta tone maps to semantic tokens (not hardcoded green/red).
-import { computed } from "vue";
+// A tile given a click handler is a control: it becomes a button for the
+// keyboard and for screen readers, and `pressed` says whether the filter it
+// sets is the one that is on (OPENBRAIN-67).
+import { computed, useAttrs } from "vue";
 import PreviewTag from "./PreviewTag.vue";
+import { pressableAttrs, pressOnKey } from "./pressable.js";
+const attrs = useAttrs();
+const clickable = computed(() => typeof attrs.onClick === "function");
+const onKeydown = (event) =>
+  clickable.value && pressOnKey(event, (e) => attrs.onClick(e));
 const props = defineProps({
   label: { type: String, required: true },
   value: { type: [String, Number], default: "" },
@@ -12,6 +20,7 @@ const props = defineProps({
   deltaLabel: { type: String, default: "" },
   tone: { type: String, default: "auto" }, // auto | accent | complete | warn | mute
   preview: { type: Boolean, default: false },
+  pressed: { type: Boolean, default: undefined },
 });
 const display = computed(() => {
   if (props.preview) return "—";
@@ -27,7 +36,13 @@ const deltaTone = computed(() => {
 </script>
 
 <template>
-  <div class="stat pad">
+  <div
+    class="stat pad"
+    :class="{ clickable }"
+    v-bind="pressableAttrs(clickable)"
+    :aria-pressed="clickable && pressed !== undefined ? pressed : undefined"
+    @keydown="onKeydown"
+  >
     <span class="stat-value"
       >{{ prefix }}{{ display }}{{ preview ? "" : suffix }}</span
     >
@@ -45,6 +60,13 @@ const deltaTone = computed(() => {
 <style scoped>
 .stat.pad {
   padding: 20px 10px;
+}
+.stat.clickable {
+  cursor: pointer;
+}
+.stat.clickable:focus-visible {
+  outline: 2px solid rgb(var(--color-ink));
+  outline-offset: 2px;
 }
 .stat-value {
   display: block;

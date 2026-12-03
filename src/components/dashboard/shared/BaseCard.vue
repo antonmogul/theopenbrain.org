@@ -1,13 +1,22 @@
 <script setup>
 // Bordered token surface card (SettingsView .bordered-card / .rows-card).
+// `interactive` makes the whole card one control: a button for the keyboard
+// and for screen readers, unless `as` already is one (OPENBRAIN-67). Keep
+// other controls out of an interactive card.
 import { computed } from "vue";
+import { pressableAttrs, pressOnKey } from "./pressable.js";
 const props = defineProps({
   padding: { type: String, default: "md" }, // none | sm | md | lg
   interactive: { type: Boolean, default: false },
   as: { type: String, default: "div" },
 });
-defineEmits(["click"]);
+const emit = defineEmits(["click"]);
 const tag = computed(() => props.as);
+const asButton = computed(
+  () => props.interactive && !["a", "button"].includes(props.as)
+);
+const onKeydown = (event) =>
+  asButton.value && pressOnKey(event, (e) => emit("click", e));
 </script>
 
 <template>
@@ -15,7 +24,9 @@ const tag = computed(() => props.as);
     :is="tag"
     class="base-card"
     :class="[`p-${padding}`, { interactive }]"
+    v-bind="pressableAttrs(asButton)"
     @click="interactive && $emit('click', $event)"
+    @keydown="onKeydown"
   >
     <div v-if="$slots.header" class="card-header"><slot name="header" /></div>
     <slot />
@@ -49,6 +60,10 @@ const tag = computed(() => props.as);
 }
 .interactive:hover {
   border-color: rgb(var(--color-ink) / 0.35);
+}
+.interactive:focus-visible {
+  outline: 2px solid rgb(var(--color-ink));
+  outline-offset: 2px;
 }
 .card-header {
   border-bottom: 1px solid rgb(var(--color-line));
