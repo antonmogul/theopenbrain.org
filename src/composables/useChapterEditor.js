@@ -23,6 +23,22 @@ export { blocksToPlainText };
 const PARAGRAPH_COLUMNS =
   "id,section_id,order_index,content,content_text,is_subsection_header,subsection_level,animation_id,animation_trigger,updated_at";
 
+/**
+ * A block whose text was changed somewhere else (another editor, another
+ * tab, a migration) after this page read it (OPENBRAIN-67). `theirs` is the
+ * stored row as it is now; nothing was written.
+ */
+export class SaveConflict extends Error {
+  constructor(theirs) {
+    super("This block was changed somewhere else after you opened it.");
+    this.name = "SaveConflict";
+    this.theirs = theirs;
+  }
+}
+
+const sameBlocks = (a, b) =>
+  JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
+
 export function useChapterEditor(slug) {
   const module = ref(null);
   const sections = ref([]);
@@ -129,32 +145,98 @@ export function useChapterEditor(slug) {
   }
 
   /**
-   * Replace a paragraph's blocks (keeping other content keys); undoable. Undo
-   * re-reads the row and puts back only the blocks and their plain text, so
-   * a key changed since (a figure's hold set in another tab) is kept.
+   * PATCH a paragraph only if it is still the version this page holds: the
+   * row's `updated_at` (every update moves it) is part of the filter, so the
+   * database does the check and a stale save changes nothing. Returns the
+   * saved row, or null when no row matched.
    */
-  async function saveBlocks(paragraphId, blocks, label = "Edit") {
+  async function patchParagraphIfUnchanged(id, body, loadedAt) {
+    const unchanged = loadedAt
+      ? `updated_at=eq.${encodeURIComponent(loadedAt)}`
+      : "updated_at=is.null";
+    const rows = await authedRequest(`paragraphs?id=eq.${id}&${unchanged}`, {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ ...body, updated_at: new Date().toISOString() }),
+    });
+    if (!rows?.length) return null;
+    replaceLocal(rows[0]);
+    return rows[0];
+  }
+
+  /** Show a paragraph as it is stored now (the other side of a conflict). */
+  function adoptStored(row) {
+    if (row?.id) replaceLocal(row);
+  }
+
+  /**
+   * Replace a paragraph's blocks (keeping other content keys); undoable.
+   *
+   * The save is conditional on the row being the version this page loaded
+   * (OPENBRAIN-67). When it is not, the stored row is read: if its text is
+   * still what this page had (only its place, figure or timing changed) the
+   * edit is applied to the newer row; if the text itself changed, nothing is
+   * written and `SaveConflict` is thrown with the stored row, unless
+   * `overwrite` says to save over it anyway.
+   *
+   * Undo re-reads the row and puts back only the blocks and their plain text,
+   * so a key changed since (a figure's hold set in another tab) is kept.
+   */
+  async function saveBlocks(
+    paragraphId,
+    blocks,
+    label = "Edit",
+    { overwrite = false } = {}
+  ) {
     return withSaving(async () => {
-      const [stored] = await authedRequest(
-        `paragraphs?id=eq.${paragraphId}&select=content,content_text`
-      );
-      if (!stored) throw new Error("This paragraph no longer exists.");
-      if (JSON.stringify(stored.content?.blocks) === JSON.stringify(blocks))
-        return;
-      await patchParagraph(paragraphId, {
-        content: withBlocks(stored.content, blocks),
-        content_text: blocksToPlainText(blocks),
-      });
-      pushUndo(label, async () => {
-        const [current] = await authedRequest(
-          `paragraphs?id=eq.${paragraphId}&select=content`
+      const local = paragraphs.value.find((p) => p.id === paragraphId);
+      if (!local) throw new Error("This paragraph no longer exists.");
+      const loadedBlocks = local.content?.blocks;
+      if (!overwrite && sameBlocks(loadedBlocks, blocks)) return;
+
+      let base = local; // the version the save is conditional on
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const saved = await patchParagraphIfUnchanged(
+          paragraphId,
+          {
+            content: withBlocks(base.content, blocks),
+            content_text: blocksToPlainText(blocks),
+          },
+          base.updated_at
         );
-        if (!current) throw new Error("This paragraph no longer exists.");
-        return patchParagraph(paragraphId, {
-          content: withBlocks(current.content, stored.content?.blocks ?? []),
-          content_text: stored.content_text,
-        });
-      });
+        if (saved) {
+          const before = base;
+          pushUndo(label, async () => {
+            const [current] = await authedRequest(
+              `paragraphs?id=eq.${paragraphId}&select=content`
+            );
+            if (!current) throw new Error("This paragraph no longer exists.");
+            return patchParagraph(paragraphId, {
+              content: withBlocks(
+                current.content,
+                before.content?.blocks ?? []
+              ),
+              content_text: before.content_text,
+            });
+          });
+          return saved;
+        }
+
+        // No row matched: it is gone, the database refused, or it changed.
+        const [stored] = await authedRequest(
+          `paragraphs?id=eq.${paragraphId}&select=${PARAGRAPH_COLUMNS}`
+        );
+        if (!stored) throw new Error("This paragraph no longer exists.");
+        // RLS answers a refused update with 0 rows, not an error.
+        if ((stored.updated_at ?? null) === (base.updated_at ?? null))
+          throw new Error("The database didn't allow this change.");
+        if (!overwrite && !sameBlocks(stored.content?.blocks, loadedBlocks))
+          throw new SaveConflict(stored);
+        base = stored;
+      }
+      throw new Error(
+        "This block keeps changing. Reload the page and try again."
+      );
     });
   }
 
@@ -166,14 +248,56 @@ export function useChapterEditor(slug) {
   const sectionRows = (sectionId) =>
     (paragraphsBySection.value.get(sectionId) || []).slice();
 
+  // Every request of a phase finishes before the phase reports a failure, so
+  // a recovery never races a request that is still on its way.
+  async function settled(requests) {
+    const results = await Promise.allSettled(requests);
+    const failed = results.find((r) => r.status === "rejected");
+    if (failed) throw failed.reason;
+  }
   async function setOrders(pairs) {
-    await Promise.all(
+    await settled(
       pairs.map(([id, order_index]) => patchParagraph(id, { order_index }))
     );
   }
+
+  /**
+   * A change of order is several requests, and the chapter is live between
+   * them. If one fails, put `before` (pairs of [id, order_index]) back with
+   * `set` rather than leave rows parked at the end of their section, and say
+   * which of the two happened (OPENBRAIN-67).
+   */
+  async function orBackTo(before, set, run) {
+    try {
+      return await run();
+    } catch (err) {
+      console.error("useChapterEditor: reorder failed", err);
+      let restored = false;
+      try {
+        await set(before.map(([id], j) => [id, PARK * 2 + j]));
+        await set(before);
+        restored = true;
+      } catch (restoreErr) {
+        console.error("useChapterEditor: restore failed", restoreErr);
+      }
+      throw new Error(
+        restored
+          ? "That didn't save, and the order is as it was. Try again."
+          : "That stopped half way, so readers may see this part out of order. Reload the page and check it before going on."
+      );
+    }
+  }
+  const ordersNow = (ids) =>
+    ids.map((id) => [
+      id,
+      paragraphs.value.find((p) => p.id === id)?.order_index,
+    ]);
+
   async function reorder(pairs) {
-    await setOrders(pairs.map(([id], j) => [id, PARK + j]));
-    await setOrders(pairs);
+    await orBackTo(ordersNow(pairs.map(([id]) => id)), setOrders, async () => {
+      await setOrders(pairs.map(([id], j) => [id, PARK + j]));
+      await setOrders(pairs);
+    });
   }
 
   async function postParagraph(row) {
@@ -212,17 +336,24 @@ export function useChapterEditor(slug) {
         ? after[0].order_index
         : (rows[rows.length - 1]?.order_index ?? -1) + 1;
       const shifted = after.map((r) => [r.id, r.order_index + 1]);
-      if (shifted.length)
-        await setOrders(shifted.map(([id], j) => [id, PARK + j]));
-      const row = await postParagraph({
-        section_id: sectionId,
-        order_index,
-        content: { blocks },
-        content_text: blocksToPlainText(blocks),
-        is_subsection_header: false,
-        subsection_level: prev?.subsection_level || 0,
-        ...extra,
-      });
+      // If making room or adding the row fails, the rows go back.
+      const row = await orBackTo(
+        after.map((r) => [r.id, r.order_index]),
+        setOrders,
+        async () => {
+          if (shifted.length)
+            await setOrders(shifted.map(([id], j) => [id, PARK + j]));
+          return postParagraph({
+            section_id: sectionId,
+            order_index,
+            content: { blocks },
+            content_text: blocksToPlainText(blocks),
+            is_subsection_header: false,
+            subsection_level: prev?.subsection_level || 0,
+            ...extra,
+          });
+        }
+      );
       if (shifted.length) await setOrders(shifted);
       pushUndo("Add block", async () => {
         await removeParagraph(row.id);
@@ -557,7 +688,7 @@ export function useChapterEditor(slug) {
     return rows[0];
   }
   async function setSectionOrders(pairs) {
-    await Promise.all(
+    await settled(
       pairs.map(([id, order_index]) => patchSection(id, { order_index }))
     );
   }
@@ -894,11 +1025,19 @@ export function useChapterEditor(slug) {
       const other = list[i + dir];
       if (i < 0 || !other) return;
       const a = list[i];
-      const swap = async (x, y) => {
-        await setSectionOrders([[x.id, PARK]]);
-        await setSectionOrders([[y.id, x.order_index]]);
-        await setSectionOrders([[x.id, y.order_index]]);
-      };
+      const swap = (x, y) =>
+        orBackTo(
+          [
+            [x.id, x.order_index],
+            [y.id, y.order_index],
+          ],
+          setSectionOrders,
+          async () => {
+            await setSectionOrders([[x.id, PARK]]);
+            await setSectionOrders([[y.id, x.order_index]]);
+            await setSectionOrders([[x.id, y.order_index]]);
+          }
+        );
       await swap(a, other);
       pushUndo(dir < 0 ? "Move section up" : "Move section down", () =>
         swap(
@@ -977,6 +1116,7 @@ export function useChapterEditor(slug) {
     saving,
     lastSavedAt,
     undoStack,
+    adoptStored,
     load,
     saveBlocks,
     insertParagraph,
