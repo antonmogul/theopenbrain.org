@@ -3,7 +3,8 @@
  * dashboard.
  *
  * `continueReading` carries the module, its course, the scroll position and
- * a `lastAccessedAt` Date (a real Date — the relative label subtracts it).
+ * `lastAccessedAt`: a Date (the course list) or the stored ISO text (the
+ * chapter list).
  * Null renders the empty state that prompts enrolment.
  */
 import ProgressCard from "../ProgressCard.vue";
@@ -25,7 +26,7 @@ export default {
     continueReading: {
       control: "object",
       description:
-        "{ module, course, scrollPosition (0–100), lastAccessedAt: Date }; null shows the empty state.",
+        "{ module, course, scrollPosition (0–100), lastAccessedAt: Date or ISO text }; null shows the empty state.",
     },
   },
   args: { continueReading: ITEM },
@@ -59,3 +60,10 @@ export const NearlyDone = {
 
 /** Nothing in progress: the enrolment prompt. */
 export const Empty = { args: { continueReading: null } };
+
+/** The chapter list passes the time as stored text, not a Date. */
+export const StoredTimestamp = {
+  args: {
+    continueReading: { ...ITEM, lastAccessedAt: hoursAgo(26).toISOString() },
+  },
+};

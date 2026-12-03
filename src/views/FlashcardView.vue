@@ -37,6 +37,8 @@ const viewState = ref("loading"); // loading, empty, studying, complete
 const sessionSummary = ref(null);
 const reviewPending = ref(false);
 const showExitConfirm = ref(false);
+// A rating or the end of the session that didn't save (OPENBRAIN-67).
+const saveFailed = ref(false);
 
 // Get module ID from route
 const moduleId = computed(() => route.params.moduleId);
@@ -106,6 +108,7 @@ async function rateAndMoveNext(rating) {
   reviewPending.value = true;
   // rateCard advances the index; remember which card was actually answered.
   const wasLastCard = isLastCard.value;
+  saveFailed.value = false;
   try {
     await rateCard(rating);
 
@@ -115,6 +118,7 @@ async function rateAndMoveNext(rating) {
     }
   } catch (e) {
     console.error("FlashcardView: Error rating card:", e);
+    saveFailed.value = true;
   } finally {
     reviewPending.value = false;
   }
@@ -141,6 +145,7 @@ async function handleEndSession() {
     viewState.value = "complete";
   } catch (e) {
     console.error("FlashcardView: Error ending session:", e);
+    saveFailed.value = true;
   }
 }
 
@@ -177,8 +182,14 @@ function cancelExit() {
 }
 
 async function doExit() {
-  await endSession();
-  handleExit();
+  // Leaving must always work, saved or not.
+  try {
+    await endSession();
+  } catch (e) {
+    console.error("FlashcardView: Error ending session:", e);
+  } finally {
+    handleExit();
+  }
 }
 
 // Format duration for display
@@ -248,7 +259,8 @@ const formattedDuration = computed(() => {
         <button
           @click="confirmExit"
           class="exit-btn"
-          title="Exit Study Session"
+          title="End study session"
+          aria-label="End study session"
         >
           <CloseIcon :width="20" :height="20" />
         </button>
@@ -278,6 +290,11 @@ const formattedDuration = computed(() => {
         class="guide"
         :draft="!!currentCard?.tags?.includes('draft')"
       />
+
+      <p v-if="saveFailed" class="save-notice" role="alert">
+        That didn't save. Check your connection and try again, or close the
+        session with the X.
+      </p>
 
       <!-- Card -->
       <div class="card-area">
@@ -344,6 +361,19 @@ const formattedDuration = computed(() => {
 </template>
 
 <style scoped>
+.save-notice {
+  max-width: 600px;
+  margin: 0 auto 0.75rem;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid rgb(var(--color-warn));
+  border-radius: var(--radius-control);
+  background: rgb(var(--color-warn) / 0.12);
+  color: rgb(var(--color-ink));
+  font-family: var(--font-body);
+  font-size: var(--ui-size-14);
+  line-height: 1.4;
+}
+
 .flashcard-view {
   min-height: 100vh;
   background: rgb(var(--color-bg));

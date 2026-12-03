@@ -25,7 +25,7 @@ async function fetchCourse() {
     );
 
     if (data.length === 0) {
-      error.value = "Course not found or not available for enrollment.";
+      error.value = "This course isn't open for enrolment.";
       return;
     }
 
@@ -42,7 +42,7 @@ async function fetchCourse() {
     }
   } catch (err) {
     console.error("Error fetching course:", err);
-    error.value = "Failed to load course information.";
+    error.value = "We couldn't load this course. Please try again.";
   } finally {
     loading.value = false;
   }
@@ -50,7 +50,7 @@ async function fetchCourse() {
 
 async function enroll() {
   if (!profile.value?.id) {
-    error.value = "Please log in to enroll.";
+    error.value = "Please sign in to enrol.";
     return;
   }
 
@@ -69,15 +69,15 @@ async function enroll() {
     enrolled.value = true;
   } catch (err) {
     console.error("Error enrolling:", err);
-    error.value = "Failed to enroll. Please try again.";
+    error.value = "We couldn't enrol you. Please try again.";
   } finally {
     enrolling.value = false;
   }
 }
 
 function goToCourse() {
-  // In the future, this would go to the student's course view
-  router.push("/");
+  // The student dashboard lists the course and its chapters.
+  router.push("/student");
 }
 
 onMounted(() => {
@@ -109,7 +109,7 @@ onMounted(() => {
           <line x1="15" y1="9" x2="9" y2="15"></line>
           <line x1="9" y1="9" x2="15" y2="15"></line>
         </svg>
-        <h2>Oops!</h2>
+        <h2>Something went wrong</h2>
         <p>{{ error }}</p>
         <button @click="router.push('/')" class="secondary-btn">Go Home</button>
       </div>
@@ -130,13 +130,13 @@ onMounted(() => {
             <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
             <polyline points="22 4 12 14.01 9 11.01"></polyline>
           </svg>
-          <h2>You're Enrolled!</h2>
+          <h2>You're enrolled</h2>
           <p>
             You have successfully enrolled in <strong>{{ course.title }}</strong
             >.
           </p>
           <button @click="goToCourse" class="primary-btn">
-            Start Learning
+            Go to my dashboard
           </button>
         </div>
 

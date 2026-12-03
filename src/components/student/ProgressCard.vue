@@ -34,8 +34,12 @@ const continueRoute = computed(() => {
   };
 });
 
-function formatRelativeTime(date) {
-  if (!date) return "";
+// The chapter list hands over the stored timestamp as text and the course
+// list a Date; an unreadable value shows no time rather than breaking the page.
+function formatRelativeTime(value) {
+  if (!value) return "";
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
 
   const now = new Date();
   const diffMs = now - date;
@@ -50,6 +54,10 @@ function formatRelativeTime(date) {
 
   return date.toLocaleDateString();
 }
+
+const lastAccessed = computed(() =>
+  formatRelativeTime(props.continueReading?.lastAccessedAt)
+);
 </script>
 
 <template>
@@ -62,8 +70,8 @@ function formatRelativeTime(date) {
     <div class="card-content">
       <div class="card-header">
         <span class="card-label">Continue Reading</span>
-        <span v-if="continueReading.lastAccessedAt" class="last-accessed">
-          {{ formatRelativeTime(continueReading.lastAccessedAt) }}
+        <span v-if="lastAccessed" class="last-accessed">
+          {{ lastAccessed }}
         </span>
       </div>
 

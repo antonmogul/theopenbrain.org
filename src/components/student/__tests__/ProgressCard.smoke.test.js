@@ -47,4 +47,24 @@ describe("ProgressCard", () => {
     expect(progress.attributes("aria-valuenow")).toBe("42");
     expect(progress.attributes("aria-valuemax")).toBe("100");
   });
+
+  // The chapter list passes last_accessed_at as stored, an ISO string. The
+  // card used to call a Date method on it and take the dashboard down.
+  it("accepts the last-read time as stored text, old or unreadable", () => {
+    const mountWith = (lastAccessedAt) =>
+      mount(ProgressCard, {
+        props: { continueReading: { ...continueReading, lastAccessedAt } },
+        global: { stubs: { RouterLink: RouterLinkStub } },
+      });
+
+    const hourAgo = new Date(Date.now() - 3600 * 1000).toISOString();
+    expect(mountWith(hourAgo).get(".last-accessed").text()).toBe("1 hour ago");
+
+    const old = mountWith("2026-01-05T10:00:00.000Z");
+    expect(old.get(".last-accessed").text()).toBe(
+      new Date("2026-01-05T10:00:00.000Z").toLocaleDateString()
+    );
+
+    expect(mountWith("not a date").find(".last-accessed").exists()).toBe(false);
+  });
 });

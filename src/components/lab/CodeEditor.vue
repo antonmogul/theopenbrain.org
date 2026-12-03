@@ -124,6 +124,7 @@ const languageLabel = computed(() => {
         autocomplete="off"
         autocorrect="off"
         autocapitalize="off"
+        aria-label="Your code"
         data-testid="code-input"
         @input="handleInput"
         @keydown="handleKeydown"

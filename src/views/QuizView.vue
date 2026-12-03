@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { useQuizzes } from "@/composables/useQuizzes";
 import { useAuth } from "@/composables/useAuth";
 
@@ -10,6 +10,7 @@ import QuizResults from "@/components/quiz/QuizResults.vue";
 import QuizIntro from "@/components/quiz/QuizIntro.vue";
 import QuizReview from "@/components/quiz/QuizReview.vue";
 import CloseIcon from "@/icons/custom/CloseIcon.vue";
+import ConfirmDialog from "@/components/dashboard/shared/ConfirmDialog.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -22,7 +23,6 @@ const {
   currentQuestionIndex,
   answers,
   loading,
-  error,
   timeRemaining,
   progress,
   isLastQuestion,
@@ -43,6 +43,15 @@ const {
 const quizState = ref("loading"); // loading, intro, taking, results, review
 const results = ref(null);
 const showConfirmSubmit = ref(false);
+// A quiz that didn't start or didn't send stays where it is, answers and
+// all, with a way to try again (OPENBRAIN-67). `loadFailure` is why the quiz
+// could not be opened at all: "missing" | "network".
+const loadFailure = ref(null);
+const startFailed = ref(false);
+const submitFailed = ref(false);
+// Leaving a quiz with answers in it asks first.
+const showConfirmLeave = ref(false);
+let leaveConfirmed = false;
 
 // Get quiz ID from route
 const quizId = computed(() => route.params.quizId);
@@ -54,17 +63,23 @@ onMounted(async () => {
     return;
   }
 
-  if (quizId.value) {
-    try {
-      const quiz = await fetchQuiz(quizId.value);
-      currentQuiz.value = quiz;
-      quizState.value = "intro";
-    } catch (e) {
-      console.error("QuizView: Error loading quiz:", e);
-      quizState.value = "error";
-    }
-  }
+  await loadQuiz();
 });
+
+async function loadQuiz() {
+  if (!quizId.value) return;
+  quizState.value = "loading";
+  loadFailure.value = null;
+  try {
+    const quiz = await fetchQuiz(quizId.value);
+    currentQuiz.value = quiz;
+    quizState.value = "intro";
+  } catch (e) {
+    console.error("QuizView: Error loading quiz:", e);
+    loadFailure.value = e?.message === "Quiz not found" ? "missing" : "network";
+    quizState.value = "error";
+  }
+}
 
 // Cleanup on unmount
 onUnmounted(() => {
@@ -84,11 +99,14 @@ watch(
 
 // Start the quiz
 async function handleStartQuiz() {
+  startFailed.value = false;
   try {
     await startQuiz(quizId.value);
     quizState.value = "taking";
   } catch (e) {
     console.error("QuizView: Error starting quiz:", e);
+    stopTimer();
+    startFailed.value = true;
   }
 }
 
@@ -111,11 +129,13 @@ function handleNext() {
 // Submit the quiz
 async function handleSubmitQuiz() {
   showConfirmSubmit.value = false;
+  submitFailed.value = false;
   try {
     results.value = await submitQuiz();
     quizState.value = "results";
   } catch (e) {
     console.error("QuizView: Error submitting quiz:", e);
+    submitFailed.value = true;
   }
 }
 
@@ -126,12 +146,18 @@ function handleReview() {
 
 // Retry quiz
 async function handleRetry() {
+  const quiz = currentQuiz.value;
   resetQuiz();
+  startFailed.value = false;
   try {
     await startQuiz(quizId.value);
     quizState.value = "taking";
   } catch (e) {
     console.error("QuizView: Error restarting quiz:", e);
+    stopTimer();
+    currentQuiz.value = quiz;
+    startFailed.value = true;
+    quizState.value = "intro";
   }
 }
 
@@ -139,6 +165,29 @@ async function handleRetry() {
 function handleExit() {
   router.push("/student");
 }
+
+// Answers given and not yet sent: leaving would lose them.
+const hasUnsentAnswers = computed(
+  () => quizState.value === "taking" && answeredCount.value > 0
+);
+
+function requestExit() {
+  if (hasUnsentAnswers.value) showConfirmLeave.value = true;
+  else handleExit();
+}
+
+function confirmLeave() {
+  leaveConfirmed = true;
+  showConfirmLeave.value = false;
+  handleExit();
+}
+
+// The browser's Back button and any other link out of the quiz.
+onBeforeRouteLeave(() => {
+  if (!hasUnsentAnswers.value || leaveConfirmed) return true;
+  showConfirmLeave.value = true;
+  return false;
+});
 
 // Go back to intro
 function handleBack() {
@@ -160,7 +209,7 @@ function handleGoToQuestion(index) {
     </div>
 
     <!-- Error State -->
-    <div v-else-if="quizState === 'error' || error" class="error-container">
+    <div v-else-if="quizState === 'error'" class="error-container">
       <svg
         xmlns="http://www.w3.org/2000/svg"
         width="48"
@@ -176,26 +225,62 @@ function handleGoToQuestion(index) {
         <line x1="12" y1="8" x2="12" y2="12"></line>
         <line x1="12" y1="16" x2="12.01" y2="16"></line>
       </svg>
-      <h2>Unable to load quiz</h2>
-      <p>{{ error || "Quiz not found" }}</p>
-      <button @click="handleExit" class="btn-primary">Go Back</button>
+      <template v-if="loadFailure === 'missing'">
+        <h2>This quiz isn't available</h2>
+        <p>It may have been removed, or it isn't open to students yet.</p>
+      </template>
+      <template v-else>
+        <h2>We couldn't load this quiz</h2>
+        <p>Check your connection and try again.</p>
+        <button class="btn-primary" data-testid="quiz-reload" @click="loadQuiz">
+          Try again
+        </button>
+      </template>
+      <button @click="handleExit" class="btn-secondary">
+        Back to my dashboard
+      </button>
     </div>
 
     <!-- Quiz Intro -->
-    <QuizIntro
-      v-else-if="quizState === 'intro' && currentQuiz"
-      :quiz="currentQuiz"
-      @exit="handleExit"
-      @start="handleStartQuiz"
-    />
+    <template v-else-if="quizState === 'intro' && currentQuiz">
+      <p v-if="startFailed" class="quiz-notice" role="alert">
+        The quiz didn't start. Check your connection and try again.
+      </p>
+      <QuizIntro
+        :quiz="currentQuiz"
+        @exit="handleExit"
+        @start="handleStartQuiz"
+      />
+    </template>
 
     <!-- Taking Quiz -->
     <div v-else-if="quizState === 'taking'" class="quiz-container">
       <div class="quiz-header">
-        <button @click="handleExit" class="exit-btn" title="Exit Quiz">
+        <button
+          class="exit-btn"
+          title="Leave quiz"
+          aria-label="Leave quiz"
+          data-testid="quiz-exit"
+          @click="requestExit"
+        >
           <CloseIcon :width="20" :height="20" />
         </button>
         <h2 class="header-title">{{ currentQuiz?.title }}</h2>
+      </div>
+
+      <div
+        v-if="submitFailed"
+        class="quiz-notice"
+        role="alert"
+        data-testid="submit-failed"
+      >
+        <span
+          >Your answers weren't sent. They are still here: check your connection
+          and send them again.</span
+        >
+        <button class="btn-primary" @click="handleSubmitQuiz">
+          Send again
+        </button>
       </div>
 
       <QuizProgress
@@ -292,6 +377,18 @@ function handleGoToQuestion(index) {
       @retry="handleRetry"
     />
 
+    <ConfirmDialog
+      v-model="showConfirmLeave"
+      title="Leave this quiz?"
+      confirm-label="Leave quiz"
+      cancel-label="Keep going"
+      variant="warn"
+      @confirm="confirmLeave"
+    >
+      Your {{ answeredCount === 1 ? "answer" : `${answeredCount} answers` }}
+      won't be saved, and the quiz starts again next time.
+    </ConfirmDialog>
+
     <!-- Confirm Submit Modal -->
     <Teleport to="body">
       <div
@@ -366,6 +463,25 @@ function handleGoToQuestion(index) {
 .error-container h2 {
   margin: 0;
   color: rgb(var(--color-ink));
+}
+
+/* A start or send that failed: says so and keeps the quiz as it was. */
+.quiz-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  max-width: 800px;
+  margin: 0.75rem auto;
+  padding: 0.75rem 1rem;
+  border: 1px solid rgb(var(--color-warn));
+  border-radius: var(--radius-control);
+  background: rgb(var(--color-warn) / 0.12);
+  color: rgb(var(--color-ink));
+  font-family: var(--font-body);
+  font-size: var(--ui-size-15);
+  line-height: 1.4;
 }
 
 /* Quiz Container */
