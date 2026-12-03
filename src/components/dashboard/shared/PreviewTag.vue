@@ -18,7 +18,7 @@ const TEXT = { preview: "preview", soon: "coming soon", beta: "beta" };
 .preview-tag {
   font-family: var(--font-mono);
   font-size: var(--ui-size-11);
-  color: rgb(var(--color-mute) / 0.7);
+  color: rgb(var(--color-mute));
   letter-spacing: 0.04em;
 }
 </style>

@@ -100,3 +100,20 @@ export const Formatting = {
       </div>`,
   }),
 };
+
+/**
+ * Tiles with a click handler are buttons: Tab reaches them, Enter or Space
+ * presses them, and `pressed` tells a screen reader which filter is on.
+ */
+export const AsFilters = {
+  render: () => ({
+    components: { StatCard },
+    data: () => ({ on: "professor" }),
+    template: `
+      <div style="display:grid; grid-template-columns:repeat(3,minmax(0,220px)); gap:16px;">
+        <StatCard label="Creators" :value="3" :tone="on === 'creator' ? 'accent' : 'auto'" :pressed="on === 'creator'" @click="on = 'creator'" />
+        <StatCard label="Professors" :value="12" :tone="on === 'professor' ? 'accent' : 'auto'" :pressed="on === 'professor'" @click="on = 'professor'" />
+        <StatCard label="Students" :value="418" :tone="on === 'student' ? 'accent' : 'auto'" :pressed="on === 'student'" @click="on = 'student'" />
+      </div>`,
+  }),
+};

@@ -7,7 +7,7 @@ let modalSeq = 0;
 <script setup>
 // Teleported scrim dialog. Logic (escape, backdrop, body-scroll-lock, transitions)
 // preserved from the original; chrome rebuilt to tokens. v-model:open via modelValue.
-import { watch, onMounted, onUnmounted, computed } from "vue";
+import { watch, onMounted, onUnmounted, computed, nextTick, ref } from "vue";
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
   show: { type: Boolean, default: undefined }, // deprecated alias
@@ -36,6 +36,33 @@ function handleEscape(e) {
 watch(open, (v) => {
   document.body.style.overflow = v ? "hidden" : "";
 });
+// Focus (OPENBRAIN-67). A dialog that looks after its own focus
+// (useDialogFocus: ConfirmDialog, the deck dialogs) is left alone: by the
+// time this runs, focus is already in the panel. Any other dialog used to
+// open with focus still on the page behind it, so Tab walked the page and
+// Escape was the only key that worked. Now the panel takes focus when it
+// opens and whatever opened it gets focus back when it closes.
+const panel = ref(null);
+let opener = null;
+watch(
+  open,
+  async (isOpen) => {
+    if (!isOpen) {
+      const back = opener;
+      opener = null;
+      if (back?.isConnected) back.focus();
+      return;
+    }
+    const before = document.activeElement;
+    await nextTick();
+    await nextTick();
+    if (!open.value || !panel.value) return;
+    if (panel.value.contains(document.activeElement)) return;
+    opener = before && before !== document.body ? before : null;
+    panel.value.focus();
+  },
+  { immediate: true }
+);
 // aria-modal says the page behind is inert, so Tab stays in the panel: past
 // the last control it wraps to the first, and Shift+Tab the other way. The
 // listener is on the panel, so a dialog stacked on another (a confirm over
@@ -50,7 +77,7 @@ function onPanelKeydown(e) {
   );
   if (!items.length) return;
   const active = document.activeElement;
-  if (e.shiftKey && active === items[0]) {
+  if (e.shiftKey && (active === items[0] || active === panel)) {
     e.preventDefault();
     items.at(-1).focus();
   } else if (!e.shiftKey && active === items.at(-1)) {
@@ -72,8 +99,10 @@ onUnmounted(() => {
         <div class="modal-backdrop" @click="handleBackdropClick" />
         <div class="modal-wrap">
           <div
+            ref="panel"
             class="modal-panel"
             :class="`sz-${size}`"
+            tabindex="-1"
             role="dialog"
             aria-modal="true"
             :aria-labelledby="title && !$slots.header ? titleId : undefined"
@@ -162,13 +191,24 @@ onUnmounted(() => {
   color: rgb(var(--color-ink));
   margin: 0;
 }
+/* 32px square: the glyph alone was a 12 × 16px target. */
 .modal-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: -6px -8px -6px 0;
   border: 0;
+  border-radius: var(--radius-control);
   background: transparent;
   color: rgb(var(--color-mute));
   font-size: var(--ui-size-16);
   cursor: pointer;
   line-height: 1;
+}
+.modal-panel:focus {
+  outline: none;
 }
 .modal-close:hover {
   color: rgb(var(--color-ink));

@@ -97,6 +97,7 @@ const ROLE_VARIANT = {
         :value="userRoleBreakdown.creators"
         label="Creators"
         :tone="usersFilter === 'creator' ? 'accent' : 'auto'"
+        :pressed="usersFilter === 'creator'"
         @click="$emit('filter', 'creator')"
       />
       <StatCard
@@ -104,6 +105,7 @@ const ROLE_VARIANT = {
         :value="userRoleBreakdown.professors"
         label="Professors"
         :tone="usersFilter === 'professor' ? 'accent' : 'auto'"
+        :pressed="usersFilter === 'professor'"
         @click="$emit('filter', 'professor')"
       />
       <StatCard
@@ -111,6 +113,7 @@ const ROLE_VARIANT = {
         :value="userRoleBreakdown.students"
         label="Students"
         :tone="usersFilter === 'student' ? 'accent' : 'auto'"
+        :pressed="usersFilter === 'student'"
         @click="$emit('filter', 'student')"
       />
       <StatCard
@@ -122,6 +125,7 @@ const ROLE_VARIANT = {
         "
         label="All users"
         :tone="usersFilter === 'all' ? 'accent' : 'auto'"
+        :pressed="usersFilter === 'all'"
         @click="$emit('filter', 'all')"
       />
     </StatGrid>
