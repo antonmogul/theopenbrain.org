@@ -4,9 +4,9 @@
 // ListRow/StatusBadge/FormField/Button/BaseModal/EmptyState/LoadingState/ErrorState.
 // All CRUD + fetch logic preserved; mocked surfaces (email invite, access code,
 // collaboration sharing) are marked with PreviewTag. Uses shared API client.
-import { ref, computed, watch, onMounted } from "vue";
+import { ref, computed, watch, onMounted, defineAsyncComponent } from "vue";
 import { useAuth } from "@/composables/useAuth";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useProfessorDashboardStats } from "@/composables/useProfessorDashboardStats";
 import { useProfessorCourses } from "@/composables/useProfessorCourses";
 import { useProfessorLibrary } from "@/composables/useProfessorLibrary";
@@ -38,14 +38,26 @@ const router = useRouter();
 const { user, profile, loading, profileLoading, isAuthenticated, signOut } =
   useAuth();
 
-// Current active section in sidebar
-const activeSection = ref("dashboard");
+// Lectures (OPENBRAIN-65): the decks section the creator dashboard uses,
+// showing a professor the decks they made. Async, so the slide layouts
+// behind its thumbnails stay out of this page's chunk.
+const DecksSection = defineAsyncComponent(
+  () => import("@/components/dashboard/sections/DecksSection.vue")
+);
+
+// Current active section in sidebar. The deck editor's "← Lectures" link
+// comes back with ?section=lectures.
+const route = useRoute();
+const activeSection = ref(
+  route?.query?.section === "lectures" ? "lectures" : "dashboard"
+);
 
 // Navigation items for Professor role
 const professorNavItems = [
   { id: "dashboard", label: "Dashboard", icon: "grid" },
   { id: "courses", label: "Courses", icon: "graduation" },
   { id: "library", label: "Content Library", icon: "folder" },
+  { id: "lectures", label: "Lectures", icon: "slides" },
   { id: "students", label: "Students", icon: "users" },
   { id: "assessments", label: "Assessments", icon: "clipboard" },
   { id: "analytics", label: "Analytics", icon: "chart" },
@@ -1004,6 +1016,11 @@ onMounted(() => {
     </section>
 
     <!-- COLLABORATION -->
+    <DecksSection
+      v-else-if="activeSection === 'lectures'"
+      audience="professor"
+    />
+
     <section v-else-if="activeSection === 'collaboration'" class="section">
       <SectionHeader
         eyebrow="07 · Collaboration"

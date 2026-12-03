@@ -184,3 +184,29 @@ describe("DeckSlideRail · focus", () => {
     expect(focusedAtAdd).toBe(actions.element);
   });
 });
+
+describe("DeckSlideRail · read-only (OPENBRAIN-65)", () => {
+  it("lets a taught deck's slides be looked through and nothing else", async () => {
+    const w = await mountRail({ readOnly: true });
+    expect(w.findAll(".deck-rail__slide")).toHaveLength(ENTRIES.length);
+    expect(w.find(".deck-rail__more").exists()).toBe(false);
+    expect(w.find(".deck-rail__add").exists()).toBe(false);
+    expect(w.find('[data-testid="de-upload-input"]').exists()).toBe(false);
+    expect(w.find(".deck-rail__item").attributes("draggable")).toBe("false");
+
+    const second = slideButton(w, ids[1]);
+    await second.trigger("keydown", { key: "ArrowDown" });
+    expect(w.emitted("select").at(-1)).toEqual([ids[2]]);
+    await second.trigger("keydown", { key: "ArrowDown", altKey: true });
+    await second.trigger("keydown", { key: "Delete" });
+    expect(w.emitted("move")).toBeUndefined();
+    expect(w.emitted("remove")).toBeUndefined();
+  });
+
+  it("offers no upload to someone who may not upload", async () => {
+    const w = await mountRail({ canUpload: false });
+    expect(w.find('[data-testid="de-from-chapter"]').exists()).toBe(true);
+    expect(w.find('[data-testid="de-upload-slides"]').exists()).toBe(false);
+    expect(w.find('[data-testid="de-upload-input"]').exists()).toBe(false);
+  });
+});

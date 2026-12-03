@@ -18,7 +18,7 @@ import {
 } from "@/stories/deckFixtures.js";
 
 const harness =
-  (source, { problems = [], width = 240 } = {}) =>
+  (source, { problems = [], width = 240, readOnly = false } = {}) =>
   () => ({
     components: { DeckSlideRail },
     setup() {
@@ -42,6 +42,7 @@ const harness =
         entries,
         selectedId,
         width,
+        readOnly,
         problemsById: problemsBySlide(problems),
         select: (id) => (selectedId.value = id),
         move: (id, delta) => moveTo(id, indexOf(id) + delta),
@@ -71,6 +72,7 @@ const harness =
           :entries="entries"
           :selected-id="selectedId"
           :problems-by-id="problemsById"
+          :read-only="readOnly"
           @select="select"
           @move="move"
           @move-to="moveTo"
@@ -93,6 +95,18 @@ export default {
       control: false,
       description: "{ [slideId]: { errors, warnings } } counts.",
     },
+    uploading: {
+      control: "boolean",
+      description: "Uploaded pictures are becoming slides.",
+    },
+    readOnly: {
+      control: "boolean",
+      description: "A deck that has been taught: look through, don't change.",
+    },
+    canUpload: {
+      control: "boolean",
+      description: "Uploading pictures as slides is creators-only for now.",
+    },
   },
 };
 
@@ -112,6 +126,9 @@ export const HiddenSlide = {
     )
   ),
 };
+
+/** A deck that has been taught: the slides, and nothing that changes them. */
+export const ReadOnly = { render: harness(FUNDING_DECK, { readOnly: true }) };
 
 /** Given the full width (the 1024–1279px editor): a strip of thumbnails. */
 export const Strip = { render: harness(FUNDING_DECK, { width: 960 }) };

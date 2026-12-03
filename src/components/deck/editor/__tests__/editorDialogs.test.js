@@ -10,7 +10,9 @@ import { flushPromises, mount } from "@vue/test-utils";
 import DeckProblems from "../DeckProblems.vue";
 import NewDeckDialog from "../NewDeckDialog.vue";
 import DeckShareDialog from "../DeckShareDialog.vue";
+import DeckLecturesDialog from "../DeckLecturesDialog.vue";
 import { SHARE_ROWS } from "@/stories/deckFixtures.js";
+import { lectureSessionsSource } from "@/stories/lectureFixtures.js";
 
 let wrapper;
 afterEach(() => {
@@ -167,5 +169,68 @@ describe("DeckShareDialog", () => {
     await flushPromises();
     expect(w.text()).toContain(`Show this deck at ${location.host}/deck`);
     expect(w.text()).not.toContain("theopenbrain.org/deck");
+  });
+
+  it("has no /deck switch for someone who may not pin", async () => {
+    wrapper = mount(DeckShareDialog, {
+      props: { open: true, deck: SHARE_ROWS.published, canPin: false },
+      attachTo: document.body,
+      global: { stubs: { teleport: true } },
+    });
+    await flushPromises();
+    expect(wrapper.find("#deck-share-pin").exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("Show this deck at");
+  });
+});
+
+describe("DeckLecturesDialog (OPENBRAIN-65)", () => {
+  const mountLectures = (props = {}, sourceOptions = { sessions: [] }) => {
+    wrapper = mount(DeckLecturesDialog, {
+      props: {
+        open: true,
+        deck: SHARE_ROWS.published,
+        source: lectureSessionsSource(sourceOptions),
+        ...props,
+      },
+      attachTo: document.body,
+      global: { stubs: { teleport: true } },
+    });
+    return wrapper;
+  };
+
+  it("warns that a lecture dated today or earlier locks the deck, and not for a later date", async () => {
+    const w = mountLectures();
+    await flushPromises();
+    expect(w.text()).toContain("From the day of its first lecture");
+    // The date starts at today.
+    expect(w.find('[data-testid="lec-locks"]').exists()).toBe(true);
+    await w.find("#lec-date").setValue("2999-01-01");
+    expect(w.find('[data-testid="lec-locks"]').exists()).toBe(false);
+    await w.find("#lec-date").setValue("2020-01-01");
+    expect(w.find('[data-testid="lec-locks"]').text()).toMatch(
+      /locks the deck/
+    );
+    // Made: the deck is locked now, and the dialog says that instead.
+    await w.find("#lec-title").setValue("Held long ago");
+    await w.find('[data-testid="lec-create"]').trigger("click");
+    await flushPromises();
+    expect(w.find('[data-testid="lec-locks"]').exists()).toBe(false);
+    expect(w.find('[data-testid="lec-locked"]').text()).toContain(
+      "Taught on 1 Jan 2020"
+    );
+  });
+
+  it("says a taught deck is locked and still takes more lectures", async () => {
+    const w = mountLectures({ lockedOn: "2026-12-03" }, {});
+    await flushPromises();
+    expect(w.find('[data-testid="lec-locked"]').text()).toContain(
+      "Taught on 3 Dec 2026"
+    );
+    // Already locked: nothing more to warn about.
+    expect(w.find('[data-testid="lec-locks"]').exists()).toBe(false);
+    await w.find("#lec-title").setValue("Retina, week 3 (repeat)");
+    await w.find('[data-testid="lec-create"]').trigger("click");
+    await flushPromises();
+    expect(w.findAll(".lec__session")).toHaveLength(3);
   });
 });

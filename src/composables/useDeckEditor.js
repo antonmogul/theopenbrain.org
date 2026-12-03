@@ -19,7 +19,12 @@ import {
   renumberEyebrows,
   validateDeck,
 } from "@/data/decks/validate.js";
-import { deckErrorMessage, isMissingTable } from "@/composables/useDecks";
+import {
+  DECK_LOCKED_MESSAGE,
+  deckErrorMessage,
+  isDeckLocked,
+  isMissingTable,
+} from "@/composables/useDecks";
 
 /**
  * The deck editor at /dashboard/decks/:slug (OPENBRAIN-129).
@@ -63,7 +68,7 @@ const isDeckConflict = (err) =>
 const META_COLUMNS =
   "id,slug,title,kind,status,schema_version,slide_count,version,published_version,published_title,published_at,pinned,share_token,updated_at";
 export const REFUSED_MESSAGE =
-  "The database didn't allow this change. Check you are still signed in as a creator.";
+  "The database didn't allow this change. Check you are still signed in.";
 
 const isObject = (v) =>
   v !== null && typeof v === "object" && !Array.isArray(v);
@@ -270,10 +275,59 @@ export function useDeckEditor(slug) {
         saveState.value !== "saved")
   );
 
+  // ── the lock (OPENBRAIN-65) ──────────────────────────────────────────────
+  // A deck is locked from the day of its first lecture: its lectures show
+  // these slides, so they are a record. `lockedOn` is that day (YYYY-MM-DD)
+  // or null. The database enforces it; this makes the editor read-only so
+  // nobody types into a deck that cannot be saved. Until
+  // 20261203650100_decks_professors_and_lock.sql is pushed the question has
+  // no answer (404) and the deck is open.
+  const lockedOn = ref(null);
+  async function checkLock() {
+    const id = deck.value?.id;
+    if (!id) {
+      lockedOn.value = null;
+      return null;
+    }
+    try {
+      const result = await authedRequest(`rpc/deck_taught_on?p_deck_id=${id}`);
+      if (deck.value?.id !== id) return lockedOn.value;
+      const day = Array.isArray(result) ? result[0] : result;
+      lockedOn.value =
+        typeof day === "string" && /^\d{4}-\d{2}-\d{2}/.test(day)
+          ? day.slice(0, 10)
+          : null;
+    } catch (err) {
+      // Offline keeps what we knew; a missing function means no lock yet.
+      if (isMissingTable(err)) lockedOn.value = null;
+    }
+    if (lockedOn.value) {
+      // Whatever was typed and not saved cannot be: show what is stored.
+      clearTimeout(timer);
+      timer = null;
+      if (savedEntries) {
+        title.value = savedTitle;
+        entries.value = savedEntries;
+        if (!entries.value.some((e) => e?.id === selectedId.value))
+          selectedId.value = entries.value[0]?.id ?? null;
+      }
+      undoStack.value = [];
+      redoStack.value = [];
+      saveError.value = null;
+      saveState.value = "saved";
+    }
+    return lockedOn.value;
+  }
+  // An edit on a locked deck does nothing and says so with `refused`.
+  const unlessLocked =
+    (fn, refused = false) =>
+    (...args) =>
+      lockedOn.value ? refused : fn(...args);
+
   // After any edit: autosave in a second, unless a conflict or refusal is
   // waiting on the creator.
   function changed() {
-    if (status.value !== "ready" || blocked()) return;
+    if (status.value !== "ready" || blocked() || lockedOn.value) return;
     saveState.value = "pending";
     clearTimeout(timer);
     timer = setTimeout(() => {
@@ -395,6 +449,9 @@ export function useDeckEditor(slug) {
       saveError.value = refused
         ? REFUSED_MESSAGE
         : deckErrorMessage(err, "Not saved. Your changes are kept here.");
+      // Taught since this page loaded (a lecture's day came, or one was
+      // made in another tab): go read-only.
+      if (isDeckLocked(err)) await checkLock();
       return false;
     }
   }
@@ -407,7 +464,7 @@ export function useDeckEditor(slug) {
     clearTimeout(timer);
     timer = null;
     while (inFlight) await inFlight;
-    if (status.value !== "ready") return true;
+    if (status.value !== "ready" || lockedOn.value) return true;
     if (blocked()) return false;
     if (!hasUnsaved()) {
       if (saveState.value !== "saved") saveState.value = "saved";
@@ -487,6 +544,9 @@ export function useDeckEditor(slug) {
       saveState.value = "saved";
       lastSavedAt.value = row.updated_at ? new Date(row.updated_at) : null;
       overflowIds.value = new Set();
+      lockedOn.value = null;
+      await checkLock();
+      if (wanted !== slugOf()) return;
       status.value = "ready";
     } catch (err) {
       if (wanted !== slugOf()) return;
@@ -550,6 +610,31 @@ export function useDeckEditor(slug) {
     setEntries(next);
     selectedId.value = copy.id;
     return copy.id;
+  }
+
+  /**
+   * Add several entries in order after the slide `after` (default the end),
+   * as one undo step: what "Add from chapter" makes (OPENBRAIN-58). Selects
+   * the first; returns the new ids.
+   */
+  function insertMany(list, { after } = {}) {
+    const taken = ids();
+    const copies = [];
+    for (const entry of Array.isArray(list) ? list : []) {
+      let copy = normalizeSlide(deepClone(entry));
+      if (!copy || typeof copy !== "object") continue;
+      if (!copy.id || taken.includes(copy.id))
+        copy = { ...copy, id: newSlideId(taken) };
+      taken.push(copy.id);
+      copies.push(copy);
+    }
+    if (!copies.length) return [];
+    const at = entries.value.findIndex((e) => e?.id === after);
+    const next = [...entries.value];
+    next.splice(at < 0 ? next.length : at + 1, 0, ...copies);
+    setEntries(next);
+    selectedId.value = copies[0].id;
+    return copies.map((c) => c.id);
   }
 
   function duplicate(id) {
@@ -634,6 +719,7 @@ export function useDeckEditor(slug) {
    * becomes 'conflict'). Throws an Error with a message to show otherwise.
    */
   async function publish() {
+    if (lockedOn.value) throw new Error(DECK_LOCKED_MESSAGE);
     if (!(await flush())) {
       if (saveState.value === "conflict") return null;
       throw new Error(saveError.value || "Save the deck before publishing.");
@@ -658,6 +744,7 @@ export function useDeckEditor(slug) {
         if ((await explainNoRows(version)) === "adopted") return publish();
         return null;
       }
+      if (isDeckLocked(err)) await checkLock();
       throw new Error(deckErrorMessage(err, "The deck couldn't be published."));
     }
   }
@@ -671,6 +758,7 @@ export function useDeckEditor(slug) {
    */
   async function discardUnpublished() {
     if (!deck.value?.id) return false;
+    if (lockedOn.value) throw new Error(DECK_LOCKED_MESSAGE);
     clearTimeout(timer);
     timer = null;
     while (inFlight) await inFlight;
@@ -772,21 +860,24 @@ export function useDeckEditor(slug) {
     dirtySincePublish,
     canUndo,
     canRedo,
+    lockedOn,
+    checkLock,
     load,
     select,
-    setTitle,
-    update,
-    updateEntry,
-    insert,
-    duplicate,
-    remove,
-    move,
-    moveTo,
-    toggleHidden,
-    changeLayout,
-    renumber,
-    undo,
-    redo,
+    setTitle: unlessLocked(setTitle),
+    update: unlessLocked(update),
+    updateEntry: unlessLocked(updateEntry),
+    insert: unlessLocked(insert, null),
+    insertMany: unlessLocked(insertMany, []),
+    duplicate: unlessLocked(duplicate, null),
+    remove: unlessLocked(remove),
+    move: unlessLocked(move),
+    moveTo: unlessLocked(moveTo),
+    toggleHidden: unlessLocked(toggleHidden),
+    changeLayout: unlessLocked(changeLayout),
+    renumber: unlessLocked(renumber),
+    undo: unlessLocked(undo),
+    redo: unlessLocked(redo),
     flush,
     retry,
     resolveConflict,

@@ -8,9 +8,12 @@ import { SCHEMA_VERSION } from "@/data/decks/validate.js";
  * the writes made from it (create, duplicate, archive, delete) and from the
  * Share dialog (link, unpublish, /deck).
  *
- * Decks are creator-only rows in public.decks
- * (supabase/migrations/20261007010000_decks.sql); every request here goes
- * with the session. Writes throw an Error whose message can be shown as-is,
+ * Decks are rows in public.decks
+ * (supabase/migrations/20261007010000_decks.sql): creators read and write
+ * every deck, a professor their own (OPENBRAIN-65,
+ * 20261203650100_decks_professors_and_lock.sql). Every request here goes
+ * with the session. A deck that has been taught is locked: the database
+ * refuses a change to its slides and a delete with `deck_locked`. Writes throw an Error whose message can be shown as-is,
  * and refetch the list when they succeed. Until the migration is pushed the
  * table is missing (404, PGRST205): `missingTable` says so and the section
  * asks for `supabase db push` instead of offering a retry.
@@ -29,9 +32,18 @@ const SLUG_MAX = 80;
 export const isMissingTable = (err) =>
   err?.status === 404 || /PGRST20[25]/.test(String(err?.response || ""));
 
+/** What a locked deck's refused write says. */
+export const DECK_LOCKED_MESSAGE =
+  "This deck has been taught, so it can't be changed or deleted. Duplicate it to make changes.";
+
+/** Did the database refuse this because the deck has been taught? */
+export const isDeckLocked = (err) =>
+  /deck_locked/.test(String(err?.response || err?.message || ""));
+
 /** A user-facing sentence for a failed deck request. */
 export function deckErrorMessage(err, fallback = "That didn't work.") {
   const body = String(err?.response || err?.message || "");
+  if (isDeckLocked(err)) return DECK_LOCKED_MESSAGE;
   if (isMissingTable(err))
     return "Decks need a database update. Run `supabase db push` for 20261007010000_decks.sql.";
   if (err?.status === 409 || /23505/.test(body))
@@ -44,7 +56,7 @@ export function deckErrorMessage(err, fallback = "That didn't work.") {
   if (/decks_slides_check/.test(body))
     return "The deck is over the limit (100 slides, 1 MB).";
   if (err?.status === 401 || err?.status === 403 || /42501/.test(body))
-    return "Only creators can change decks. Check you are still signed in.";
+    return "You can't change this deck. Check you are still signed in.";
   if (err instanceof TypeError || /Failed to fetch|NetworkError/i.test(body))
     return "Couldn't reach the database. Check your connection and try again.";
   return fallback;

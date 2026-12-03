@@ -29,13 +29,13 @@ beforeAll(() => {
 });
 
 let router;
-async function mountDecks() {
+async function mountDecks(props = {}) {
   router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: "/:pathMatch(.*)*", component: { template: "<div />" } }],
   });
   await router.push("/dashboard?section=decks");
-  const w = mountSection(DecksSection, {}, { plugins: [router] });
+  const w = mountSection(DecksSection, props, { plugins: [router] });
   await flushPromises();
   return w;
 }
@@ -189,7 +189,9 @@ describe("DecksSection", () => {
     await button(w, "Archive").trigger("click");
     await flushPromises();
     const pitch = w.findAll(".ds-card")[1];
-    expect(pitch.find('[role="alert"]').text()).toContain("Only creators");
+    expect(pitch.find('[role="alert"]').text()).toContain(
+      "You can't change this deck"
+    );
     const gets = authedRequest.mock.calls.filter(
       ([e, o]) => !o?.method && e.startsWith("decks?select=")
     );
@@ -252,5 +254,19 @@ describe("DecksSection", () => {
       expect(document.activeElement).toBe(more(w, PITCH).element);
       attached.unmount();
     });
+  });
+
+  // OPENBRAIN-65: the same section is "Lectures" in the professor dashboard.
+  it("speaks to a professor about lectures, not funders", async () => {
+    authedRequest.mockResolvedValue([]);
+    const w = await mountDecks({ audience: "professor" });
+    expect(w.text()).toContain("Lectures");
+    expect(w.text()).toContain("Slide decks you teach from");
+    expect(w.text()).not.toContain("funders");
+    expect(button(w, "New deck")).toBeDefined();
+    expect(button(w, "Copy the funding deck")).toBeUndefined();
+    expect(
+      w.findComponent({ name: "NewDeckDialog" }).props("defaultKind")
+    ).toBe("talk");
   });
 });

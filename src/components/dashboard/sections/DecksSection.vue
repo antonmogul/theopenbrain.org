@@ -39,6 +39,33 @@ import NewDeckDialog from "@/components/deck/editor/NewDeckDialog.vue";
 import { deckHomeLabel, useDecks } from "@/composables/useDecks";
 import { relativeShort } from "@/utils/format";
 
+const props = defineProps({
+  // Who the section is for. Professors get it as "Lectures" in their own
+  // dashboard (OPENBRAIN-65): the same decks list, limited by the database
+  // to the decks they made, with words about teaching instead of funders.
+  audience: {
+    type: String,
+    default: "creator",
+    validator: (v) => ["creator", "professor"].includes(v),
+  },
+});
+const forProfessor = computed(() => props.audience === "professor");
+const heading = computed(() =>
+  forProfessor.value
+    ? {
+        eyebrow: "Lectures",
+        title: "Lectures",
+        subtitle:
+          "Slide decks you teach from. Build one from a chapter, publish it, then make a dated lecture link for your students: their notes on each slide turn up in the chapter. Your decks are private to you until you publish.",
+      }
+    : {
+        eyebrow: "10 · Decks",
+        title: "Decks",
+        subtitle:
+          "Slide decks for funders and talks. Drafts are private to creators; a published deck opens from its link without signing in.",
+      }
+);
+
 const router = useRouter();
 // The pinned deck's address on the site this page is on.
 const deckHome = deckHomeLabel();
@@ -339,9 +366,9 @@ async function copyFunding() {
 <template>
   <section ref="sectionRoot" class="section decks-section">
     <SectionHeader
-      eyebrow="10 · Decks"
-      title="Decks"
-      subtitle="Slide decks for funders and talks. Drafts are private to creators; a published deck opens from its link without signing in."
+      :eyebrow="heading.eyebrow"
+      :title="heading.title"
+      :subtitle="heading.subtitle"
     >
       <template #actions>
         <Button
@@ -380,12 +407,17 @@ async function copyFunding() {
     <EmptyState
       v-else-if="!decks.length"
       title="No decks yet"
-      message="Start one from a blank slide, or from a copy of the funding deck to edit and share."
+      :message="
+        forProfessor
+          ? 'Start a deck, then add slides from a chapter and make a lecture link for your students.'
+          : 'Start one from a blank slide, or from a copy of the funding deck to edit and share.'
+      "
     >
       <template #action>
         <div class="ds-empty-actions">
           <Button variant="solid" size="sm" @click="openNew">New deck</Button>
           <Button
+            v-if="!forProfessor"
             variant="outline"
             size="sm"
             :loading="copyingFunding"
@@ -545,6 +577,7 @@ async function copyFunding() {
       :taken-slugs="takenSlugs"
       :busy="creating"
       :error="createError"
+      :default-kind="forProfessor ? 'talk' : 'funding'"
       @create="create"
       @close="newOpen = false"
     />
@@ -558,7 +591,8 @@ async function copyFunding() {
       @update:model-value="(open) => !open && cancelDelete()"
       @confirm="confirmDelete"
     >
-      <strong>{{ pendingDelete?.title }}</strong> and its funder link go for
+      <strong>{{ pendingDelete?.title }}</strong> and its
+      {{ forProfessor ? "share link and lecture links" : "funder link" }} go for
       good; anyone who opens the link is told it isn't available.
       <template v-if="pendingDelete?.pinned">
         {{ deckHome }} goes back to the bundled October copy.

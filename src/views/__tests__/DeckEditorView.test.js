@@ -23,7 +23,16 @@ vi.mock("@/services/api/client", () => ({
   authedRequest: vi.fn(),
   isApiConfigured: () => true,
 }));
-vi.mock("@/composables/useAuth", () => ({ useAuth: () => ({}) }));
+// Who is signed in: null leaves the role unknown (the editor then behaves as
+// it does for a creator); "professor" is OPENBRAIN-65's second editor.
+const authRole = vi.hoisted(() => ({ value: null }));
+vi.mock("@/composables/useAuth", () => ({
+  useAuth: () => ({ userRole: authRole }),
+}));
+vi.mock("@/services/api/storage", async (original) => ({
+  ...(await original()),
+  uploadDeckImage: vi.fn(),
+}));
 
 import { apiRequest, authedRequest } from "@/services/api/client";
 import { h, nextTick } from "vue";
@@ -31,6 +40,9 @@ import DeckEditorView from "../DeckEditorView.vue";
 import AddSlideDialog from "@/components/deck/editor/AddSlideDialog.vue";
 import DeckProblems from "@/components/deck/editor/DeckProblems.vue";
 import DeckShareDialog from "@/components/deck/editor/DeckShareDialog.vue";
+import AddFromChapterDialog from "@/components/deck/editor/AddFromChapterDialog.vue";
+import DeckLecturesDialog from "@/components/deck/editor/DeckLecturesDialog.vue";
+import { uploadDeckImage } from "@/services/api/storage";
 import { GALLERY } from "@/data/decks/index.js";
 import { BROKEN_DECK, DECK_ROWS, decksApi } from "@/stories/deckFixtures.js";
 
@@ -83,6 +95,7 @@ const calls = (method) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  authRole.value = null;
   wide = true;
   window.matchMedia = vi.fn(() => ({
     matches: wide,
@@ -429,7 +442,206 @@ describe("DeckEditorView", () => {
     expect(wrapper.text()).toContain("supabase db push");
   });
 
-  it("offers only Present draft and Share below 1024px", async () => {
+  it("adds slides made from a chapter after the selected slide, and says where each came from", async () => {
+    serve(decksApi());
+    await mountEditor();
+    expect(wrapper.find('[data-testid="de-source"]').exists()).toBe(false);
+    await wrapper.find('[data-testid="de-from-chapter"]').trigger("click");
+    const dialog = wrapper.findComponent(AddFromChapterDialog);
+    expect(dialog.props("open")).toBe(true);
+    const source = {
+      moduleSlug: "the-retina",
+      sectionSlug: "photoreceptors",
+      paragraphId: "a1000000-0000-4000-8000-000000000002",
+      moduleTitle: "The Retina",
+      sectionTitle: "Photoreceptors",
+    };
+    dialog.vm.$emit("add", [
+      {
+        id: "c-1",
+        label: "Rods",
+        layout: "section",
+        props: { title: "Rods" },
+        source,
+      },
+      {
+        id: "c-2",
+        label: "Cones",
+        layout: "section",
+        props: { title: "Cones" },
+        source,
+      },
+    ]);
+    await flushPromises();
+    expect(wrapper.findAll(".deck-rail__slide")).toHaveLength(11);
+    expect(wrapper.text()).toContain("2 slides added from the chapter.");
+    // The first new slide is selected, and the form names its source.
+    expect(wrapper.find('[data-testid="de-source"]').text()).toContain(
+      "The Retina · Photoreceptors"
+    );
+  });
+
+  it("opens a deck's lectures from More, with the latest edits saved first", async () => {
+    serve(decksApi());
+    await mountEditor();
+    expect(wrapper.findComponent(DeckLecturesDialog).props("open")).toBe(false);
+    await wrapper
+      .find('button[aria-label="More deck actions"]')
+      .trigger("click");
+    await wrapper.find('[data-testid="de-lectures"]').trigger("click");
+    await flushPromises();
+    const dialog = wrapper.findComponent(DeckLecturesDialog);
+    expect(dialog.props("open")).toBe(true);
+    expect(dialog.props("deck")).toMatchObject({ slug: "funding" });
+    expect(authedRequest).toHaveBeenCalledWith(
+      expect.stringMatching(/^lecture_sessions\?deck_id=eq\./)
+    );
+  });
+
+  it("turns uploaded pictures into slides that show them whole", async () => {
+    uploadDeckImage.mockImplementation(async (file) => {
+      if (file.name === "bad.png") throw new Error("That file is too large.");
+      return { src: `https://cdn.test/${file.name}`, path: file.name };
+    });
+    serve(decksApi());
+    await mountEditor();
+    const rail = wrapper.findComponent({ name: "DeckSlideRail" });
+    rail.vm.$emit("upload", [
+      new File(["x"], "week-3_recap.png", { type: "image/png" }),
+      new File(["x"], "bad.png", { type: "image/png" }),
+    ]);
+    await flushPromises();
+    expect(uploadDeckImage).toHaveBeenCalledTimes(2);
+    expect(uploadDeckImage.mock.calls[0][1]).toEqual({
+      deckId: DECK_ROWS[0].id,
+    });
+    expect(wrapper.findAll(".deck-rail__slide")).toHaveLength(10);
+    expect(wrapper.text()).toContain("1 slide added.");
+    expect(wrapper.text()).toContain("bad.png: That file is too large.");
+    expect(wrapper.text()).toContain("week 3 recap");
+  });
+
+  // ── OPENBRAIN-65: a deck that has been taught ───────────────────────────
+  it("opens a taught deck read-only, with the date and a way to change it", async () => {
+    serve(decksApi({ taughtOn: "2026-12-03" }));
+    await mountEditor();
+    const banner = wrapper.find('[data-testid="de-locked"]');
+    expect(banner.exists()).toBe(true);
+    expect(banner.text()).toContain(
+      "Taught on 3 Dec 2026. Duplicate to make changes."
+    );
+    // Nothing on the page edits: the title, the form, the rail.
+    expect(
+      wrapper.find('input[aria-label="Deck title"]').attributes("readonly")
+    ).toBeDefined();
+    expect(
+      wrapper.find("fieldset.de-fieldset").attributes("disabled")
+    ).toBeDefined();
+    expect(wrapper.find(".de-save-state").text()).toBe("Read-only");
+    expect(button("Undo")).toBeUndefined();
+    expect(button("Add slide")).toBeUndefined();
+    expect(wrapper.find('[data-testid="de-from-chapter"]').exists()).toBe(
+      false
+    );
+    expect(wrapper.find('[data-testid="de-upload-slides"]').exists()).toBe(
+      false
+    );
+    expect(wrapper.find(".deck-rail__more").exists()).toBe(false);
+    expect(wrapper.find(".de-publish").exists()).toBe(false);
+    // The slides can still be looked through, presented and shared, and the
+    // deck still takes lectures.
+    expect(wrapper.findAll(".deck-rail__slide")).toHaveLength(9);
+    await wrapper.findAll(".deck-rail__slide")[2].trigger("click");
+    expect(wrapper.text()).toContain("Slide 3 of 9");
+    expect(button("Present draft")).toBeDefined();
+    expect(button("Share")).toBeDefined();
+    await wrapper
+      .find('button[aria-label="More deck actions"]')
+      .trigger("click");
+    expect(wrapper.find('[data-testid="de-lectures"]').exists()).toBe(true);
+    expect(wrapper.text()).not.toContain("Renumber eyebrows");
+    expect(wrapper.text()).not.toContain("Discard unpublished changes");
+    await wrapper.find('[data-testid="de-lectures"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.findComponent(DeckLecturesDialog).props("lockedOn")).toBe(
+      "2026-12-03"
+    );
+    expect(calls("PATCH")).toHaveLength(0);
+  });
+
+  it("duplicates a taught deck and opens the copy", async () => {
+    serve(decksApi({ taughtOn: "2026-12-03" }));
+    await mountEditor();
+    const push = vi.spyOn(wrapper.vm.$router, "push");
+    await wrapper.find('[data-testid="de-duplicate-locked"]').trigger("click");
+    await flushPromises();
+    const [, options] = calls("POST").find(([e]) => e.startsWith("decks?"));
+    expect(JSON.parse(options.body)).toMatchObject({
+      slug: "funding-copy",
+      title: "Copy of The Open Brain — Funding deck",
+      status: "draft",
+    });
+    expect(push).toHaveBeenCalledWith("/dashboard/decks/funding-copy");
+    expect(wrapper.text()).toContain("duplicated");
+  });
+
+  it("locks when a lecture dated today is made from the Lectures dialog", async () => {
+    const api = decksApi();
+    let taught = null;
+    api["rpc/deck_taught_on"] = () => taught;
+    serve(api);
+    await mountEditor();
+    expect(wrapper.find('[data-testid="de-locked"]').exists()).toBe(false);
+    await wrapper
+      .find('button[aria-label="More deck actions"]')
+      .trigger("click");
+    await wrapper.find('[data-testid="de-lectures"]').trigger("click");
+    await flushPromises();
+    taught = "2026-12-03";
+    wrapper.findComponent(DeckLecturesDialog).vm.$emit("close");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="de-locked"]').text()).toContain(
+      "Taught on 3 Dec 2026"
+    );
+  });
+
+  it("stays open before the lock migration is pushed", async () => {
+    const api = decksApi();
+    api["rpc/deck_taught_on"] = () =>
+      Promise.reject(
+        Object.assign(new Error("API Error 404"), {
+          status: 404,
+          response: '{"code":"PGRST202"}',
+        })
+      );
+    serve(api);
+    await mountEditor();
+    expect(wrapper.find('[data-testid="de-locked"]').exists()).toBe(false);
+    expect(
+      wrapper.find("fieldset.de-fieldset").attributes("disabled")
+    ).toBeUndefined();
+    expect(button("Add slide")).toBeDefined();
+  });
+
+  it("gives a professor the editor without image uploads or /deck, and the way back to Lectures", async () => {
+    authRole.value = "professor";
+    serve(decksApi());
+    await mountEditor();
+    expect(wrapper.find(".de-back").attributes("href")).toBe(
+      "/professor?section=lectures"
+    );
+    expect(wrapper.find(".de-back").text()).toBe("← Lectures");
+    expect(wrapper.find('[data-testid="de-from-chapter"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="de-upload-slides"]').exists()).toBe(
+      false
+    );
+    expect(wrapper.findComponent(DeckShareDialog).props("canPin")).toBe(false);
+    expect(
+      wrapper.findComponent({ name: "DeckSlideRail" }).props("canUpload")
+    ).toBe(false);
+  });
+
+  it("offers presenting, adding from a chapter, Share and Lectures below 1024px, and no editor", async () => {
     wide = false;
     serve(decksApi());
     await mountEditor();
@@ -437,7 +649,12 @@ describe("DeckEditorView", () => {
     expect(wrapper.find(".deck-rail").exists()).toBe(false);
     expect(wrapper.find("form.deck-slide-form").exists()).toBe(false);
     expect(wrapper.findAll("button").map((b) => b.text().trim())).toEqual(
-      expect.arrayContaining(["Present draft", "Share"])
+      expect.arrayContaining([
+        "Present draft",
+        "Add from chapter",
+        "Share",
+        "Lectures",
+      ])
     );
     expect(button("Publish changes")).toBeUndefined();
     expect(wrapper.find('a[href="/dashboard?section=decks"]').exists()).toBe(

@@ -27,7 +27,7 @@ import {
   toRef,
   watch,
 } from "vue";
-import { matchedRouteKey, onBeforeRouteLeave } from "vue-router";
+import { matchedRouteKey, onBeforeRouteLeave, useRouter } from "vue-router";
 import {
   BaseModal,
   Button,
@@ -40,15 +40,28 @@ import SlidePreview from "@/components/deck/SlidePreview.vue";
 import DeckSlideRail from "@/components/deck/editor/DeckSlideRail.vue";
 import DeckSlideForm from "@/components/deck/editor/DeckSlideForm.vue";
 import AddSlideDialog from "@/components/deck/editor/AddSlideDialog.vue";
+import AddFromChapterDialog from "@/components/deck/editor/AddFromChapterDialog.vue";
+import DeckLecturesDialog from "@/components/deck/editor/DeckLecturesDialog.vue";
 import DeckShareDialog from "@/components/deck/editor/DeckShareDialog.vue";
 import DeckProblems from "@/components/deck/editor/DeckProblems.vue";
 import { useDialogFocus } from "@/components/deck/editor/editorA11y.js";
-import { DECK_UPDATE_ENTRY } from "@/components/deck/editor/fieldPaths.js";
+import {
+  DECK_CAN_UPLOAD,
+  DECK_UPDATE_ENTRY,
+} from "@/components/deck/editor/fieldPaths.js";
 import { IconError, IconWarn } from "@/components/deck/editor/editorIcons.js";
 import { useDeckEditor } from "@/composables/useDeckEditor";
-import { deckHomeLabel, useDecks } from "@/composables/useDecks";
+import {
+  DECK_LOCKED_MESSAGE,
+  deckHomeLabel,
+  useDecks,
+} from "@/composables/useDecks";
+import { useAuth } from "@/composables/useAuth";
+import { formatLectureDate } from "@/composables/useLectureSessions";
 import { LAYOUT_SCHEMAS } from "@/data/decks/fields.js";
 import { cloneEntry, fieldId } from "@/data/decks/validate.js";
+import { slideSource, uploadedSlideEntry } from "@/data/decks/lecture.js";
+import { uploadDeckImage } from "@/services/api/storage";
 import { smartPunctuation } from "@/data/decks/text.js";
 
 const props = defineProps({
@@ -76,6 +89,7 @@ const {
   dirtySincePublish,
   canUndo,
   canRedo,
+  lockedOn,
 } = ed;
 const decksApi = useDecks();
 // Where the pinned deck shows: this site's /deck.
@@ -89,6 +103,49 @@ provide(DECK_UPDATE_ENTRY, {
 });
 
 onMounted(() => ed.load());
+// Duplicating a taught deck opens the copy on this same page.
+watch(
+  () => props.slug,
+  () => ed.load()
+);
+
+// ── who is editing (OPENBRAIN-65) ────────────────────────────────────────
+// A professor edits their own decks from the professor dashboard. Showing a
+// deck at /deck and uploading images stay with creators.
+const router = useRouter();
+const auth = useAuth();
+const isProfessor = computed(() => auth.userRole?.value === "professor");
+const decksHome = computed(() =>
+  isProfessor.value ? "/professor?section=lectures" : "/dashboard?section=decks"
+);
+const decksHomeLabel = computed(() =>
+  isProfessor.value ? "Lectures" : "Decks"
+);
+const canUpload = computed(() => !isProfessor.value);
+provide(DECK_CAN_UPLOAD, canUpload);
+
+// ── the lock (OPENBRAIN-65) ──────────────────────────────────────────────
+// From the day of its first lecture the deck is a record of what was
+// taught: it opens read-only, and Duplicate makes a copy to change.
+const locked = computed(() => Boolean(lockedOn.value));
+const lockedDate = computed(() => formatLectureDate(lockedOn.value));
+const duplicating = ref(false);
+async function duplicateLocked() {
+  if (duplicating.value || !deck.value) return;
+  duplicating.value = true;
+  try {
+    const row = await decksApi.duplicateDeck(deck.value);
+    if (!row?.slug) throw new Error("The deck couldn't be duplicated.");
+    showToast(`“${title.value}” duplicated. This is the copy: a draft.`);
+    await router?.push(`/dashboard/decks/${encodeURIComponent(row.slug)}`);
+  } catch (err) {
+    showToast(err?.message || "The deck couldn't be duplicated.", {
+      error: true,
+    });
+  } finally {
+    duplicating.value = false;
+  }
+}
 
 // ── layout ───────────────────────────────────────────────────────────────
 // The editor needs a laptop's width: below it, only presenting and sharing.
@@ -151,6 +208,7 @@ const publishLabel = computed(() =>
 // Why Publish is off, also read out with the button.
 const publishBlocked = computed(() => {
   if (!ready.value) return "The deck is still loading.";
+  if (locked.value) return DECK_LOCKED_MESSAGE;
   if (errorCount.value)
     return `Fix ${plural(errorCount.value, "problem")} to publish.`;
   if (isPublished.value && !dirtySincePublish.value)
@@ -300,6 +358,76 @@ async function onPick(entry) {
   const layout = entries.value.find((e) => e.id === id)?.layout;
   if (!(await focusField(id, firstTextPath(layout))))
     await focusField(id, "label");
+}
+
+// ── add from chapter, lectures (OPENBRAIN-58) ────────────────────────────
+// Slides made from the book go in after the selected slide, as one undo
+// step. Each keeps its paragraph in `source`, shown above the form.
+const chapterOpen = ref(false);
+const existingIds = computed(() =>
+  entries.value.map((e) => e?.id).filter(Boolean)
+);
+function onAddFromChapter(list) {
+  const added = ed.insertMany(list, { after: selectedId.value });
+  chapterOpen.value = false;
+  if (added.length)
+    showToast(`${plural(added.length, "slide")} added from the chapter.`, {
+      action: undoAction(),
+    });
+}
+// "Upload slides" (OPENBRAIN-61, the minimum): each picture becomes a slide
+// that shows it whole, after the selected slide, in the order chosen. A
+// file that can't be uploaded is named and the rest still go in.
+const uploadingSlides = ref(false);
+async function onUploadSlides(files) {
+  if (uploadingSlides.value || !deck.value?.id) return;
+  uploadingSlides.value = true;
+  const made = [];
+  const failed = [];
+  const taken = [...existingIds.value];
+  try {
+    for (const file of files) {
+      try {
+        const { src } = await uploadDeckImage(file, { deckId: deck.value.id });
+        const entry = uploadedSlideEntry({
+          src,
+          name: file.name,
+          existingIds: taken,
+        });
+        taken.push(entry.id);
+        made.push(entry);
+      } catch (err) {
+        failed.push(`${file.name}: ${err?.message || "couldn't be uploaded"}`);
+      }
+    }
+  } finally {
+    uploadingSlides.value = false;
+  }
+  const added = made.length
+    ? ed.insertMany(made, { after: selectedId.value })
+    : [];
+  if (failed.length)
+    showToast(
+      `${added.length ? `${plural(added.length, "slide")} added. ` : ""}Not uploaded: ${failed.join("; ")}`,
+      { error: true }
+    );
+  else if (added.length)
+    showToast(`${plural(added.length, "slide")} added from your pictures.`, {
+      action: undoAction(),
+    });
+}
+const selectedSource = computed(() => slideSource(selected.value));
+const lecturesOpen = ref(false);
+async function openLectures() {
+  // A lecture shows the published slides: have the latest edits saved, so
+  // the dialog's "unpublished changes" note is about what is on this page.
+  await ed.flush();
+  lecturesOpen.value = true;
+}
+// A lecture dated today (or one deleted) changes whether the deck is locked.
+function closeLectures() {
+  lecturesOpen.value = false;
+  ed.checkLock();
 }
 
 // ── problems ─────────────────────────────────────────────────────────────
@@ -475,7 +603,9 @@ onBeforeUnmount(() =>
   document.removeEventListener("pointerdown", onDocumentPointer)
 );
 
-const canDiscard = computed(() => isPublished.value && dirtySincePublish.value);
+const canDiscard = computed(
+  () => isPublished.value && dirtySincePublish.value && !locked.value
+);
 const discardAsk = ref(false);
 const discarding = ref(false);
 async function confirmDiscard() {
@@ -558,8 +688,8 @@ if (inject(matchedRouteKey, null)?.value)
 <template>
   <div class="de" @keydown="onKeydown">
     <header class="de-top">
-      <router-link to="/dashboard?section=decks" class="de-back"
-        >← Decks</router-link
+      <router-link :to="decksHome" class="de-back"
+        >← {{ decksHomeLabel }}</router-link
       >
 
       <template v-if="ready">
@@ -571,6 +701,7 @@ if (inject(matchedRouteKey, null)?.value)
             :value="title"
             maxlength="200"
             aria-label="Deck title"
+            :readonly="locked"
             @input="onTitleInput"
             @blur="onTitleBlur"
           />
@@ -578,7 +709,10 @@ if (inject(matchedRouteKey, null)?.value)
         <h1 v-else class="de-title-text">{{ title }}</h1>
         <StatusBadge :status="deck?.status || 'draft'" />
 
-        <span class="de-save">
+        <span v-if="locked" class="de-save">
+          <span class="de-save-state">Read-only</span>
+        </span>
+        <span v-else class="de-save">
           <span class="de-save-state" role="status" aria-live="polite">{{
             saveLabel
           }}</span>
@@ -602,7 +736,7 @@ if (inject(matchedRouteKey, null)?.value)
 
         <span class="de-spacer" />
 
-        <template v-if="wide">
+        <template v-if="wide && !locked">
           <Button
             variant="ghost"
             size="sm"
@@ -651,7 +785,12 @@ if (inject(matchedRouteKey, null)?.value)
           <Button variant="outline" size="sm" @click="openShare">Share</Button>
           <!-- The title is on a wrapper: a disabled Button takes no pointer
                events, so a title on it would never show. -->
-          <span class="de-publish" :title="publishBlocked || undefined">
+          <!-- A taught deck has no Publish: the banner says what to do. -->
+          <span
+            v-if="!locked"
+            class="de-publish"
+            :title="publishBlocked || undefined"
+          >
             <Button
               variant="solid"
               size="sm"
@@ -661,7 +800,9 @@ if (inject(matchedRouteKey, null)?.value)
               >{{ publishLabel }}</Button
             >
           </span>
-          <span id="de-publish-why" class="sr-only">{{ publishBlocked }}</span>
+          <span v-if="!locked" id="de-publish-why" class="sr-only">{{
+            publishBlocked
+          }}</span>
 
           <div class="de-more">
             <Button
@@ -682,6 +823,18 @@ if (inject(matchedRouteKey, null)?.value)
               class="de-menu"
               @keydown="onMoreKeydown"
             >
+              <!-- Dated links to the published deck, for students
+                   (OPENBRAIN-58). Here, not in the row of buttons: one more
+                   there wraps the header on a laptop. -->
+              <li>
+                <button
+                  type="button"
+                  data-testid="de-lectures"
+                  @click="moreAction(openLectures)"
+                >
+                  Lectures
+                </button>
+              </li>
               <li v-if="canDiscard">
                 <button
                   type="button"
@@ -690,7 +843,7 @@ if (inject(matchedRouteKey, null)?.value)
                   Discard unpublished changes
                 </button>
               </li>
-              <li>
+              <li v-if="!locked">
                 <button type="button" @click="moreAction(onRenumber)">
                   Renumber eyebrows
                 </button>
@@ -706,8 +859,32 @@ if (inject(matchedRouteKey, null)?.value)
       </template>
     </header>
 
+    <!-- A deck that has been taught is a record: read-only, with the way to
+         change it (OPENBRAIN-65). -->
     <p
-      v-if="ready && saveState === 'refused'"
+      v-if="ready && locked"
+      class="de-banner is-locked"
+      role="status"
+      data-testid="de-locked"
+    >
+      <span
+        >Taught on {{ lockedDate }}. Duplicate to make changes.
+        <span class="de-banner-more"
+          >Its lectures show these slides, so they stay as they were
+          taught.</span
+        ></span
+      >
+      <Button
+        variant="solid"
+        size="sm"
+        :loading="duplicating"
+        data-testid="de-duplicate-locked"
+        @click="duplicateLocked"
+        >Duplicate</Button
+      >
+    </p>
+    <p
+      v-else-if="ready && saveState === 'refused'"
       class="de-banner is-error"
       role="alert"
     >
@@ -734,8 +911,8 @@ if (inject(matchedRouteKey, null)?.value)
         message="It may have been deleted, or the link has a typo."
       >
         <template #action>
-          <router-link to="/dashboard?section=decks" class="de-back"
-            >← Back to Decks</router-link
+          <router-link :to="decksHome" class="de-back"
+            >← Back to {{ decksHomeLabel }}</router-link
           >
         </template>
       </ErrorState>
@@ -763,15 +940,27 @@ if (inject(matchedRouteKey, null)?.value)
         <h2>Open this on a laptop to edit decks</h2>
         <p>
           The editor needs a window at least {{ EDITOR_MIN_PX }} pixels wide.
-          From here you can present the draft or share the published deck.
+          From here you can add slides from a chapter, present the draft, share
+          the published deck or make a lecture link.
         </p>
         <div class="de-narrow-actions">
           <Button variant="solid" size="sm" @click="presentDraft"
             >Present draft</Button
           >
+          <Button
+            v-if="!locked"
+            variant="outline"
+            size="sm"
+            data-testid="de-from-chapter-narrow"
+            @click="chapterOpen = true"
+            >Add from chapter</Button
+          >
           <Button variant="outline" size="sm" @click="openShare">Share</Button>
-          <router-link to="/dashboard?section=decks" class="de-back"
-            >← Decks</router-link
+          <Button variant="outline" size="sm" @click="openLectures"
+            >Lectures</Button
+          >
+          <router-link :to="decksHome" class="de-back"
+            >← {{ decksHomeLabel }}</router-link
           >
         </div>
       </div>
@@ -790,6 +979,11 @@ if (inject(matchedRouteKey, null)?.value)
             @remove="onRemove"
             @toggle-hidden="ed.toggleHidden"
             @add="openAdd"
+            :read-only="locked"
+            :can-upload="canUpload"
+            :uploading="uploadingSlides"
+            @from-chapter="chapterOpen = true"
+            @upload="onUploadSlides"
           />
         </div>
 
@@ -808,30 +1002,75 @@ if (inject(matchedRouteKey, null)?.value)
           />
           <div v-else class="de-empty">
             <p>No slides yet.</p>
-            <Button variant="solid" size="sm" @click="openAdd(null)"
+            <Button
+              v-if="!locked"
+              variant="solid"
+              size="sm"
+              @click="openAdd(null)"
               >Add a slide</Button
             >
           </div>
         </section>
 
         <section class="de-form" aria-label="Slide settings and content">
-          <DeckSlideForm
-            v-if="selected"
-            :entry="selected"
-            :problems="selectedProblems"
-            :position="selectedIndex + 1"
-            :total="entries.length"
-            :deck-id="deck?.id || ''"
-            :taken-ids="takenIds"
-            @update="ed.update"
-            @change-layout="(layout) => ed.changeLayout(selectedId, layout)"
-          />
+          <p v-if="selectedSource" class="de-source" data-testid="de-source">
+            <span class="de-source-label">From the book</span>
+            {{ selectedSource.moduleTitle || selectedSource.moduleSlug
+            }}<template v-if="selectedSource.sectionTitle">
+              · {{ selectedSource.sectionTitle }}</template
+            >. Students' notes on this slide are filed
+            {{
+              selectedSource.paragraphId
+                ? "at its paragraph in the chapter"
+                : "under this section in the chapter"
+            }}.
+          </p>
+          <!-- A disabled fieldset turns off every control in the form at
+               once; the composable refuses edits to a locked deck as well. -->
+          <fieldset class="de-fieldset" :disabled="locked || null">
+            <legend class="sr-only">
+              {{ locked ? "Slide settings (read-only)" : "Slide settings" }}
+            </legend>
+            <DeckSlideForm
+              v-if="selected"
+              :entry="selected"
+              :problems="selectedProblems"
+              :position="selectedIndex + 1"
+              :total="entries.length"
+              :deck-id="deck?.id || ''"
+              :taken-ids="takenIds"
+              @update="ed.update"
+              @change-layout="(layout) => ed.changeLayout(selectedId, layout)"
+            />
+          </fieldset>
         </section>
       </div>
     </main>
 
     <!-- Dialogs -->
     <AddSlideDialog :open="addOpen" @pick="onPick" @close="addOpen = false" />
+
+    <AddFromChapterDialog
+      :open="chapterOpen"
+      :existing-ids="existingIds"
+      @add="onAddFromChapter"
+      @close="chapterOpen = false"
+    />
+
+    <DeckLecturesDialog
+      v-if="deck"
+      :open="lecturesOpen"
+      :deck="deck"
+      :locked-on="lockedOn"
+      @close="closeLectures"
+      @copy="showToast('Lecture link copied.')"
+      @copy-failed="
+        showToast(
+          'The clipboard isn\'t available here. The link is selected: copy it by hand.',
+          { error: true }
+        )
+      "
+    />
 
     <DeckProblems
       :open="problemsOpen"
@@ -848,6 +1087,7 @@ if (inject(matchedRouteKey, null)?.value)
       :deck="deck"
       :busy="shareBusy"
       :error="shareError"
+      :can-pin="!isProfessor"
       @close="shareOpen = false"
       @copy="showToast('Link copied.')"
       @copy-failed="
@@ -1025,6 +1265,24 @@ if (inject(matchedRouteKey, null)?.value)
   color: rgb(var(--color-mute));
   white-space: nowrap;
 }
+/* Where a slide made from the book came from (OPENBRAIN-58). */
+.de-source {
+  margin: 0 0 16px;
+  padding: 8px 10px;
+  border-left: 3px solid rgb(var(--color-complete));
+  background: rgb(var(--color-complete) / 0.08);
+  font-size: var(--ui-size-13);
+  line-height: 1.45;
+  color: rgb(var(--color-ink));
+}
+.de-source-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--ui-size-10);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgb(var(--color-mute));
+}
 .de-spacer {
   flex: 1;
 }
@@ -1143,6 +1401,27 @@ if (inject(matchedRouteKey, null)?.value)
   border-bottom: 1px solid rgb(var(--color-warn));
   background: rgb(var(--color-warn) / 0.16);
   font-size: var(--ui-size-14);
+}
+.de-banner.is-locked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  font-weight: 500;
+}
+.de-banner-more {
+  font-weight: 400;
+  color: rgb(var(--color-mute));
+}
+.de-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.de-fieldset:disabled {
+  opacity: 0.7;
 }
 .de-banner.is-error {
   border-bottom-color: rgb(var(--color-accent));

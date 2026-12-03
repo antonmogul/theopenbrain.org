@@ -53,3 +53,10 @@ export function problemsAt(problems, path) {
  * writes through it, by slide id.
  */
 export const DECK_UPDATE_ENTRY = Symbol("deckUpdateEntry");
+
+/**
+ * Provided by the deck editor: may this person upload images (a ref or a
+ * boolean)? Uploading is creators-only for now (OPENBRAIN-65); a professor
+ * picks from the media library or pastes an address. Absent means yes.
+ */
+export const DECK_CAN_UPLOAD = Symbol("deckCanUpload");

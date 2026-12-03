@@ -24,6 +24,9 @@ const props = defineProps({
   deck: { type: Object, required: true },
   busy: { type: Boolean, default: false },
   error: { type: String, default: "" },
+  // Showing a deck at /deck is the creators' choice (OPENBRAIN-65): a
+  // professor's Share dialog has no such switch.
+  canPin: { type: Boolean, default: true },
 });
 const emit = defineEmits([
   "close",
@@ -164,7 +167,7 @@ useDialogFocus(
         </p>
       </div>
 
-      <div class="share__row" :class="{ 'is-off': !published }">
+      <div v-if="canPin" class="share__row" :class="{ 'is-off': !published }">
         <div>
           <label
             id="deck-share-pin-label"
