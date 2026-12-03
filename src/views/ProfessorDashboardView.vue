@@ -503,7 +503,11 @@ onMounted(() => {
       <BaseCard v-if="courses.length > 0" padding="md">
         <div class="add-bar">
           <span class="muted-mono">{{ selectedModules.length }} selected</span>
-          <select id="target-course" class="bare-select">
+          <select
+            id="target-course"
+            class="bare-select"
+            aria-label="Course to add the chapters to"
+          >
             <option
               v-for="course in courses"
               :key="course.id"
@@ -547,6 +551,7 @@ onMounted(() => {
             <label class="mod-check" @click.stop>
               <input
                 type="checkbox"
+                :aria-label="`Select ${mod.title}`"
                 :checked="selectedModules.includes(mod.id)"
                 @change="toggleModuleSelection(mod.id)"
               />
@@ -600,6 +605,7 @@ onMounted(() => {
         <select
           v-model="selectedCourseFilter"
           class="bare-select"
+          aria-label="Show students in"
           @change="fetchStudents"
         >
           <option value="all">All courses</option>

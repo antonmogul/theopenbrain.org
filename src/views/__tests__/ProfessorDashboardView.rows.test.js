@@ -114,4 +114,16 @@ describe("professor dashboard", () => {
     expect(wrapper.text()).not.toContain("Access code");
     expect(wrapper.text()).not.toContain("Email invitation");
   });
+
+  it("names its bare selects for screen readers", async () => {
+    await open("students");
+    expect(
+      wrapper.findAll("select").every((s) => s.attributes("aria-label"))
+    ).toBe(true);
+    wrapper.unmount();
+    await open("library");
+    expect(wrapper.get("#target-course").attributes("aria-label")).toBe(
+      "Course to add the chapters to"
+    );
+  });
 });
