@@ -7,6 +7,7 @@ import {
 } from "@/helper/chapterTheme";
 import { useChapterCatalog } from "@/composables/useChapterCatalog";
 import { ensureFreshSession } from "@/utils/authHelpers";
+import { readRecoveryHash } from "@/utils/passwordRecovery";
 import { apiRequest } from "@/services/api/client";
 import { createAuthGuard } from "./guards";
 import HomeView from "@/views/HomeView.vue";
@@ -129,6 +130,13 @@ export const routes = [
     path: "/playground",
     name: "playground",
     component: () => import("../views/PythonPlaygroundView.vue"),
+  },
+  {
+    // Where a password reset link ends (OPENBRAIN-67). Public: the link
+    // itself is the proof, and the reader is signed out when they need it.
+    path: "/reset-password",
+    name: "reset-password",
+    component: () => import("../views/ResetPasswordView.vue"),
   },
   {
     path: "/settings",
@@ -374,6 +382,7 @@ export const ROUTE_TITLES = {
   "professor-dashboard": "Professor dashboard",
   "student-dashboard": "My courses",
   settings: "Settings",
+  "reset-password": "Choose a new password",
   playground: "Python playground",
   quiz: "Quiz",
   flashcards: "Flashcards",
@@ -427,6 +436,14 @@ export function createAppRouter({
 
       return { top: 0 };
     },
+  });
+
+  // A password reset link comes back with its result in the hash, on
+  // whichever page the Supabase project returns to (OPENBRAIN-67).
+  router.beforeEach((to) => {
+    if (to.name !== "reset-password" && readRecoveryHash(to.hash))
+      return { name: "reset-password", hash: to.hash, replace: true };
+    return undefined;
   });
 
   // Auth/role boundary first. When it redirects, Vue Router re-runs every
