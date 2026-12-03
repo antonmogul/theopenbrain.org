@@ -1,10 +1,12 @@
 /*
  * Chapter/Demos/QuizPanel — a quiz inside a DemoModal: intro, taking,
  * results and review states. The quiz is loaded through the (mocked) API
- * client; `quizId` picks it.
+ * client, from `rpc/get_quiz`, and graded by `rpc/submit_quiz`; `quizId`
+ * picks it.
  */
 import QuizPanel from "../QuizPanel.vue";
 import { modalFrame, quiz } from "../../__stories__/chapterFixtures";
+import { quizFunctions } from "@/stories/quizFunctions";
 
 export default {
   title: "Chapter/Demos/QuizPanel",
@@ -19,7 +21,7 @@ export default {
 
 /** The intro screen: title, description, passing score, time limit. */
 export const Default = {
-  parameters: { api: { "quizzes?id=eq.retina-check": [quiz] } },
+  parameters: { api: quizFunctions(quiz) },
 };
 
 /**
@@ -31,7 +33,7 @@ export const LoadError = {
   args: { quizId: "missing-quiz" },
   parameters: {
     api: {
-      "quizzes?id=eq.missing-quiz": () => {
+      "rpc/get_quiz?p_quiz_id=missing-quiz": () => {
         throw new Error("Quiz unavailable in this preview");
       },
     },
@@ -42,6 +44,8 @@ export const LoadError = {
 export const Loading = {
   args: { quizId: "loading-quiz" },
   parameters: {
-    api: { "quizzes?id=eq.loading-quiz": () => new Promise(() => {}) },
+    api: {
+      "rpc/get_quiz?p_quiz_id=loading-quiz": () => new Promise(() => {}),
+    },
   },
 };

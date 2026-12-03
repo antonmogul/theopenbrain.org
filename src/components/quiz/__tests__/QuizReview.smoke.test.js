@@ -26,6 +26,17 @@ describe("QuizReview (render smoke)", () => {
     expect(w.findAllComponents({ name: "QuizQuestion" })).toHaveLength(2);
   });
 
+  it("says so when the quiz does not show its answers", () => {
+    const shown = mount(QuizReview, { props: { questions, answers } });
+    expect(shown.find('[data-testid="answers-hidden"]').exists()).toBe(false);
+    const hidden = mount(QuizReview, {
+      props: { questions, answers, answersShown: false },
+    });
+    expect(hidden.get('[data-testid="answers-hidden"]').text()).toContain(
+      "doesn't show the correct answers"
+    );
+  });
+
   it("emits retry and exit from the action buttons", async () => {
     const w = mount(QuizReview, { props: { questions, answers } });
     const retry = w.findAll("button").find((b) => b.text() === "Try Again");

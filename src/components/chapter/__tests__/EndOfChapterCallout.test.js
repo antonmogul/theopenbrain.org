@@ -38,12 +38,19 @@ const NEXT = {
 };
 
 // What the chapter has: a list of quiz rows, a number of flashcards.
+// A quiz's `questions` is what rpc/quiz_question_counts answers for it: the
+// question table itself is closed to readers (OPENBRAIN-70).
 function chapterHas({ quizzes = [], cards = 0 } = {}) {
-  get.mockImplementation(async (endpoint) =>
-    endpoint.startsWith("quizzes?")
-      ? quizzes
-      : Array.from({ length: cards }, (_, i) => ({ id: `c${i}` }))
-  );
+  get.mockImplementation(async (endpoint) => {
+    if (endpoint.startsWith("rpc/quiz_question_counts"))
+      return quizzes.map((quiz) => ({
+        quiz_id: quiz.id,
+        question_count: quiz.questions || 0,
+      }));
+    return endpoint.startsWith("quizzes?")
+      ? quizzes.map(({ questions: _questions, ...row }) => row)
+      : Array.from({ length: cards }, (_, i) => ({ id: `c${i}` }));
+  });
 }
 
 const wrappers = [];
@@ -164,7 +171,7 @@ describe("test your knowledge", () => {
           id: "q1",
           title: "History quiz",
           time_limit_minutes: 10,
-          quiz_questions: [{ count: 12 }],
+          questions: 12,
         },
       ],
       cards: 1,
