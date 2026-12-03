@@ -29,6 +29,8 @@ function apiError(status, body = "{}") {
 // a stale version, as the SQL does.
 let row;
 let refuse;
+let taughtOn = null;
+let lockMissing = false;
 function server(url, options = {}) {
   const method = options.method || "GET";
   const body = options.body ? JSON.parse(options.body) : null;
@@ -52,7 +54,17 @@ function server(url, options = {}) {
       });
     return [out];
   }
+  // OPENBRAIN-65: the day the deck was first taught, when it is locked.
+  if (url.startsWith("rpc/deck_taught_on")) {
+    if (lockMissing) throw apiError(404, '{"code":"PGRST202"}');
+    return taughtOn;
+  }
   if (method === "PATCH") {
+    if (taughtOn)
+      throw apiError(
+        400,
+        '{"code":"P0001","message":"deck_locked","details":"Taught on 2026-12-03."}'
+      );
     const version = Number(url.match(/version=eq\.(\d+)/)?.[1]);
     if (!row || refuse || row.version !== version) return [];
     Object.assign(row, clone(body), { updated_at: "2026-10-07T14:02:00Z" });
@@ -104,6 +116,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-07T14:00:00Z"));
   refuse = false;
+  taughtOn = null;
+  lockMissing = false;
   row = {
     id: "d1",
     slug: "funding",
@@ -516,6 +530,59 @@ describe("slides", () => {
     expect(ed.entries.value).toHaveLength(3);
   });
 
+  it("adds several slides from a chapter as one undo step, keeping each one's source", async () => {
+    const ed = await editor();
+    const source = {
+      moduleSlug: "the-retina",
+      sectionSlug: "photoreceptors",
+      paragraphId: "a1000000-0000-4000-8000-000000000002",
+    };
+    const added = ed.insertMany(
+      [
+        {
+          id: "c-1",
+          label: "Rods",
+          layout: "section",
+          props: { title: "Rods" },
+          source,
+        },
+        // An id the deck already has gets a fresh one.
+        {
+          id: "team",
+          label: "Cones",
+          layout: "section",
+          props: { title: "Cones" },
+          source,
+        },
+      ],
+      { after: "intro" }
+    );
+    expect(added).toHaveLength(2);
+    expect(added[0]).toBe("c-1");
+    expect(added[1]).toMatch(/^s-[0-9a-f]{8}$/);
+    expect(ed.entries.value.map((e) => e.id)).toEqual([
+      "intro",
+      ...added,
+      "team",
+      "textbook-today",
+    ]);
+    expect(ed.entries.value[1].source).toEqual(source);
+    expect(ed.selectedId.value).toBe("c-1");
+
+    // The source is saved with the slide: it is where notes get anchored.
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(row.slides[1].source).toEqual(source);
+
+    ed.undo();
+    expect(ed.entries.value.map((e) => e.id)).toEqual([
+      "intro",
+      "team",
+      "textbook-today",
+    ]);
+    expect(ed.insertMany([])).toEqual([]);
+    expect(ed.insertMany(null)).toEqual([]);
+  });
+
   it("duplicates, moves, hides and removes", async () => {
     const ed = await editor();
     const copy = ed.duplicate("team");
@@ -759,5 +826,101 @@ describe("publishing", () => {
     expect(ed.deck.value.share_token).toBe("f".repeat(32));
     expect(ed.deck.value).not.toHaveProperty("slides");
     expect(ed.entries.value).toHaveLength(3);
+  });
+});
+
+describe("useDeckEditor: a deck that has been taught (OPENBRAIN-65)", () => {
+  it("is open when no lecture has been held, or the lock isn't pushed yet", async () => {
+    const ed = await editor();
+    expect(ed.lockedOn.value).toBeNull();
+    expect(authedRequest).toHaveBeenCalledWith(
+      "rpc/deck_taught_on?p_deck_id=d1"
+    );
+    ed.setTitle("Still mine to change");
+    expect(ed.title.value).toBe("Still mine to change");
+
+    lockMissing = true;
+    const before = await editor();
+    expect(before.lockedOn.value).toBeNull();
+    expect(before.status.value).toBe("ready");
+  });
+
+  it("loads read-only: no edit changes anything and nothing is saved", async () => {
+    taughtOn = "2026-12-03";
+    const ed = await editor();
+    expect(ed.status.value).toBe("ready");
+    expect(ed.lockedOn.value).toBe("2026-12-03");
+    const before = { title: ed.title.value, entries: ed.entries.value };
+    const first = ed.entries.value[0].id;
+
+    ed.setTitle("Changed");
+    ed.update("label", "Changed");
+    ed.updateEntry(first, "label", "Changed");
+    expect(ed.insert({ layout: "section", props: {} })).toBeNull();
+    expect(ed.insertMany([{ layout: "section", props: {} }])).toEqual([]);
+    expect(ed.duplicate(first)).toBeNull();
+    ed.remove(first);
+    ed.move(first, 1);
+    ed.moveTo(first, 2);
+    ed.toggleHidden(first);
+    ed.changeLayout(first, "quote");
+    ed.renumber();
+    ed.undo();
+    ed.redo();
+
+    expect(ed.title.value).toBe(before.title);
+    expect(ed.entries.value).toBe(before.entries);
+    expect(ed.saveState.value).toBe("saved");
+    expect(ed.canUndo.value).toBe(false);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await ed.flush()).toBe(true);
+    expect(patches()).toHaveLength(0);
+    // Looking through the slides still works.
+    ed.select(ed.entries.value[1].id);
+    expect(ed.selectedIndex.value).toBe(1);
+  });
+
+  it("refuses to publish or discard, with the reason", async () => {
+    taughtOn = "2026-12-03";
+    const ed = await editor();
+    await expect(ed.publish()).rejects.toThrow(/has been taught/);
+    await expect(ed.discardUnpublished()).rejects.toThrow(/has been taught/);
+    expect(
+      authedRequest.mock.calls.some(([url]) =>
+        /rpc\/(publish_deck|discard_deck_changes)/.test(url)
+      )
+    ).toBe(false);
+  });
+
+  it("goes read-only when a save is refused because a lecture was held meanwhile", async () => {
+    const ed = await editor();
+    const stored = ed.title.value;
+    ed.setTitle("Typed on the lecture's morning");
+    taughtOn = "2026-12-03";
+    expect(await ed.flush()).toBe(false);
+    expect(ed.lockedOn.value).toBe("2026-12-03");
+    // What was typed can't be saved: the page shows what is stored.
+    expect(ed.title.value).toBe(stored);
+    expect(ed.saveState.value).toBe("saved");
+    expect(ed.saveError.value).toBeNull();
+  });
+
+  it("checks again on request: a lecture made today locks, and it follows the database if the lock is lifted by hand", async () => {
+    const ed = await editor();
+    taughtOn = "2026-12-03";
+    expect(await ed.checkLock()).toBe("2026-12-03");
+    ed.setTitle("No");
+    expect(ed.title.value).not.toBe("No");
+    taughtOn = null;
+    expect(await ed.checkLock()).toBeNull();
+    ed.setTitle("Yes");
+    expect(ed.title.value).toBe("Yes");
+  });
+
+  it("keeps what it knew when the question can't be asked", async () => {
+    taughtOn = "2026-12-03";
+    const ed = await editor();
+    authedRequest.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    expect(await ed.checkLock()).toBe("2026-12-03");
   });
 });

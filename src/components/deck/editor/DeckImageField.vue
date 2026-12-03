@@ -29,14 +29,19 @@ const liveFields = new Set();
 // its place when the slide changed layout, another item now sits at its
 // path, another image was set there meanwhile, or the slide is on screen
 // with no field for that address (it went with its item or its group).
-import { computed, inject, onBeforeUnmount, ref } from "vue";
+import { computed, inject, onBeforeUnmount, ref, unref } from "vue";
 import { Button, FormField } from "@/components/dashboard/shared";
 import MediaPicker from "@/components/chapterEditor/MediaPicker.vue";
 import { imageUrl } from "@/editor/media.mjs";
 import { uploadDeckImage, uploadProblem } from "@/services/api/storage";
 import { useDecks } from "@/composables/useDecks.js";
 import { cspAllowed, fieldId } from "@/data/decks/validate.js";
-import { DECK_UPDATE_ENTRY, problemsAt, siblingPath } from "./fieldPaths.js";
+import {
+  DECK_CAN_UPLOAD,
+  DECK_UPDATE_ENTRY,
+  problemsAt,
+  siblingPath,
+} from "./fieldPaths.js";
 import { focusFirst } from "./editorA11y.js";
 import { IconError, IconWarn } from "./editorIcons.js";
 import "./deckEditor.css";
@@ -172,6 +177,10 @@ const uploadError = ref("");
 const dragging = ref(false);
 const fileInput = ref(null);
 const editor = inject(DECK_UPDATE_ENTRY, null);
+// Creators only for now (OPENBRAIN-65): without it the field offers the
+// library and an address.
+const mayUpload = inject(DECK_CAN_UPLOAD, true);
+const canUpload = computed(() => unref(mayUpload) !== false);
 let gone = false;
 const live = { slideId: () => props.slideId, src: () => paths.value.src };
 liveFields.add(live);
@@ -345,6 +354,7 @@ const level = (p) => (p.level === "error" ? "is-error" : "is-warn");
 
       <div class="deck-image-field__tools">
         <label
+          v-if="canUpload"
           class="deck-image-field__drop"
           :class="{ 'is-dragging': dragging, 'is-busy': uploading }"
           @dragover.prevent="dragging = true"

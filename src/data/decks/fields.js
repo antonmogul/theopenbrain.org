@@ -707,6 +707,39 @@ export const LAYOUT_SCHEMAS = {
     },
     rules: [quoteMarksRule],
   },
+
+  // Lectures (OPENBRAIN-58). "Add from chapter" makes one per figure, and
+  // "Upload slide" one per picture with `full` on.
+  image: {
+    label: "Image",
+    group: "Templates",
+    tone: "dark",
+    description:
+      "One picture shown whole: a figure with its title and legend, or a picture that fills the slide.",
+    fields: {
+      full: bool("Fill the slide", {
+        hint: "The picture alone, for a slide made elsewhere",
+      }),
+      eyebrow: text("Eyebrow", {
+        semantic: "eyebrow",
+        maxChars: 40,
+        hint: "Small line above the title, e.g. “Figure 5”",
+        showWhen: (p) => !p?.full,
+      }),
+      title: title(60),
+      caption: longtext("Legend", {
+        semantic: "caption",
+        maxChars: 320,
+        showWhen: (p) => !p?.full,
+      }),
+      credit: text("Credit", {
+        semantic: "credit",
+        maxChars: 60,
+        showWhen: (p) => !p?.full,
+      }),
+      image: image("Image", { semantic: "image" }),
+    },
+  },
 };
 
 /** Layout keys in gallery order: the funding layouts, then the templates. */

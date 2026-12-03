@@ -50,12 +50,14 @@ export const routes = [
   {
     // The deck editor (OPENBRAIN-129): slide rail, live preview and the
     // slide's form, autosaving to the deck's private working copy. Opened
-    // from Dashboard → Decks.
+    // from Dashboard → Decks, and by professors from their dashboard's
+    // Lectures (OPENBRAIN-65): the database shows a professor only the decks
+    // they made.
     path: "/dashboard/decks/:slug",
     name: "deck-editor",
     component: () => import("../views/DeckEditorView.vue"),
     props: true,
-    meta: { requiresAuth: true, requiredRole: "creator" },
+    meta: { requiresAuth: true, requiredRole: ["creator", "professor"] },
   },
   {
     // The working copy presented with its speaker notes ("Present draft").
@@ -63,7 +65,7 @@ export const routes = [
     name: "deck-present",
     component: () => import("../views/DeckView.vue"),
     props: (route) => ({ source: "draft", slug: String(route.params.slug) }),
-    meta: { requiresAuth: true, requiredRole: "creator" },
+    meta: { requiresAuth: true, requiredRole: ["creator", "professor"] },
   },
   {
     path: "/dashboard/chapter/new",
@@ -325,6 +327,17 @@ export const routes = [
     props: (route) => ({ source: "shared", token: String(route.params.token) }),
   },
   {
+    // A lecture (OPENBRAIN-58/59): a dated session of a published deck,
+    // opened by its link. Public and unlisted like the deck links: anyone
+    // with it sees the slides (rpc/get_lecture, frozen on the revision the
+    // session was made from); signing in adds a private note per slide,
+    // which the reader then finds in the chapter the slide came from.
+    path: "/lecture/:token",
+    name: "lecture",
+    component: () => import("../views/LectureView.vue"),
+    props: (route) => ({ token: String(route.params.token) }),
+  },
+  {
     // RetINaBox — interactive retinal circuit simulator (Retina chapter).
     // OPENBRAIN-14: fifth Stuart widget port (merges both variants).
     // Not linked in nav; open /retinabox directly.
@@ -394,6 +407,8 @@ export const ROUTE_TITLES = {
   // The deck routes' DeckView replaces its title with the deck's own once
   // it loads.
   "deck-shared": "Deck",
+  // LectureView names the tab after the lecture and its date once it loads.
+  lecture: "Lecture",
   "deck-editor": "Edit deck",
   "deck-present": "Present deck",
 };

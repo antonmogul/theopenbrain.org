@@ -58,6 +58,14 @@ export const Conflict = {
   play: saveAgainstAnotherTab,
 };
 
+/**
+ * A deck that has been taught (OPENBRAIN-65): its lectures show these
+ * slides, so it opens read-only. Duplicate makes a copy to change.
+ */
+export const Taught = {
+  parameters: creatorParameters(decksApi({ taughtOn: "2026-12-03" })),
+};
+
 /** A slug with no deck behind it. */
 export const NotFound = {
   args: { slug: "no-such-deck" },

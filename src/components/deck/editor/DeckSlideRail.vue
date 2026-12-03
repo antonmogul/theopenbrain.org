@@ -31,6 +31,13 @@ const props = defineProps({
   selectedId: { type: String, default: null },
   // { [slideId]: { errors, warnings } }, as counts (or lists).
   problemsById: { type: Object, default: () => ({}) },
+  // Uploaded pictures are on their way to becoming slides.
+  uploading: { type: Boolean, default: false },
+  // A deck that has been taught (OPENBRAIN-65): the slides can be looked
+  // through, not moved, added to or removed.
+  readOnly: { type: Boolean, default: false },
+  // Uploading pictures as slides is creators-only for now.
+  canUpload: { type: Boolean, default: true },
 });
 const emit = defineEmits([
   "select",
@@ -40,7 +47,21 @@ const emit = defineEmits([
   "remove",
   "toggleHidden",
   "add",
+  // Slides made from a chapter of the book (OPENBRAIN-58).
+  "fromChapter",
+  // Pictures of the teacher's own slides, one slide each (OPENBRAIN-61).
+  "upload",
 ]);
+
+// "Upload slides": pictures (a PNG or JPG export of a slide, say), each
+// becoming a slide that shows it whole.
+const filePicker = ref(null);
+function onFiles(event) {
+  const files = [...(event.target.files || [])];
+  // Cleared, so choosing the same file again still fires.
+  event.target.value = "";
+  if (files.length) emit("upload", files);
+}
 
 const list = ref(null);
 const announcement = ref("");
@@ -135,7 +156,7 @@ function onItemKeydown(event, entry, i) {
   const forward = event.key === "ArrowDown" || event.key === "ArrowRight";
   if ((back || forward) && event.altKey) {
     event.preventDefault();
-    move(entry.id, back ? -1 : 1);
+    if (!props.readOnly) move(entry.id, back ? -1 : 1);
   } else if (back || forward) {
     event.preventDefault();
     const target = props.entries[i + (back ? -1 : 1)];
@@ -147,7 +168,7 @@ function onItemKeydown(event, entry, i) {
     if (target) select(target.id, { focus: true });
   } else if (event.key === "Delete" || event.key === "Backspace") {
     event.preventDefault();
-    remove(entry.id);
+    if (!props.readOnly) remove(entry.id);
   }
 }
 
@@ -232,6 +253,10 @@ const dragId = ref(null);
 const drop = ref(null);
 
 function onDragStart(event, entry) {
+  if (props.readOnly) {
+    event.preventDefault();
+    return;
+  }
   dragId.value = entry.id;
   closeMenu();
   event.dataTransfer.effectAllowed = "move";
@@ -293,7 +318,7 @@ onBeforeUnmount(() => observer?.disconnect());
           'drop-after': drop === i + 1 && i === entries.length - 1 && dragId,
           'has-menu': menuFor === entry.id,
         }"
-        draggable="true"
+        :draggable="readOnly ? 'false' : 'true'"
         @dragstart="onDragStart($event, entry)"
         @dragover="onDragOver($event, i)"
         @drop="onDrop"
@@ -341,6 +366,7 @@ onBeforeUnmount(() => observer?.disconnect());
         </button>
 
         <button
+          v-if="!readOnly"
           type="button"
           class="deck-rail__more deck-ed-iconbtn"
           :data-menu-for="entry.id"
@@ -354,7 +380,7 @@ onBeforeUnmount(() => observer?.disconnect());
         </button>
         <Teleport to="body" :disabled="!menuStyle">
           <ul
-            v-if="menuFor === entry.id"
+            v-if="menuFor === entry.id && !readOnly"
             :id="`deck-rail-menu-${entry.id}`"
             class="deck-rail__menu deck-ed-card"
             :style="menuStyle"
@@ -426,10 +452,11 @@ onBeforeUnmount(() => observer?.disconnect());
     </ol>
 
     <p v-if="!entries.length" class="deck-rail__empty">
-      No slides yet. Add one to start.
+      {{ readOnly ? "No slides." : "No slides yet. Add one to start." }}
     </p>
 
     <Button
+      v-if="!readOnly"
       class="deck-rail__add"
       variant="outline"
       size="sm"
@@ -439,6 +466,43 @@ onBeforeUnmount(() => observer?.disconnect());
       <template #icon-left><IconPlus /></template>
       Add slide
     </Button>
+    <Button
+      v-if="!readOnly"
+      class="deck-rail__add"
+      variant="outline"
+      size="sm"
+      block
+      data-testid="de-from-chapter"
+      @click="emit('fromChapter')"
+    >
+      <template #icon-left><IconPlus /></template>
+      From a chapter
+    </Button>
+    <Button
+      v-if="!readOnly && canUpload"
+      class="deck-rail__add"
+      variant="outline"
+      size="sm"
+      block
+      :loading="uploading"
+      data-testid="de-upload-slides"
+      @click="filePicker?.click()"
+    >
+      <template #icon-left><IconPlus /></template>
+      Upload slides
+    </Button>
+    <input
+      v-if="!readOnly && canUpload"
+      ref="filePicker"
+      class="sr-only"
+      type="file"
+      accept="image/png,image/jpeg,image/webp"
+      multiple
+      tabindex="-1"
+      aria-hidden="true"
+      data-testid="de-upload-input"
+      @change="onFiles"
+    />
 
     <p class="sr-only" aria-live="polite">{{ announcement }}</p>
   </nav>

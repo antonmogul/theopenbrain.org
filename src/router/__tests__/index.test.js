@@ -170,18 +170,18 @@ describe("password reset link (OPENBRAIN-67)", () => {
 describe("deck routes (OPENBRAIN-129)", () => {
   const byName = () => Object.fromEntries(routes.map((r) => [r.name, r]));
 
-  it("gates the deck editor and the draft presenter to creators", () => {
+  it("gates the deck editor and the draft presenter to creators and professors", () => {
     const r = byName();
     expect(r["deck-editor"].path).toBe("/dashboard/decks/:slug");
     expect(r["deck-editor"].meta).toEqual({
       requiresAuth: true,
-      requiredRole: "creator",
+      requiredRole: ["creator", "professor"],
     });
     expect(r["deck-editor"].props).toBe(true);
     expect(r["deck-present"].path).toBe("/dashboard/decks/:slug/present");
     expect(r["deck-present"].meta).toEqual({
       requiresAuth: true,
-      requiredRole: "creator",
+      requiredRole: ["creator", "professor"],
     });
     expect(r["deck-present"].props({ params: { slug: "funding" } })).toEqual({
       source: "draft",
@@ -223,12 +223,49 @@ describe("deck routes (OPENBRAIN-129)", () => {
     expect(apiRequest).not.toHaveBeenCalled();
   });
 
+  it("opens a lecture link without a session or a role lookup", async () => {
+    const r = byName();
+    expect(r.lecture.path).toBe("/lecture/:token");
+    expect(r.lecture.meta?.requiresAuth).toBeFalsy();
+    expect(r.lecture.props({ params: { token: "0123456789abcdef" } })).toEqual({
+      token: "0123456789abcdef",
+    });
+    expect(ROUTE_TITLES.lecture).toBe("Lecture");
+    const router = makeRouter();
+    await router.push("/lecture/00000000000000000000000000000000");
+    expect(router.currentRoute.value.name).toBe("lecture");
+    expect(apiRequest).not.toHaveBeenCalled();
+  });
+
   it("bounces the editor to / when there is no session", async () => {
     const router = makeRouter();
     await router.push("/dashboard/decks/funding");
     expect(router.currentRoute.value.path).toBe("/");
     await router.push("/dashboard/decks/funding/present");
     expect(router.currentRoute.value.path).toBe("/");
+  });
+
+  // OPENBRAIN-65: a professor edits and presents the decks they made (the
+  // database shows them no others).
+  it("lets a professor into the editor and the draft presenter", async () => {
+    getSessionFromStorage.mockReturnValue(SESSION);
+    apiRequest.mockResolvedValue([{ role: "professor" }]);
+    const router = makeRouter();
+    await router.push("/dashboard/decks/retina-week-3");
+    expect(router.currentRoute.value.name).toBe("deck-editor");
+    await router.push("/dashboard/decks/retina-week-3/present");
+    expect(router.currentRoute.value.name).toBe("deck-present");
+    // The creator console is still not theirs.
+    await router.push("/dashboard");
+    expect(router.currentRoute.value.path).toBe("/professor");
+  });
+
+  it("sends a student away from the editor too", async () => {
+    getSessionFromStorage.mockReturnValue(SESSION);
+    apiRequest.mockResolvedValue([{ role: "student" }]);
+    const router = makeRouter();
+    await router.push("/dashboard/decks/funding");
+    expect(router.currentRoute.value.path).toBe("/student");
   });
 
   it("sends a student away from the draft presenter", async () => {

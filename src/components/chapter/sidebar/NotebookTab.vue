@@ -9,6 +9,7 @@ import {
   LoadingState,
   Button,
 } from "@/components/dashboard/shared";
+import NotebookLectureNotes from "./NotebookLectureNotes.vue";
 
 defineProps({
   moduleId: {
@@ -20,6 +21,12 @@ defineProps({
 // Injected from ChapterView — shared state, no duplicate API calls
 const highlightsCtx = inject("highlights", null);
 const notesCtx = inject("notes", null);
+
+// The reader's notes on lecture slides made from this chapter
+// (OPENBRAIN-59): { layers, count, open }, a layer per lecture session.
+const lectureCtx = inject("lectureNotes", null);
+const lectureLayers = computed(() => lectureCtx?.layers?.value || []);
+const lectureCount = computed(() => lectureCtx?.count?.value || 0);
 
 const highlights = highlightsCtx?.highlights;
 const notes = notesCtx?.notes;
@@ -171,7 +178,9 @@ async function executeDelete() {
         @click="activeView = 'notes'"
       >
         Notes
-        <span v-if="notes?.length" class="badge">{{ notes.length }}</span>
+        <span v-if="(notes?.length || 0) + lectureCount" class="badge">{{
+          (notes?.length || 0) + lectureCount
+        }}</span>
       </button>
       <button
         class="pill"
@@ -390,9 +399,15 @@ async function executeDelete() {
 
       <!-- Empty state -->
       <EmptyState
-        v-if="!isAddingNote && (!notes || notes.length === 0)"
+        v-if="!isAddingNote && (!notes || notes.length === 0) && !lectureCount"
         title="No notes yet"
         message='Select text and choose Note, or click "Add Note"'
+      />
+
+      <!-- The lecture-notes layer, a labelled set per lecture session. -->
+      <NotebookLectureNotes
+        :layers="lectureLayers"
+        @open="(note) => lectureCtx?.open?.(note)"
       />
     </div>
 

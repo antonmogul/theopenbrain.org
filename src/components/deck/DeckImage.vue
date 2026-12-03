@@ -15,6 +15,13 @@ const props = defineProps({
   placeholder: { type: String, default: "Image" },
   // object-position, for headshots that need a different crop.
   position: { type: String, default: "center" },
+  // "cover" fills the box and crops; "contain" shows the whole picture (a
+  // figure from the book, a teacher's own slide), letterboxed.
+  fit: {
+    type: String,
+    default: "cover",
+    validator: (v) => ["cover", "contain"].includes(v),
+  },
 });
 
 // A src that does not load (a typo, a deleted upload) shows the placeholder
@@ -37,6 +44,7 @@ const blocked = computed(
   <img
     v-if="src && !blocked && !failed"
     class="deck-image"
+    :class="{ 'deck-image--contain': fit === 'contain' }"
     :src="src"
     :alt="alt"
     :style="{ objectPosition: position }"
@@ -73,6 +81,9 @@ const blocked = computed(
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+.deck-image--contain {
+  object-fit: contain;
 }
 .deck-image--empty {
   display: flex;

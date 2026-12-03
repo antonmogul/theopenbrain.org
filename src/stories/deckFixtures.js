@@ -325,7 +325,15 @@ export function decksApi({
   decks = DECK_ROWS,
   conflict = false,
   library = IMAGE_LIBRARY,
+  // OPENBRAIN-65: the day every deck here was first taught (YYYY-MM-DD).
+  // Taught decks are locked: their content and the rows refuse to change.
+  taughtOn = null,
 } = {}) {
+  const locked = () =>
+    apiError(
+      400,
+      `{"code":"P0001","message":"deck_locked","details":"Taught on ${taughtOn}."}`
+    );
   let rows = deepClone(decks);
   let conflictPending = conflict;
   const stamp = () => new Date().toISOString();
@@ -370,6 +378,8 @@ export function decksApi({
 
     if (method === "PATCH") {
       const body = bodyOf(options);
+      if (taughtOn && hit.length && ("slides" in body || "title" in body))
+        throw locked();
       // "Another tab" saves first: the guard misses and the editor asks.
       if (conflictPending && "slides" in body && hit.length) {
         conflictPending = false;
@@ -386,6 +396,7 @@ export function decksApi({
     }
 
     if (method === "DELETE") {
+      if (taughtOn && hit.length) throw locked();
       rows = rows.filter((r) => !hit.includes(r));
       return hit.map((r) => project(r, select));
     }
@@ -393,7 +404,9 @@ export function decksApi({
   }
 
   return {
+    "rpc/deck_taught_on": () => taughtOn,
     "rpc/publish_deck": (_endpoint, options) => {
+      if (taughtOn) throw locked();
       const { p_id: id, p_version: version } = bodyOf(options);
       const row = rows.find((r) => r.id === id);
       if (!row || row.version !== version)

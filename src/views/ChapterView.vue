@@ -7,6 +7,7 @@ import {
   ref,
   nextTick,
   provide,
+  toRaw,
 } from "vue";
 import { useFeedback } from "@/composables/useFeedback";
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
@@ -31,6 +32,7 @@ import CitationTooltip from "@/components/chapter/CitationTooltip.vue";
 import EndOfChapterCallout from "@/components/chapter/EndOfChapterCallout.vue";
 import ChapterTimeline from "@/components/chapter/timeline/ChapterTimeline.vue";
 import ReviewWidget from "@/components/review/ReviewWidget.vue";
+import LectureNoteMarks from "@/components/chapter/LectureNoteMarks.vue";
 import { reviewWidgetEnabled } from "@/composables/useReviewFeedback";
 
 // Phase 3A: Composables for highlighting
@@ -42,6 +44,14 @@ import { referenceFromChapter } from "@/helper/chapterReferences";
 import { useHighlights } from "@/composables/useHighlights";
 import { useHighlightRenderer } from "@/composables/useHighlightRenderer";
 import { useNotes } from "@/composables/useNotes";
+import { useLectureNotes } from "@/composables/useLectureNotes";
+import {
+  chapterAnchors,
+  lectureLayers,
+  lectureMarks,
+  lectureTimelineNotes,
+  placeLectureNotes,
+} from "@/helper/lectureNotes";
 import { useReadingProgress } from "@/composables/useReadingProgress";
 import { useChapterTimeline } from "@/composables/useChapterTimeline";
 import { useAuth } from "@/composables/useAuth";
@@ -51,6 +61,7 @@ import { coverForModule, coverInkForModule } from "@/helper/chapterCover";
 import {
   findReaderAnchor,
   holdLanding,
+  jumpToId,
   scrollToY,
   setJumpHistory,
 } from "@/helper/readerJump";
@@ -494,6 +505,67 @@ const isDraft = computed(
   () => !!chapterData.value && chapterData.value.status !== "published"
 );
 
+// Lecture notes (OPENBRAIN-59): the notes a signed-in reader took on
+// lecture slides made from this chapter. Each stands beside the paragraph
+// its slide came from (LectureNoteMarks, a fixed layer, so nothing in the
+// text moves), is listed in the Notebook as a layer per lecture session,
+// and is in the timeline's notes lane. Nothing is asked for a reader who
+// isn't signed in.
+const { lectureNotes, fetchLectureNotes, clearLectureNotes } =
+  useLectureNotes();
+const placedLectureNotes = computed(() =>
+  lectureNotes.value.length
+    ? placeLectureNotes(
+        lectureNotes.value,
+        // The tree is replaced whole when a chapter loads; its ids don't
+        // change under an edit, so the raw tree is walked once per chapter.
+        chapterAnchors(toRaw(storeText.text)),
+        { moduleSlug: chapterData.value?.slug }
+      )
+    : []
+);
+const lectureNoteMarks = computed(() => lectureMarks(placedLectureNotes.value));
+const openLectureMark = ref(null);
+function openLectureNote(note) {
+  const anchor = note?.anchor;
+  if (!anchor || anchor.kind === "chapter") return;
+  jumpToId(anchor.target || anchor.id, { align: "top", flash: true });
+  openLectureMark.value = `${anchor.kind}:${anchor.id}`;
+}
+provide("lectureNotes", {
+  layers: computed(() => lectureLayers(placedLectureNotes.value)),
+  count: computed(() => placedLectureNotes.value.length),
+  open: openLectureNote,
+});
+watch(
+  [isAuthenticated, () => chapterData.value?.slug || ""],
+  ([authenticated, slug]) => {
+    openLectureMark.value = null;
+    if (authenticated && slug) void fetchLectureNotes(slug);
+    else clearLectureNotes();
+  },
+  { immediate: true }
+);
+// Arriving from a lecture's "Open in the chapter" (#<paragraph id>): the
+// note taken on that slide opens beside the paragraph, once per link.
+let lectureHashOpened = "";
+watch(
+  [lectureNoteMarks, () => route.hash],
+  ([marks, hash]) => {
+    const id = decodeURIComponent(String(hash || "").slice(1));
+    if (!id || lectureHashOpened === id) return;
+    const mark = marks.find((m) => m.id === id || m.target === id);
+    if (!mark) return;
+    lectureHashOpened = id;
+    openLectureMark.value = mark.key;
+  },
+  { immediate: true }
+);
+const timelineNotes = computed(() => {
+  const fromLectures = lectureTimelineNotes(placedLectureNotes.value);
+  return fromLectures.length ? [...notes.value, ...fromLectures] : notes.value;
+});
+
 // The timeline docked at the bottom (OPENBRAIN-128): the chapter as bars,
 // the part read in the chapter colour, with the reader's highlights and
 // notes and the community's trending passages. It measures the page only
@@ -508,7 +580,7 @@ const {
   text: computed(() => storeText.text),
   moduleId: currentModuleId,
   highlights,
-  notes,
+  notes: timelineNotes,
   enabled: showContent,
 });
 
@@ -917,6 +989,14 @@ async function handleDeleteHighlight(highlightId) {
         v-if="reviewing && chapterSlug"
         ref="reviewWidget"
         :chapter-slug="chapterSlug"
+      />
+
+      <!-- The reader's lecture notes beside the paragraphs their slides
+           came from (OPENBRAIN-59). -->
+      <LectureNoteMarks
+        v-if="isAuthenticated && lectureNoteMarks.length"
+        v-model:open="openLectureMark"
+        :marks="lectureNoteMarks"
       />
 
       <!-- Citation tooltip for Supabase chapters -->

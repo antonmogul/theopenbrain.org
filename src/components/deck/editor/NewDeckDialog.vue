@@ -25,6 +25,8 @@ const props = defineProps({
   busy: { type: Boolean, default: false },
   // A write failure from the section, shown above the buttons.
   error: { type: String, default: "" },
+  // The kind a new deck starts as: "talk" where professors make lectures.
+  defaultKind: { type: String, default: "funding" },
 });
 const emit = defineEmits(["create", "close"]);
 
@@ -38,7 +40,7 @@ const starters = Array.isArray(STARTERS) ? STARTERS : Object.values(STARTERS);
 const title = ref("");
 const slug = ref("");
 const slugEdited = ref(false);
-const kind = ref("funding");
+const kind = ref(props.defaultKind);
 const starter = ref(starters[0]?.id || "blank");
 const touched = ref(false);
 const titleInput = ref(null);
@@ -60,7 +62,7 @@ watch(
     title.value = "";
     slug.value = "";
     slugEdited.value = false;
-    kind.value = "funding";
+    kind.value = props.defaultKind;
     starter.value = starters[0]?.id || "blank";
     touched.value = false;
     submitProblem.value = "";

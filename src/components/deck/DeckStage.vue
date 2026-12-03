@@ -268,6 +268,11 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 4px;
+  /* As wide as its controls: at left: 50% it would otherwise be fitted
+     into half the stage, and a stage beside the lecture notes is narrow
+     enough for "Full screen" to wrap. */
+  width: max-content;
+  max-width: calc(100% - 24px);
   padding: 6px;
   background: rgb(28 28 28 / 0.92);
   color: rgb(243 239 230);
@@ -289,6 +294,7 @@ onBeforeUnmount(() => {
   background: transparent;
   color: inherit;
   font: inherit;
+  white-space: nowrap;
   cursor: pointer;
 }
 .deck-stage__overlay button:hover:not(:disabled),
@@ -315,7 +321,12 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 .deck-stage__label {
+  display: inline-block;
+  max-width: 32ch;
   margin-left: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
   color: rgb(154 152 144);
 }
 .deck-stage__sep {

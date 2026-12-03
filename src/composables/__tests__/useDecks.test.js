@@ -200,7 +200,7 @@ describe("useDecks", () => {
       { method: "DELETE", headers: { Prefer: "return=representation" } },
     ]);
     authedRequest.mockImplementationOnce(async () => []);
-    await expect(deleteDeck(ROW)).rejects.toThrow(/Only creators/);
+    await expect(deleteDeck(ROW)).rejects.toThrow(/You can't change this deck/);
   });
 
   it("makes a new 32-hex share link", async () => {

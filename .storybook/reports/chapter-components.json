@@ -1,12 +1,12 @@
 {
   "scope": "src/components/chapter/**/*.vue",
   "taxonomy": "Chapter",
-  "sourceCount": 85,
-  "coveredCount": 85,
+  "sourceCount": 87,
+  "coveredCount": 87,
   "excludedCount": 0,
   "excluded": [],
   "groups": {
-    "ReaderShell": 30,
+    "ReaderShell": 32,
     "Highlighting": 6,
     "Demos": 4,
     "Illustrations": 18,
@@ -437,6 +437,16 @@
       "source": "src/components/chapter/PlayMark.vue",
       "storyFile": "src/components/chapter/__stories__/PlayMark.stories.js",
       "story": "Sizes"
+    },
+    {
+      "source": "src/components/chapter/LectureNoteMarks.vue",
+      "storyFile": "src/components/chapter/__stories__/LectureNoteMarks.stories.js",
+      "story": "Default"
+    },
+    {
+      "source": "src/components/chapter/sidebar/NotebookLectureNotes.vue",
+      "storyFile": "src/components/chapter/sidebar/__stories__/NotebookLectureNotes.stories.js",
+      "story": "TwoSessions"
     }
   ]
 }

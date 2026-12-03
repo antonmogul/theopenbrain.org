@@ -26,6 +26,21 @@ export default {
  */
 export const Default = { parameters: creatorParameters(decksApi()) };
 
+/**
+ * The same section in the professor dashboard, as "Lectures" (OPENBRAIN-65):
+ * the database shows a professor the decks they made.
+ */
+export const ForProfessors = {
+  args: { audience: "professor" },
+  parameters: creatorParameters(decksApi()),
+};
+
+/** A professor with no decks yet. */
+export const ForProfessorsEmpty = {
+  args: { audience: "professor" },
+  parameters: creatorParameters(decksApi({ decks: [] })),
+};
+
 /** No decks yet: start a new one, or copy the funding deck. */
 export const Empty = {
   parameters: creatorParameters(decksApi({ decks: [] })),
