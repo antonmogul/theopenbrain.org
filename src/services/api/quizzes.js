@@ -12,44 +12,23 @@
  *                                    signed-in reader and returns the score
  *                                    with right/wrong per question
  *
- * Merging deploys this file; the migration only reaches the database with
- * `supabase db push`, AFTER the deploy. In between the functions do not exist
- * and PostgREST answers 404 (PGRST202). Only then does each call here fall
- * back to what the page did before: reading the tables and grading in the
- * browser. Any other failure is a failure, never a reason to fall back: once
- * the migration is in, the old path can no longer read a question.
- *
- * DELETE the fallbacks (everything marked "before the push") once the
- * migration is live in production.
+ * Readers have no other way in: the table is closed to them, so a failed
+ * call is a failure, never a reason to read the table instead. The creator
+ * and professor dashboards read and write the tables directly, under their
+ * own policies.
  */
 import { authedRequest, get } from "./client";
-
-/** A call to a database function that is not there (yet). */
-export function isMissingFunction(error) {
-  return error?.status === 404;
-}
 
 const uuidList = (ids) => encodeURIComponent(`{${ids.join(",")}}`);
 
 /**
- * A quiz a reader may take, with its questions.
- * @returns {Promise<{ quiz: object|null, serverGraded: boolean }>} `quiz` is
- *   null when there is no such quiz or it is hidden. `serverGraded` says the
- *   questions came without their answers and the quiz is handed in with
- *   submitQuizAnswers.
+ * A quiz a reader may take, with its questions and without their answers.
+ * @returns {Promise<object|null>} null when there is no such quiz or it is
+ *   hidden.
  */
 export async function loadQuizForReader(quizId, request = authedRequest) {
-  try {
-    const quiz = await request(`rpc/get_quiz?p_quiz_id=${quizId}`);
-    return { quiz: quiz?.id ? quiz : null, serverGraded: true };
-  } catch (error) {
-    if (!isMissingFunction(error)) throw error;
-  }
-  // Before the push. Students only open quizzes made visible to them.
-  const rows = await request(
-    `quizzes?id=eq.${quizId}&is_published=eq.true&select=*,quiz_questions(*)`
-  );
-  return { quiz: rows?.[0] || null, serverGraded: false };
+  const quiz = await request(`rpc/get_quiz?p_quiz_id=${quizId}`);
+  return quiz?.id ? quiz : null;
 }
 
 /**
@@ -59,27 +38,13 @@ export async function loadQuizForReader(quizId, request = authedRequest) {
 export async function fetchQuestionCounts(quizIds, request = get) {
   const ids = [...new Set((quizIds || []).filter(Boolean))];
   if (!ids.length) return {};
-  try {
-    const rows = await request(
-      `rpc/quiz_question_counts?p_quiz_ids=${uuidList(ids)}`
-    );
-    return Object.fromEntries(
-      (Array.isArray(rows) ? rows : []).map((row) => [
-        row.quiz_id,
-        Number(row.question_count) || 0,
-      ])
-    );
-  } catch (error) {
-    if (!isMissingFunction(error)) throw error;
-  }
-  // Before the push: count the rows through the table.
   const rows = await request(
-    `quizzes?id=in.(${ids.join(",")})&select=id,quiz_questions(count)`
+    `rpc/quiz_question_counts?p_quiz_ids=${uuidList(ids)}`
   );
   return Object.fromEntries(
     (Array.isArray(rows) ? rows : []).map((row) => [
-      row.id,
-      Number(row.quiz_questions?.[0]?.count) || 0,
+      row.quiz_id,
+      Number(row.question_count) || 0,
     ])
   );
 }
@@ -107,8 +72,8 @@ export async function withQuestionCounts(quizRows, request = get) {
  * @param {string} quizId
  * @param {Record<string, string>} answers question id → the reader's answer
  * @param {Date|null} startedAt when the reader started, for the time taken
- * @returns {Promise<object|null>} the result, or null when the database has
- *   no submit_quiz yet (before the push): the caller then grades as before.
+ * @returns {Promise<object>} the result: score, passed, and right or wrong
+ *   per question in `feedback`
  */
 export async function submitQuizAnswers(
   quizId,
@@ -116,23 +81,18 @@ export async function submitQuizAnswers(
   startedAt = null,
   request = authedRequest
 ) {
-  try {
-    const result = await request("rpc/submit_quiz", {
-      method: "POST",
-      body: JSON.stringify({
-        p_quiz_id: quizId,
-        p_answers: answers || {},
-        p_started_at: startedAt ? new Date(startedAt).toISOString() : null,
-      }),
-    });
-    if (!result || typeof result.score !== "number") {
-      throw new Error("The quiz result came back empty");
-    }
-    return result;
-  } catch (error) {
-    if (isMissingFunction(error)) return null;
-    throw error;
+  const result = await request("rpc/submit_quiz", {
+    method: "POST",
+    body: JSON.stringify({
+      p_quiz_id: quizId,
+      p_answers: answers || {},
+      p_started_at: startedAt ? new Date(startedAt).toISOString() : null,
+    }),
+  });
+  if (!result || typeof result.score !== "number") {
+    throw new Error("The quiz result came back empty");
   }
+  return result;
 }
 
 /**
