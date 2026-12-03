@@ -1,5 +1,6 @@
 import { ref } from "vue";
 import { authedRequest as supabaseRest } from "@/services/api/client";
+import { couldntLoad } from "@/composables/withAsyncState";
 
 /**
  * Professor-dashboard "Courses" section: the professor's courses (with per-course
@@ -62,7 +63,7 @@ export function useProfessorCourses(profile) {
       courses.value = coursesWithStats;
     } catch (err) {
       console.error("Error fetching courses:", err);
-      coursesError.value = err.message;
+      coursesError.value = couldntLoad("your courses");
     } finally {
       coursesLoading.value = false;
     }

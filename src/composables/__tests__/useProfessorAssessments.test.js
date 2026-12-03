@@ -79,7 +79,7 @@ describe("useProfessorAssessments", () => {
 
     await fetchAssessments();
 
-    expect(assessmentsError.value).toBe("boom");
+    expect(assessmentsError.value).toMatch(/^We couldn't load /);
     expect(assessmentsLoading.value).toBe(false);
   });
 

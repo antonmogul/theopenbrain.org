@@ -2,6 +2,7 @@
 // Creator-dashboard "Quizzes" section (#11 split). Presentational: parent owns
 // the useDashboardQuizzes instance. Quiz editor + nested question editor live
 // here; their two-way form state comes in via defineModel.
+import { ref } from "vue";
 import {
   SectionHeader,
   BaseCard,
@@ -12,6 +13,7 @@ import {
   BaseModal,
   Button,
   FormField,
+  ConfirmDialog,
 } from "@/components/dashboard/shared";
 import { attemptPercent, questionTypeLabel } from "@/utils/quizLabels";
 
@@ -23,6 +25,8 @@ defineProps({
   editingQuestion: { type: [Object, null], default: null },
   // Chapters a quiz can be attached to ({ id, title, order_index }).
   chapters: { type: Array, default: () => [] },
+  // A save or delete that failed, in plain words.
+  notice: { type: String, default: "" },
 });
 
 const showQuizEditor = defineModel("showQuizEditor", {
@@ -39,7 +43,7 @@ const questionForm = defineModel("questionForm", {
   required: true,
 });
 
-defineEmits([
+const emit = defineEmits([
   "fetch",
   "open-quiz",
   "close-quiz",
@@ -50,11 +54,21 @@ defineEmits([
   "save-question",
   "delete-question",
 ]);
+
+// Deleting asks first, in the dashboard's own dialog (it was a browser
+// confirm). A quiz takes its questions and its students' results with it.
+const pendingDelete = ref(null); // { kind: "quiz" | "question", id, title }
+
+function confirmDelete() {
+  const { kind, id } = pendingDelete.value;
+  pendingDelete.value = null;
+  emit(kind === "quiz" ? "delete-quiz" : "delete-question", id);
+}
 </script>
 
 <template>
   <section class="section">
-    <SectionHeader eyebrow="06 · Quizzes" title="Assessments">
+    <SectionHeader eyebrow="06 · Quizzes" title="Quizzes">
       <template #actions>
         <Button
           v-if="!showQuizEditor"
@@ -65,6 +79,10 @@ defineEmits([
         >
       </template>
     </SectionHeader>
+
+    <p v-if="notice && !showQuestionEditor" class="section-notice" role="alert">
+      {{ notice }}
+    </p>
 
     <LoadingState v-if="quizzesLoading" message="Loading quizzes…" />
     <ErrorState
@@ -213,7 +231,13 @@ defineEmits([
                 <Button
                   variant="danger"
                   size="sm"
-                  @click="$emit('delete-question', question.id)"
+                  @click="
+                    pendingDelete = {
+                      kind: 'question',
+                      id: question.id,
+                      title: question.question_text,
+                    }
+                  "
                   >Delete</Button
                 >
               </div>
@@ -317,6 +341,7 @@ defineEmits([
           <FormField label="Points">
             <input v-model.number="questionForm.points" type="number" min="1" />
           </FormField>
+          <p v-if="notice" class="section-notice" role="alert">{{ notice }}</p>
         </div>
         <template #footer>
           <Button variant="ghost" size="sm" @click="$emit('close-question')"
@@ -348,7 +373,9 @@ defineEmits([
         </p>
         <div class="meta-row">
           <span>{{ quiz.questionCount }} questions</span>
-          <span>{{ quiz.time_limit_minutes }} min</span>
+          <span v-if="quiz.time_limit_minutes"
+            >{{ quiz.time_limit_minutes }} min</span
+          >
           <span>Pass: {{ quiz.passing_score }}%</span>
         </div>
         <div class="mini-stats">
@@ -376,12 +403,35 @@ defineEmits([
           <Button
             variant="danger"
             size="sm"
-            @click="$emit('delete-quiz', quiz.id)"
+            @click="
+              pendingDelete = { kind: 'quiz', id: quiz.id, title: quiz.title }
+            "
             >Delete</Button
           >
         </div>
       </BaseCard>
     </div>
+
+    <ConfirmDialog
+      :model-value="!!pendingDelete"
+      :title="
+        pendingDelete?.kind === 'quiz'
+          ? 'Delete this quiz?'
+          : 'Delete this question?'
+      "
+      confirm-label="Delete"
+      @update:model-value="(open) => !open && (pendingDelete = null)"
+      @confirm="confirmDelete"
+    >
+      <template v-if="pendingDelete?.kind === 'quiz'">
+        <strong>{{ pendingDelete.title }}</strong> will be deleted with all its
+        questions and every student's results for it. This can't be undone.
+      </template>
+      <template v-else>
+        “{{ pendingDelete?.title }}” will be removed from the quiz. This can't
+        be undone.
+      </template>
+    </ConfirmDialog>
   </section>
 </template>
 

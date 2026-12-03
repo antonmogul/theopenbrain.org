@@ -151,3 +151,9 @@ export const Loading = { args: { quizzesLoading: true } };
 export const LoadError = {
   args: { quizzesError: "Quizzes could not be loaded." },
 };
+
+/** A save or delete that failed: one plain line above the list
+ *  (OPENBRAIN-67). Delete on a card asks first, in the dashboard's dialog. */
+export const SaveFailed = {
+  args: { notice: "The quiz didn't save. Try again." },
+};

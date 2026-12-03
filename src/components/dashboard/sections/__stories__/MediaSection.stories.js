@@ -128,3 +128,11 @@ export const LoadError = {
 
 /** Detail modal open on the image asset. */
 export const DetailOpen = { args: { selectedMedia: MEDIA_BY_TYPE.image[0] } };
+
+/** A delete that failed: said in the dialog, in plain words (OPENBRAIN-67). */
+export const DeleteFailed = {
+  args: {
+    selectedMedia: MEDIA_BY_TYPE.image[0],
+    notice: "The asset wasn't deleted. Try again.",
+  },
+};

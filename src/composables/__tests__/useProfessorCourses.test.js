@@ -55,7 +55,7 @@ describe("useProfessorCourses", () => {
 
     await fetchCourses();
 
-    expect(coursesError.value).toBe("boom");
+    expect(coursesError.value).toMatch(/^We couldn't load /);
     expect(coursesLoading.value).toBe(false);
   });
 

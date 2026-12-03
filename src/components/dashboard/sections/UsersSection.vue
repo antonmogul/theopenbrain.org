@@ -38,6 +38,8 @@ const props = defineProps({
   // The signed-in creator: they can't change their own role here, so a
   // creator can't lock themselves out of the console.
   currentUserId: { type: [String, null], default: null },
+  // A role change that failed, in plain words.
+  notice: { type: String, default: "" },
 });
 
 const selectedUser = defineModel("selectedUser", {
@@ -220,7 +222,7 @@ const ROLE_VARIANT = {
             }}
           </div>
           <div>
-            <span class="muted-mono">{{ selectedUser.email }}</span>
+            <span class="muted-mono user-email">{{ selectedUser.email }}</span>
             <div class="mt-2">
               <StatusBadge variant="accent">{{
                 selectedUser.role
@@ -281,6 +283,7 @@ const ROLE_VARIANT = {
             </option>
           </select>
         </FormField>
+        <p v-if="notice" class="section-notice" role="alert">{{ notice }}</p>
       </template>
       <template #footer>
         <Button variant="ghost" size="sm" @click="selectedUser = null"
@@ -318,6 +321,13 @@ const ROLE_VARIANT = {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* A long address wraps inside the dialog instead of running out of it. */
+.user-detail-head > div:last-child {
+  min-width: 0;
+}
+.user-email {
+  overflow-wrap: anywhere;
 }
 .user-joined {
   min-width: 9ch;

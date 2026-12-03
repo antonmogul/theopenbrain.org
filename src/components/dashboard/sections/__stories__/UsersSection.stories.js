@@ -120,3 +120,16 @@ export const Paginated = { args: { usersPage: 2, usersTotalPages: 3 } };
 
 /** Detail modal open on a professor (shows the department row). */
 export const DetailOpen = { args: { selectedUser: USERS[1] } };
+
+/** A role change the database refused, and an address too long for one line
+ *  (OPENBRAIN-67). */
+export const RoleChangeFailed = {
+  args: {
+    selectedUser: {
+      ...USERS[1],
+      email:
+        "a-very-long-departmental-address.for.visiting.researchers@neuroscience.example-university.ac.uk",
+    },
+    notice: "The role didn't change: the database didn't allow it.",
+  },
+};
