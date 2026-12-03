@@ -86,6 +86,24 @@ export const ShortAnswerGraded = {
   },
 };
 
+/**
+ * Graded by the database for a quiz that keeps its answers: the question has
+ * `is_correct` and no `correct_answer`, so only the reader's pick is marked.
+ */
+export const GradedAnswerHidden = {
+  args: {
+    question: {
+      id: MULTIPLE_CHOICE.id,
+      question_text: MULTIPLE_CHOICE.question_text,
+      question_type: MULTIPLE_CHOICE.question_type,
+      options: MULTIPLE_CHOICE.options,
+      is_correct: false,
+    },
+    selectedAnswer: "Bipolar cells",
+    showResult: true,
+  },
+};
+
 /** Options stored as a JSON string (older rows) are parsed. */
 export const OptionsAsJson = {
   args: {

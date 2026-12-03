@@ -1,3 +1,5 @@
+import { quizFunctions } from "./quizFunctions";
+
 export const moduleFixture = {
   id: "module-foundations",
   title: "Foundations of Neuroscience",
@@ -66,6 +68,9 @@ export const apiFixtures = {
   "rpc/trending_sharing_ready": true,
   "modules?": [moduleFixture],
   "quizzes?": [quizFixture],
+  // Readers get a quiz and its grade from the database's functions
+  // (OPENBRAIN-70); only the dashboards still read the question table.
+  ...quizFunctions(quizFixture),
   "quiz_questions?": quizQuestions,
   "quiz_attempts?": [{ score: 86 }],
   "flashcards?": [flashcardFixture],

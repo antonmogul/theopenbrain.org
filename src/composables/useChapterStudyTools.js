@@ -8,9 +8,14 @@
  * Both are plain GETs a signed-out reader may make (RLS: quizzes and cards
  * of a published chapter are readable). A failed request leaves nothing to
  * offer rather than a link that leads nowhere.
+ *
+ * The questions themselves are closed to readers (OPENBRAIN-70), so how many
+ * there are is asked of the database separately, and only for a chapter that
+ * has a quiz. A count that cannot be had leaves the quiz on offer without it.
  */
 import { ref, toValue, watch } from "vue";
 import { get } from "@/services/api/client";
+import { withQuestionCounts } from "@/services/api/quizzes";
 
 /**
  * A quiz row as the close shows it. Its questions come embedded, as a count
@@ -50,8 +55,10 @@ export function useChapterStudyTools(moduleId) {
       const current = () => toValue(moduleId) === id;
       const [quizzes, cards] = await Promise.all([
         get(
-          `quizzes?module_id=eq.${id}&is_published=is.true&select=id,title,time_limit_minutes,quiz_questions(count)&order=order_index.asc.nullslast&limit=1`
-        ).catch(() => []),
+          `quizzes?module_id=eq.${id}&is_published=is.true&select=id,title,time_limit_minutes&order=order_index.asc.nullslast&limit=1`
+        )
+          .then((rows) => withQuestionCounts(rows, get))
+          .catch(() => []),
         get(`flashcards?module_id=eq.${id}&select=id`).catch(() => []),
       ]);
       if (!current()) return;

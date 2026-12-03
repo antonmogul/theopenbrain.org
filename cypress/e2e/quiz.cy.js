@@ -2,6 +2,18 @@
 // These tests validate the quiz taking flow for students
 
 describe("Quiz Flow", () => {
+  // The question table is closed to readers (OPENBRAIN-70): the number of
+  // questions on a quiz card comes from rpc/quiz_question_counts.
+  beforeEach(() => {
+    cy.intercept("GET", "**/rest/v1/rpc/quiz_question_counts*", {
+      statusCode: 200,
+      body: [
+        { quiz_id: "quiz-1", question_count: 5 },
+        { quiz_id: "quiz-2", question_count: 10 },
+      ],
+    });
+  });
+
   describe("Quiz List", () => {
     it("displays available quizzes on student dashboard", () => {
       // Set up intercepts BEFORE visiting
@@ -15,7 +27,6 @@ describe("Quiz Flow", () => {
             time_limit_minutes: 10,
             passing_score: 70,
             is_published: true,
-            quiz_questions: [{ count: 5 }],
           },
           {
             id: "quiz-2",
@@ -24,7 +35,6 @@ describe("Quiz Flow", () => {
             time_limit_minutes: 15,
             passing_score: 80,
             is_published: true,
-            quiz_questions: [{ count: 10 }],
           },
         ],
       }).as("getQuizzes");
@@ -86,7 +96,6 @@ describe("Quiz Flow", () => {
             id: "quiz-1",
             title: "Chapter 1 Quiz",
             is_published: true,
-            quiz_questions: [{ count: 5 }],
           },
         ],
       }).as("getQuizzes");
@@ -139,64 +148,72 @@ describe("Quiz Flow", () => {
       expires_at: Math.floor(Date.now() / 1000) + 3600,
     };
 
+    // OPENBRAIN-70: the quiz comes from rpc/get_quiz without its answers and
+    // is graded by rpc/submit_quiz. The page writes no attempt or answer row.
+    const QUESTIONS = [
+      {
+        id: "q1",
+        question_text: "What is the retina?",
+        question_type: "multiple_choice",
+        options: ["A layer of the eye", "A bone", "A muscle", "A nerve"],
+        order_index: 1,
+      },
+      {
+        id: "q2",
+        question_text: "The retina contains photoreceptors.",
+        question_type: "true_false",
+        order_index: 2,
+      },
+      {
+        id: "q3",
+        question_text: "Name the two types of photoreceptors.",
+        question_type: "short_answer",
+        order_index: 3,
+      },
+    ];
+    const CORRECT = {
+      q1: "A layer of the eye",
+      q2: "True",
+      q3: "rods and cones",
+    };
+
     const setupQuizIntercepts = () => {
-      // Mock quiz with questions
-      cy.intercept("GET", "**/rest/v1/quizzes?id=eq.quiz-1*", {
+      cy.intercept("GET", "**/rest/v1/rpc/get_quiz?p_quiz_id=quiz-1*", {
         statusCode: 200,
-        body: [
-          {
-            id: "quiz-1",
-            title: "Chapter 1 Quiz",
-            description: "Test your knowledge",
-            time_limit_minutes: 10,
-            passing_score: 70,
-            quiz_questions: [
-              {
-                id: "q1",
-                question_text: "What is the retina?",
-                question_type: "multiple_choice",
-                options: [
-                  "A layer of the eye",
-                  "A bone",
-                  "A muscle",
-                  "A nerve",
-                ],
-                correct_answer: "A layer of the eye",
-                order_index: 1,
-              },
-              {
-                id: "q2",
-                question_text: "The retina contains photoreceptors.",
-                question_type: "true_false",
-                correct_answer: "true",
-                order_index: 2,
-              },
-              {
-                id: "q3",
-                question_text: "Name the two types of photoreceptors.",
-                question_type: "short_answer",
-                correct_answer: "rods and cones",
-                order_index: 3,
-              },
-            ],
-          },
-        ],
+        body: {
+          id: "quiz-1",
+          title: "Chapter 1 Quiz",
+          description: "Test your knowledge",
+          time_limit_minutes: 10,
+          passing_score: 70,
+          quiz_questions: QUESTIONS,
+        },
       }).as("getQuiz");
 
-      cy.intercept("POST", "**/rest/v1/quiz_attempts*", {
-        statusCode: 201,
-        body: [{ id: "attempt-1" }],
-      }).as("createAttempt");
-
-      cy.intercept("POST", "**/rest/v1/quiz_answers*", {
-        statusCode: 201,
-        body: [],
-      }).as("submitAnswers");
-
-      cy.intercept("PATCH", "**/rest/v1/quiz_attempts*", {
-        statusCode: 200,
-        body: [],
-      }).as("updateAttempt");
+      cy.intercept("POST", "**/rest/v1/rpc/submit_quiz", (req) => {
+        const given = req.body.p_answers || {};
+        const feedback = QUESTIONS.map((q) => ({
+          question_id: q.id,
+          is_correct: given[q.id] === CORRECT[q.id],
+          correct_answer: CORRECT[q.id],
+        }));
+        const correct = feedback.filter((f) => f.is_correct).length;
+        const score = Math.round((correct * 100) / QUESTIONS.length);
+        req.reply({
+          statusCode: 200,
+          body: {
+            attempt_id: "attempt-1",
+            score,
+            passed: score >= 70,
+            correct_count: correct,
+            total: QUESTIONS.length,
+            passing_score: 70,
+            time_taken_seconds: 30,
+            answers_shown: true,
+            feedback,
+          },
+        });
+      }).as("submitQuiz");
 
       cy.intercept("GET", "**/rest/v1/profiles*", {
         statusCode: 200,
@@ -240,7 +257,6 @@ describe("Quiz Flow", () => {
 
       // Click start
       cy.contains("Start Quiz").click();
-      cy.wait("@createAttempt");
 
       // First question should be visible
       cy.contains("What is the retina?").should("be.visible");
@@ -261,7 +277,6 @@ describe("Quiz Flow", () => {
 
       cy.wait("@getQuiz");
       cy.contains("Start Quiz").click();
-      cy.wait("@createAttempt");
 
       // Select an answer
       cy.contains("A layer of the eye").click();
@@ -286,7 +301,6 @@ describe("Quiz Flow", () => {
 
       cy.wait("@getQuiz");
       cy.contains("Start Quiz").click();
-      cy.wait("@createAttempt");
 
       // Answer first question
       cy.contains("A layer of the eye").click();
@@ -318,7 +332,6 @@ describe("Quiz Flow", () => {
 
       cy.wait("@getQuiz");
       cy.contains("Start Quiz").click();
-      cy.wait("@createAttempt");
 
       // Timer should be visible
       cy.get('[data-testid="quiz-timer"]').should("be.visible");
@@ -339,7 +352,6 @@ describe("Quiz Flow", () => {
 
       cy.wait("@getQuiz");
       cy.contains("Start Quiz").click();
-      cy.wait("@createAttempt");
 
       // Answer questions
       cy.contains("A layer of the eye").click();
@@ -356,8 +368,7 @@ describe("Quiz Flow", () => {
       // Confirm submission
       cy.contains("Confirm").click();
 
-      cy.wait("@submitAnswers");
-      cy.wait("@updateAttempt");
+      cy.wait("@submitQuiz");
 
       // Results should show
       cy.get('[data-testid="quiz-results"]').should("be.visible");
@@ -378,7 +389,6 @@ describe("Quiz Flow", () => {
 
       cy.wait("@getQuiz");
       cy.contains("Start Quiz").click();
-      cy.wait("@createAttempt");
 
       // Answer first question correctly
       cy.contains("A layer of the eye").click();
@@ -395,8 +405,7 @@ describe("Quiz Flow", () => {
       cy.contains("Submit Quiz").click();
       cy.contains("Confirm").click();
 
-      cy.wait("@submitAnswers");
-      cy.wait("@updateAttempt");
+      cy.wait("@submitQuiz");
 
       // Click review
       cy.contains("Review Answers").click();
@@ -475,7 +484,6 @@ describe("Quiz Flow", () => {
           {
             id: "quiz-1",
             title: "Chapter 1 Quiz",
-            quiz_questions: [{ count: 5 }],
           },
         ],
       }).as("getQuizzes");

@@ -209,6 +209,10 @@ function handleGoToQuestion(index) {
 
     <!-- Review -->
     <div v-else-if="quizState === 'review'" class="review">
+      <p v-if="results?.answersShown === false" class="review-note">
+        This quiz doesn't show the correct answers. Your own answers are marked
+        right or wrong.
+      </p>
       <div class="review-questions">
         <QuizQuestion
           v-for="(question, index) in questions"
@@ -336,6 +340,12 @@ function handleGoToQuestion(index) {
 }
 
 /* Review */
+.review-note {
+  font-size: var(--ui-size-14);
+  color: rgb(var(--color-mute));
+  margin: 0 0 0.78125rem 0;
+}
+
 .review-questions {
   display: flex;
   flex-direction: column;

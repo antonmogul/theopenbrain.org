@@ -50,32 +50,56 @@ const options = computed(() => {
   return props.question.options || [];
 });
 
+// The right answer, when the result carries it. A quiz is graded by the
+// database (OPENBRAIN-70): the question arrives without its answer, and the
+// result adds `is_correct`, plus `correct_answer` if the quiz reveals it.
+const correctAnswer = computed(() =>
+  typeof props.question.correct_answer === "string"
+    ? props.question.correct_answer
+    : null
+);
+
 // Check if current answer is correct
 const isAnswerCorrect = computed(() => {
-  if (!props.showResult || !props.selectedAnswer) return null;
+  if (!props.showResult) return null;
+  if (typeof props.question.is_correct === "boolean") {
+    return props.question.is_correct;
+  }
+  if (!props.selectedAnswer || correctAnswer.value === null) return null;
   if (props.question.question_type === "short_answer") {
     return (
       props.selectedAnswer.toLowerCase().trim() ===
-      props.question.correct_answer.toLowerCase().trim()
+      correctAnswer.value.toLowerCase().trim()
     );
   }
-  return props.selectedAnswer === props.question.correct_answer;
+  return props.selectedAnswer === correctAnswer.value;
 });
+
+// How a graded option reads: "correct" (the right answer, or the reader's
+// pick when it was right), "wrong" (the reader's pick, and it was not) or
+// null. Without the answer only the reader's own pick can be marked.
+function optionResult(option) {
+  if (!props.showResult) return null;
+  if (correctAnswer.value !== null) {
+    if (option === correctAnswer.value) return "correct";
+    return props.selectedAnswer === option ? "wrong" : null;
+  }
+  if (props.selectedAnswer !== option) return null;
+  return isAnswerCorrect.value ? "correct" : "wrong";
+}
 
 // Get option styling based on state
 function getOptionClass(option) {
   const classes = ["w-full text-left p-4 border-2 transition-all"];
 
   if (props.showResult) {
+    const result = optionResult(option);
     // Show correct answer
-    if (option === props.question.correct_answer) {
+    if (result === "correct") {
       classes.push("border-green-500 bg-green-50");
     }
     // Show wrong selected answer
-    else if (
-      props.selectedAnswer === option &&
-      option !== props.question.correct_answer
-    ) {
+    else if (result === "wrong") {
       classes.push("border-red-500 bg-red-50");
     } else {
       classes.push("border-gray-200 opacity-60");
@@ -129,7 +153,7 @@ function getOptionClass(option) {
           <!-- Result indicators -->
           <span v-if="showResult" class="result-indicator">
             <svg
-              v-if="option === question.correct_answer"
+              v-if="optionResult(option) === 'correct'"
               class="text-green-500"
               data-testid="answer-correct"
               xmlns="http://www.w3.org/2000/svg"
@@ -145,9 +169,7 @@ function getOptionClass(option) {
               <polyline points="20 6 9 17 4 12"></polyline>
             </svg>
             <svg
-              v-else-if="
-                selectedAnswer === option && option !== question.correct_answer
-              "
+              v-else-if="optionResult(option) === 'wrong'"
               class="text-red-500"
               data-testid="answer-incorrect"
               xmlns="http://www.w3.org/2000/svg"
@@ -185,8 +207,11 @@ function getOptionClass(option) {
       />
 
       <!-- Show correct answer if wrong -->
-      <p v-if="showResult && !isAnswerCorrect" class="correct-answer-hint">
-        Correct answer: <strong>{{ question.correct_answer }}</strong>
+      <p
+        v-if="showResult && !isAnswerCorrect && correctAnswer !== null"
+        class="correct-answer-hint"
+      >
+        Correct answer: <strong>{{ correctAnswer }}</strong>
       </p>
     </div>
 
