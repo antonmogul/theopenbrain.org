@@ -174,3 +174,8 @@ export const RetinaColourVision = {
   ...story("retina-color-vision"),
   name: "Colour vision",
 };
+
+export const RetinaExtinctionGrid = {
+  ...story("retina-extinction-grid"),
+  name: "See your fovea in action",
+};

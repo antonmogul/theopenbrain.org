@@ -1,5 +1,11 @@
 # Production SQL: how migrations reach the database
 
+## Pending — OPENBRAIN-57
+
+| Migration                             | State   | Release order                                                                                                                                                  |
+| ------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261203570000_retina_fovea_box.sql` | Pending | Deploy BreakSection upload support and the title image first, then apply the insert-only migration. Existing uploads and box sections are preserved on replay. |
+
 ## Pending — OPENBRAIN-106
 
 | Migration                               | State   | Release order                                                                                                                                                                                                                                   |

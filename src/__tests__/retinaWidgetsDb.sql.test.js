@@ -20,6 +20,7 @@ describe.skipIf(!harness || !existsSync(harness))(
       const db = await widgetsDb(fixture);
       try {
         const before = await paragraphs(db);
+        const existingUploads = await uploads(db);
         await db.exec(sql);
         const once = await paragraphs(db),
           published = await uploads(db);
@@ -29,7 +30,9 @@ describe.skipIf(!harness || !existsSync(harness))(
               readFileSync(`src/widgets/uploads/${row.slug}.html`, "utf8")
             )
           );
-        expect(published).toHaveLength(15);
+        // This historical migration adds colour vision; later upload files
+        // seeded by the harness must survive without changing that contract.
+        expect(published).toHaveLength(existingUploads.length + 1);
         expect(published.every((u) => u.status === "published")).toBe(true);
         for (const p of before) {
           const after = once.find((r) => r.id === p.id);

@@ -57,6 +57,24 @@ describe.each([
   }
 
   describe("committed complete reader fixture", () => {
+    it("keeps the pending fovea experiment attached to Figure 6 and its upload metadata", () => {
+      if (key !== "retina") return;
+      const section = fixture.sections.find((s) => s.slug === "box-fovea");
+      const anchor = fixture.paragraphs.find(
+        (p) => p.id === section.anchor_paragraph_id
+      );
+      expect(anchor.content.blocks.some((b) => b.figureNumber === 6)).toBe(
+        true
+      );
+      const box = chapter().sections.find(
+        (s) => s.title === "See your fovea in action"
+      );
+      expect(box.paragraphs[0]).toMatchObject({
+        type: "breakSection",
+        widgetId: "upload:retina-extinction-grid",
+      });
+      expect(box.paragraphs[0].explanationParagraphs).toHaveLength(4);
+    });
     it("records its source, export date and row counts in a header", () => {
       const { header } = fixture;
       expect(header.source).toBe("published chapter export");
@@ -239,6 +257,11 @@ describe.each([
         [
           ...fixture.animations.map((a) => a.config?.widgetId),
           ...widgetBlocks.map((block) => block.widgetId),
+          ...fixture.paragraphs.flatMap((p) =>
+            (p.content?.blocks || [])
+              .filter((b) => b.type === "break_section")
+              .map((b) => b.widgetId)
+          ),
         ]
           .filter((id) => typeof id === "string" && id.startsWith("upload:"))
           .map((id) => id.slice("upload:".length))

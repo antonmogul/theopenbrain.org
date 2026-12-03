@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import BreakSection from "../BreakSection.vue";
 import { breakSectionDirections } from "@/helper/breakSectionPresentation";
@@ -16,6 +16,51 @@ const mountDemo = (content) =>
     },
   });
 describe("BreakSection experiments", () => {
+  it("reveals an uploaded experiment and keeps it inert behind its explanation", async () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback) {
+          this.callback = callback;
+        }
+        observe() {
+          this.callback([{ contentRect: { height: 600 } }]);
+        }
+        disconnect() {}
+      }
+    );
+    const wrapper = mount(BreakSection, {
+      props: {
+        railPart: true,
+        content: {
+          title: "See your fovea in action",
+          widgetId: "upload:retina-extinction-grid",
+          explanationParagraphs: ["First paragraph", "Second paragraph"],
+        },
+      },
+      global: {
+        stubs: {
+          FullBleed: { template: "<div><slot /></div>" },
+          UploadedWidgetEmbed: {
+            props: ["slug"],
+            template: "<div data-upload>{{ slug }}</div>",
+          },
+        },
+      },
+    });
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get("[data-upload]").text()).toBe("retina-extinction-grid");
+    expect(wrapper.get(".break-art").attributes("inert")).toBeDefined();
+    expect(wrapper.findAll(".break-copy p")).toHaveLength(2);
+    await wrapper.get("button").trigger("click");
+    expect(wrapper.get(".break-art").attributes("inert")).toBeUndefined();
+    expect(wrapper.get("button").attributes("aria-label")).toBe(
+      "Show explanation"
+    );
+    expect(wrapper.find(".blind-targets").exists()).toBe(false);
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  });
   it("starts with explanation open and toggles one instance without affecting another", async () => {
     const content = {
       title: "Blind spot",

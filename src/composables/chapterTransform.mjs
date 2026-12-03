@@ -43,6 +43,9 @@ export function extractChapter1Meta(blocks) {
       meta.type = "breakSection";
       meta.title = block.title;
       meta.steps = block.steps;
+      if (block.widgetId?.startsWith("upload:")) meta.widgetId = block.widgetId;
+      if (Array.isArray(block.explanationParagraphs))
+        meta.explanationParagraphs = block.explanationParagraphs;
       if (block.railPart === true) meta.railPart = true;
       if (block.video) meta.video = block.video;
     }
