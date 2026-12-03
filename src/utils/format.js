@@ -98,3 +98,14 @@ export function dateTime(dateString) {
     minute: "2-digit",
   });
 }
+
+/**
+ * A highlighted passage as a short quote for a list row. The column is
+ * `selected_text`; the creator overview read an older name and showed five
+ * empty quotes (OPENBRAIN-67).
+ */
+export function highlightQuote(highlight, max = 80) {
+  const text = (highlight?.selected_text || highlight?.text || "").trim();
+  if (!text) return "";
+  return `“${text.slice(0, max)}${text.length > max ? "…" : ""}”`;
+}

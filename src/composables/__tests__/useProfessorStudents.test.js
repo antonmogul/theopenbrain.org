@@ -94,7 +94,7 @@ describe("useProfessorStudents", () => {
 
     await fetchStudents();
 
-    expect(studentsError.value).toBe("boom");
+    expect(studentsError.value).toMatch(/^We couldn't load /);
     expect(studentsLoading.value).toBe(false);
   });
 

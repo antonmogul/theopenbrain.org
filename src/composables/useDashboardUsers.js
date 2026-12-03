@@ -1,5 +1,6 @@
 import { ref, computed } from "vue";
 import { authedRequest as supabaseRest } from "@/services/api/client";
+import { couldntLoad } from "@/composables/withAsyncState";
 
 /**
  * Creator-dashboard "Users" section: profiles data, paging, filter + role CRUD.
@@ -13,11 +14,24 @@ import { authedRequest as supabaseRest } from "@/services/api/client";
  * here, and the view passes it to the analytics computed. This makes the
  * users→analytics read-dependency explicit ahead of the #11 component split.
  */
+/**
+ * The `or=` filter for the search box. PostgREST reads commas, brackets and
+ * dots in a bare value as syntax, so "Byron, Ada" broke the list; a quoted
+ * value is taken literally (OPENBRAIN-67).
+ */
+export function searchFilter(text) {
+  const term = (text || "").trim();
+  if (!term) return "";
+  const quoted = encodeURIComponent(`"*${term.replace(/[\\"]/g, "\\$&")}*"`);
+  return `&or=(full_name.ilike.${quoted},email.ilike.${quoted})`;
+}
+
 export function useDashboardUsers() {
   // ---- state ----
   const users = ref([]);
   const usersLoading = ref(false);
   const usersError = ref(null);
+  const usersNotice = ref(""); // a role change that failed
   const usersFilter = ref("all"); // all, creator, professor, student
   const usersSearch = ref("");
   const usersPage = ref(1);
@@ -39,9 +53,7 @@ export function useDashboardUsers() {
         endpoint += `&role=eq.${usersFilter.value}`;
       }
 
-      if (usersSearch.value) {
-        endpoint += `&or=(full_name.ilike.*${usersSearch.value}*,email.ilike.*${usersSearch.value}*)`;
-      }
+      endpoint += searchFilter(usersSearch.value);
 
       const data = await supabaseRest(endpoint);
       users.value = data;
@@ -51,6 +63,8 @@ export function useDashboardUsers() {
       if (usersFilter.value !== "all") {
         countEndpoint += `&role=eq.${usersFilter.value}`;
       }
+      // The pager counts what the search shows, not everyone.
+      countEndpoint += searchFilter(usersSearch.value);
       const countData = await supabaseRest(countEndpoint);
       usersTotalCount.value = countData.length;
 
@@ -63,7 +77,7 @@ export function useDashboardUsers() {
       };
     } catch (err) {
       console.error("Error fetching users:", err);
-      usersError.value = err.message;
+      usersError.value = couldntLoad("the users");
     } finally {
       usersLoading.value = false;
     }
@@ -90,10 +104,12 @@ export function useDashboardUsers() {
   }
 
   function selectUser(user) {
+    usersNotice.value = "";
     selectedUser.value = user;
   }
 
   async function updateUserRole(userId, newRole) {
+    usersNotice.value = "";
     try {
       const rows = await supabaseRest(`profiles?id=eq.${userId}`, {
         method: "PATCH",
@@ -110,7 +126,9 @@ export function useDashboardUsers() {
       }
     } catch (err) {
       console.error("Error updating user role:", err);
-      alert("Failed to update user role: " + err.message);
+      usersNotice.value = /didn't allow/.test(err.message || "")
+        ? "The role didn't change: the database didn't allow it."
+        : "The role didn't change. Try again.";
     }
   }
 
@@ -119,6 +137,7 @@ export function useDashboardUsers() {
     users,
     usersLoading,
     usersError,
+    usersNotice,
     usersFilter,
     usersSearch,
     usersPage,

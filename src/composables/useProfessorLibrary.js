@@ -1,5 +1,6 @@
 import { ref } from "vue";
 import { authedRequest as supabaseRest } from "@/services/api/client";
+import { couldntLoad } from "@/composables/withAsyncState";
 
 /**
  * Professor-dashboard "Content Library" section: the published module catalog,
@@ -37,7 +38,7 @@ export function useProfessorLibrary(refetchCourses = () => Promise.resolve()) {
       modules.value = data;
     } catch (err) {
       console.error("Error fetching modules:", err);
-      modulesError.value = err.message;
+      modulesError.value = couldntLoad("the chapters");
     } finally {
       modulesLoading.value = false;
     }

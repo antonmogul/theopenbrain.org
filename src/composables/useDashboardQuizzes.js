@@ -1,5 +1,6 @@
 import { ref } from "vue";
 import { authedRequest as supabaseRest } from "@/services/api/client";
+import { couldntLoad } from "@/composables/withAsyncState";
 
 /**
  * Creator-dashboard "Quizzes" section: quiz list + per-quiz stats, the quiz
@@ -17,6 +18,9 @@ export function useDashboardQuizzes(profile) {
   const quizzes = ref([]);
   const quizzesLoading = ref(false);
   const quizzesError = ref(null);
+  // A save or delete that failed, in plain words (it used to be a browser
+  // alert with the server's reply in it).
+  const quizNotice = ref("");
   const showQuizEditor = ref(false);
   const editingQuiz = ref(null);
   const quizForm = ref({
@@ -95,7 +99,7 @@ export function useDashboardQuizzes(profile) {
       quizzes.value = quizzesWithStats;
     } catch (err) {
       console.error("Error fetching quizzes:", err);
-      quizzesError.value = err.message;
+      quizzesError.value = couldntLoad("the quizzes");
     } finally {
       quizzesLoading.value = false;
     }
@@ -103,6 +107,7 @@ export function useDashboardQuizzes(profile) {
 
   // ---- quiz editor ----
   function openQuizEditor(quiz = null) {
+    quizNotice.value = "";
     if (quiz) {
       editingQuiz.value = quiz;
       quizForm.value = {
@@ -144,7 +149,9 @@ export function useDashboardQuizzes(profile) {
       );
       quizForm.value.questions = questions;
     } catch (err) {
+      // An empty list here would read as "this quiz has no questions".
       console.error("Error fetching quiz questions:", err);
+      quizNotice.value = couldntLoad("this quiz's questions");
     }
   }
 
@@ -154,6 +161,7 @@ export function useDashboardQuizzes(profile) {
   }
 
   async function saveQuiz() {
+    quizNotice.value = "";
     try {
       const quizData = {
         title: quizForm.value.title,
@@ -187,18 +195,13 @@ export function useDashboardQuizzes(profile) {
       await fetchQuizzes();
     } catch (err) {
       console.error("Error saving quiz:", err);
-      alert("Failed to save quiz: " + err.message);
+      quizNotice.value = "The quiz didn't save. Try again.";
     }
   }
 
+  // The section asks first (ConfirmDialog); this only deletes.
   async function deleteQuiz(quizId) {
-    if (
-      !confirm(
-        "Are you sure you want to delete this quiz? All questions and attempts will be lost."
-      )
-    )
-      return;
-
+    quizNotice.value = "";
     try {
       // Delete questions first
       await supabaseRest(`quiz_questions?quiz_id=eq.${quizId}`, {
@@ -215,7 +218,9 @@ export function useDashboardQuizzes(profile) {
       await fetchQuizzes();
     } catch (err) {
       console.error("Error deleting quiz:", err);
-      alert("Failed to delete quiz: " + err.message);
+      quizNotice.value =
+        "The quiz wasn't fully deleted. Reload the page and check it before trying again.";
+      await fetchQuizzes().catch(() => {});
     }
   }
 
@@ -250,6 +255,7 @@ export function useDashboardQuizzes(profile) {
 
   async function saveQuestion() {
     if (!editingQuiz.value) return;
+    quizNotice.value = "";
 
     try {
       const questionData = {
@@ -283,13 +289,12 @@ export function useDashboardQuizzes(profile) {
       await fetchQuizQuestions(editingQuiz.value.id);
     } catch (err) {
       console.error("Error saving question:", err);
-      alert("Failed to save question: " + err.message);
+      quizNotice.value = "The question didn't save. Try again.";
     }
   }
 
   async function deleteQuestion(questionId) {
-    if (!confirm("Delete this question?")) return;
-
+    quizNotice.value = "";
     try {
       await supabaseRest(`quiz_questions?id=eq.${questionId}`, {
         method: "DELETE",
@@ -297,7 +302,7 @@ export function useDashboardQuizzes(profile) {
       await fetchQuizQuestions(editingQuiz.value.id);
     } catch (err) {
       console.error("Error deleting question:", err);
-      alert("Failed to delete question: " + err.message);
+      quizNotice.value = "The question wasn't deleted. Try again.";
     }
   }
 
@@ -306,6 +311,7 @@ export function useDashboardQuizzes(profile) {
     quizzes,
     quizzesLoading,
     quizzesError,
+    quizNotice,
     showQuizEditor,
     editingQuiz,
     quizForm,

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { ref } from "vue";
 
-import { withAsyncState } from "@/composables/withAsyncState";
+import { couldntLoad, withAsyncState } from "@/composables/withAsyncState";
 
 describe("withAsyncState", () => {
   let loading;
@@ -85,5 +85,21 @@ describe("withAsyncState", () => {
     expect(observedLoading).toBe(true);
     expect(observedError).toBe(null);
     expect(loading.value).toBe(false);
+  });
+
+  it("shows the plain message it was given and keeps the reply in the console", async () => {
+    const raw = new Error('API Error 500: {"message":"x"}');
+    await withAsyncState(
+      { loading, error },
+      "label",
+      async () => {
+        throw raw;
+      },
+      couldntLoad("the media library")
+    );
+    expect(error.value).toBe(
+      "We couldn't load the media library. Check your connection and try again."
+    );
+    expect(consoleErrorSpy).toHaveBeenCalledWith("label", raw);
   });
 });

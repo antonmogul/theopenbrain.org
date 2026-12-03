@@ -1,5 +1,6 @@
 import { ref } from "vue";
 import { authedRequest as supabaseRest } from "@/services/api/client";
+import { couldntLoad } from "@/composables/withAsyncState";
 
 /**
  * Professor-dashboard "Assessments" section: quizzes attached to the professor's
@@ -92,7 +93,7 @@ export function useProfessorAssessments(profile, courses) {
       assessments.value = assessmentsWithStats;
     } catch (err) {
       console.error("Error fetching assessments:", err);
-      assessmentsError.value = err.message;
+      assessmentsError.value = couldntLoad("the quizzes");
     } finally {
       assessmentsLoading.value = false;
     }

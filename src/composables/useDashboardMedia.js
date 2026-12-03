@@ -1,6 +1,6 @@
 import { ref, computed, nextTick } from "vue";
 import { authedRequest as supabaseRest } from "@/services/api/client";
-import { withAsyncState } from "@/composables/withAsyncState";
+import { couldntLoad, withAsyncState } from "@/composables/withAsyncState";
 
 /**
  * Creator-dashboard "Media" library section: animations/media data + CRUD.
@@ -20,6 +20,7 @@ export function useDashboardMedia() {
   const mediaItems = ref([]);
   const mediaLoading = ref(false);
   const mediaError = ref(null);
+  const mediaNotice = ref(""); // a delete that failed
   const mediaFilter = ref("all"); // all, lottie, video, image, youtube
   const mediaSearch = ref("");
   const selectedMedia = ref(null);
@@ -39,7 +40,8 @@ export function useDashboardMedia() {
 
         const data = await supabaseRest(endpoint);
         mediaItems.value = data;
-      }
+      },
+      couldntLoad("the media library")
     );
   }
 
@@ -125,6 +127,7 @@ export function useDashboardMedia() {
   }
 
   async function selectMedia(item) {
+    mediaNotice.value = "";
     selectedMedia.value = item;
     fetchMediaUsage(item.id);
 
@@ -155,8 +158,9 @@ export function useDashboardMedia() {
 
   async function deleteMedia(mediaId) {
     // Deleting a used asset breaks a figure or silently drops its states.
+    // The section asks first (ConfirmDialog); this only deletes.
     if (mediaUsage.value?.inUse || !mediaUsage.value) return;
-    if (!confirm("Are you sure you want to delete this media asset?")) return;
+    mediaNotice.value = "";
 
     try {
       await supabaseRest(`animations?id=eq.${mediaId}`, {
@@ -166,7 +170,7 @@ export function useDashboardMedia() {
       await fetchMedia();
     } catch (err) {
       console.error("Error deleting media:", err);
-      alert("Failed to delete media: " + err.message);
+      mediaNotice.value = "The asset wasn't deleted. Try again.";
     }
   }
 
@@ -182,6 +186,7 @@ export function useDashboardMedia() {
     mediaItems,
     mediaLoading,
     mediaError,
+    mediaNotice,
     mediaFilter,
     mediaSearch,
     selectedMedia,
