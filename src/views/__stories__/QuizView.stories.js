@@ -1,8 +1,9 @@
 /*
  * Views/Student/QuizView — a quiz attempt at /quiz/:quizId.
  *
- * No props: the quiz and its questions come from `quizzes?` through the
- * Storybook API double; attempts are written to the double only. The intro,
+ * No props: the quiz comes from `rpc/get_quiz` through the Storybook API
+ * double, without its answers, and `rpc/submit_quiz` grades it there
+ * (src/stories/quizFunctions.js); nothing is written anywhere. The intro,
  * question, progress, results and review screens have their own Student/Quiz
  * stories — this is the state machine that sequences them.
  */

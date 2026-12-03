@@ -13,13 +13,16 @@
  * `parameters.api`.
  */
 import EndOfChapterCallout from "../EndOfChapterCallout.vue";
+import { quizFunctions } from "@/stories/quizFunctions";
 
 const cards = (n) => Array.from({ length: n }, (_, i) => ({ id: `card-${i}` }));
 const QUIZ = {
   id: "quiz-foundations",
   title: "Foundations knowledge check",
   time_limit_minutes: 12,
-  quiz_questions: [{ count: 10 }],
+  // What rpc/quiz_question_counts answers: the questions themselves are not
+  // readable (OPENBRAIN-70).
+  question_count: 10,
 };
 
 export default {
@@ -100,7 +103,13 @@ export const SignedOut = {};
 /** A chapter with a published quiz leads with it, its cards beside it. */
 export const WithQuiz = {
   args: { isAuthenticated: true },
-  parameters: { api: { "quizzes?": [QUIZ], "flashcards?": cards(24) } },
+  parameters: {
+    api: {
+      "quizzes?": [QUIZ],
+      ...quizFunctions(QUIZ),
+      "flashcards?": cards(24),
+    },
+  },
 };
 
 /** Neither a quiz nor cards: no "Test your knowledge" at all. */

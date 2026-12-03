@@ -6,6 +6,9 @@ import QuizQuestion from "@/components/quiz/QuizQuestion.vue";
 defineProps({
   questions: { type: Array, default: () => [] },
   answers: { type: Object, default: () => ({}) },
+  // False for a quiz set not to reveal its answers: each question is then
+  // only marked right or wrong (OPENBRAIN-70).
+  answersShown: { type: Boolean, default: true },
 });
 
 defineEmits(["exit", "retry"]);
@@ -32,6 +35,11 @@ defineEmits(["exit", "retry"]);
       </button>
       <h2>Review Your Answers</h2>
     </div>
+
+    <p v-if="!answersShown" class="review-note" data-testid="answers-hidden">
+      This quiz doesn't show the correct answers. Your own answers are marked
+      right or wrong.
+    </p>
 
     <div class="review-questions">
       <QuizQuestion
@@ -70,6 +78,12 @@ defineEmits(["exit", "retry"]);
   font-weight: 500;
   color: rgb(var(--color-ink));
   margin: 0;
+}
+.review-note {
+  font-family: var(--font-ui);
+  font-size: var(--ui-size-14);
+  color: rgb(var(--color-mute));
+  margin: 0 0 0.9375rem 0;
 }
 .review-questions {
   display: flex;

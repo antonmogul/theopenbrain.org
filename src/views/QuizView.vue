@@ -373,6 +373,7 @@ function handleGoToQuestion(index) {
       v-else-if="quizState === 'review'"
       :questions="questions"
       :answers="answers"
+      :answers-shown="results?.answersShown !== false"
       @exit="handleExit"
       @retry="handleRetry"
     />
