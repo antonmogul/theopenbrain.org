@@ -1,7 +1,8 @@
 <script setup>
 // Profile section (prototype profile.jsx §01). Functional: edits the profiles
-// row via useProfile.updateProfile(). Avatar "Change photo" is presentational
-// for now (avatar upload needs a storage bucket — deferred). Email is read-only
+// row via useProfile.updateProfile(). There is no "Change photo" until avatar
+// upload exists (it needs a storage bucket): a button that never worked was
+// taken out in OPENBRAIN-67. Email is read-only
 // (changing the auth email is a separate flow). bio/location require the
 // 20260604 migration; until applied they read/write as null harmlessly.
 import { ref, watch, computed } from "vue";
@@ -25,6 +26,7 @@ const ROLE_OPTIONS = [
 // Local editable copies; reset from the loaded profile.
 const form = ref({ full_name: "", bio: "", role_field: "", location: "" });
 const saved = ref(false);
+const saveFailed = ref(false);
 
 function resetFromProfile() {
   const p = profile.value || {};
@@ -64,6 +66,7 @@ const dirty = computed(() => {
 
 async function save() {
   saved.value = false;
+  saveFailed.value = false;
   const { error } = await updateProfile({
     full_name: form.value.full_name || null,
     bio: form.value.bio || null,
@@ -73,6 +76,9 @@ async function save() {
   if (!error) {
     saved.value = true;
     setTimeout(() => (saved.value = false), 2500);
+  } else {
+    // The form keeps what was typed; the reply is in the console.
+    saveFailed.value = true;
   }
 }
 </script>
@@ -90,9 +96,6 @@ async function save() {
     <div class="profile-grid">
       <div class="avatar-col">
         <div class="avatar" aria-hidden="true">{{ initials }}</div>
-        <Button variant="ghost" size="sm" class="photo-btn" disabled>
-          Change photo
-        </Button>
       </div>
       <div class="fields">
         <FormField label="Display name">
@@ -108,7 +111,7 @@ async function save() {
           <textarea v-model="form.bio" rows="3" maxlength="280"></textarea>
         </FormField>
         <div class="field-pair">
-          <FormField label="Role / Field">
+          <FormField label="Field of study">
             <select v-model="form.role_field">
               <option value="">—</option>
               <option v-for="r in ROLE_OPTIONS" :key="r" :value="r">
@@ -132,8 +135,11 @@ async function save() {
           <Button variant="ghost" :disabled="!dirty" @click="resetFromProfile">
             Cancel
           </Button>
-          <span v-if="saved" class="saved-note">✓ Saved</span>
+          <span v-if="saved" class="saved-note" role="status">✓ Saved</span>
         </div>
+        <p v-if="saveFailed" class="save-error" role="alert">
+          Your profile didn't save. Check your connection and try again.
+        </p>
       </div>
     </div>
   </section>
@@ -189,10 +195,6 @@ async function save() {
   font-weight: 600;
   border: 1px solid rgb(var(--color-line));
 }
-.photo-btn {
-  margin-top: 12px;
-}
-
 .fields {
   display: flex;
   flex-direction: column;
@@ -212,6 +214,14 @@ async function save() {
 }
 .actions :deep(.btn) {
   white-space: nowrap;
+}
+.save-error {
+  font-family: var(--font-ui);
+  font-size: var(--ui-size-13);
+  color: rgb(var(--color-ink));
+  border-left: 2px solid rgb(var(--color-warn));
+  padding-left: 10px;
+  margin: 0;
 }
 .saved-note {
   font-family: var(--font-mono);
@@ -235,9 +245,6 @@ async function save() {
     width: 80px;
     height: 80px;
     font-size: 1.625rem;
-  }
-  .photo-btn {
-    margin-top: 0;
   }
 }
 </style>
