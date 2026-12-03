@@ -33,15 +33,23 @@ defineProps({
 .section-header {
   margin-bottom: 28px;
 }
+/* Actions drop under the title when both don't fit (two upload buttons ran
+   off a phone's right edge, OPENBRAIN-67). */
 .header-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
 }
+.header-text {
+  min-width: 0;
+}
 .header-actions {
   flex: none;
+  max-width: 100%;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding-top: 4px;

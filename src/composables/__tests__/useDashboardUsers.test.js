@@ -2,7 +2,10 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 
 vi.mock("@/services/api/client", () => ({ authedRequest: vi.fn() }));
 import { authedRequest } from "@/services/api/client";
-import { useDashboardUsers } from "@/composables/useDashboardUsers";
+import {
+  searchFilter,
+  useDashboardUsers,
+} from "@/composables/useDashboardUsers";
 
 describe("useDashboardUsers", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -78,14 +81,50 @@ describe("useDashboardUsers", () => {
     authedRequest.mockResolvedValue([]);
     const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const { selectedUser, updateUserRole } = useDashboardUsers();
+    const { selectedUser, usersNotice, updateUserRole } = useDashboardUsers();
     selectedUser.value = { id: "u1", role: "student" };
     await updateUserRole("u1", "creator");
     expect(selectedUser.value.role).toBe("student");
-    expect(alert).toHaveBeenCalledWith(
-      expect.stringContaining("didn't allow this change")
-    );
+    // Said on the page, not in a browser box (OPENBRAIN-67).
+    expect(usersNotice.value).toContain("didn't allow it");
+    expect(alert).not.toHaveBeenCalled();
     alert.mockRestore();
+    error.mockRestore();
+  });
+
+  // OPENBRAIN-67: "Byron, Ada" in the search box broke the list, because a
+  // comma or bracket in a bare value is PostgREST syntax.
+  it("quotes the search text so punctuation is taken literally", () => {
+    expect(searchFilter("")).toBe("");
+    expect(searchFilter("   ")).toBe("");
+    const filter = searchFilter("Byron, (Ada)");
+    expect(decodeURIComponent(filter)).toBe(
+      '&or=(full_name.ilike."*Byron, (Ada)*",email.ilike."*Byron, (Ada)*")'
+    );
+    // The comma is encoded and the brackets sit inside the quotes.
+    expect(filter).toContain("%22*Byron%2C%20(Ada)*%22");
+    expect(decodeURIComponent(searchFilter('a"b\\c'))).toContain(
+      '"*a\\"b\\\\c*"'
+    );
+  });
+
+  it("searches the list and its page count alike, in plain words on failure", async () => {
+    authedRequest.mockResolvedValue([]);
+    const { usersSearch, usersError, fetchUsers } = useDashboardUsers();
+    usersSearch.value = "ada";
+    await fetchUsers();
+    const [list, count] = authedRequest.mock.calls.map((c) => c[0]);
+    expect(list).toContain(searchFilter("ada"));
+    expect(count).toContain(searchFilter("ada"));
+
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    authedRequest.mockRejectedValue(
+      new Error('API Error 500: {"message":"x"}')
+    );
+    await fetchUsers();
+    expect(usersError.value).toBe(
+      "We couldn't load the users. Check your connection and try again."
+    );
     error.mockRestore();
   });
 });

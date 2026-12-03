@@ -1,5 +1,6 @@
 import { ref } from "vue";
 import { authedRequest as supabaseRest } from "@/services/api/client";
+import { couldntLoad } from "@/composables/withAsyncState";
 
 /**
  * Professor-dashboard "Analytics" section: per-course performance (student count,
@@ -88,7 +89,7 @@ export function useProfessorAnalytics(profile) {
       courseAnalytics.value = analyticsData;
     } catch (err) {
       console.error("Error fetching analytics:", err);
-      analyticsError.value = err.message;
+      analyticsError.value = couldntLoad("the analytics");
     } finally {
       analyticsLoading.value = false;
     }

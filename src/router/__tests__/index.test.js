@@ -20,6 +20,7 @@ vi.mock("@/views/DashboardView.vue", () => ({ default: stubView }));
 vi.mock("@/views/DeckView.vue", () => ({ default: stubView }));
 vi.mock("@/views/DeckEditorView.vue", () => ({ default: stubView }));
 vi.mock("@/views/StudentDashboardView.vue", () => ({ default: stubView }));
+vi.mock("@/views/ResetPasswordView.vue", () => ({ default: stubView }));
 
 vi.mock("@/stores", async () => {
   const { reactive } = await vi.importActual("vue");
@@ -134,6 +135,35 @@ describe("router wiring", () => {
     expect(router.currentRoute.value.fullPath).toBe(
       "/dashboard?section=chapters"
     );
+  });
+});
+
+describe("password reset link (OPENBRAIN-67)", () => {
+  const TOKEN =
+    "#access_token=tok-a&expires_in=3600&refresh_token=tok-r&type=recovery";
+
+  it("is public and takes the link wherever Supabase returned it", async () => {
+    const route = routes.find((r) => r.name === "reset-password");
+    expect(route.path).toBe("/reset-password");
+    expect(route.meta?.requiresAuth).toBeFalsy();
+    expect(ROUTE_TITLES["reset-password"]).toBe("Choose a new password");
+
+    // The project's Site URL is the home page: the link lands on "/".
+    const router = makeRouter();
+    await router.push(`/${TOKEN}`);
+    expect(router.currentRoute.value.name).toBe("reset-password");
+    expect(router.currentRoute.value.hash).toBe(TOKEN);
+    expect(apiRequest).not.toHaveBeenCalled();
+  });
+
+  it("takes a stale link there too, and leaves ordinary hashes alone", async () => {
+    const router = makeRouter();
+    await router.push("/chapters#error=access_denied&error_code=otp_expired");
+    expect(router.currentRoute.value.name).toBe("reset-password");
+
+    await router.push("/deck#3");
+    expect(router.currentRoute.value.name).toBe("deck");
+    expect(router.currentRoute.value.hash).toBe("#3");
   });
 });
 

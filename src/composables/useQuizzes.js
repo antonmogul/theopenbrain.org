@@ -16,6 +16,8 @@ export function useQuizzes() {
   const timeRemaining = ref(0);
   const quizStartTime = ref(null);
   const timerInterval = ref(null);
+  // The attempt whose answers are already stored (see submitQuiz).
+  let answersSavedFor = null;
 
   const { user } = useAuth();
 
@@ -120,7 +122,8 @@ export function useQuizzes() {
     error.value = null;
 
     try {
-      const query = `quizzes?id=eq.${quizId}&select=*,quiz_questions(*)`;
+      // Students only open quizzes their professor has made visible.
+      const query = `quizzes?id=eq.${quizId}&is_published=eq.true&select=*,quiz_questions(*)`;
       const data = await supabaseRest(query);
 
       if (data && data.length > 0) {
@@ -278,12 +281,14 @@ export function useQuizzes() {
       const passingScore = currentQuiz.value.passing_score || 70;
       const passed = score >= passingScore;
 
-      // Save individual answers
-      if (answerRecords.length > 0) {
+      // Save individual answers, once per attempt: a retry after the result
+      // failed to save must not send them a second time.
+      if (answerRecords.length > 0 && answersSavedFor !== attemptId.value) {
         await supabaseRest("quiz_answers", {
           method: "POST",
           body: JSON.stringify(answerRecords),
         });
+        answersSavedFor = attemptId.value;
       }
 
       // Update attempt with results

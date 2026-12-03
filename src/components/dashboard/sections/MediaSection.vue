@@ -17,6 +17,7 @@ import {
   Button,
   SearchInput,
   FilterChips,
+  ConfirmDialog,
 } from "@/components/dashboard/shared";
 
 defineProps({
@@ -29,6 +30,8 @@ defineProps({
   formatFileSize: { type: Function, required: true },
   // { places: [{ chapter, where }], states, variants, inUse } | { error } | null
   mediaUsage: { type: [Object, null], default: null },
+  // A delete that failed, in plain words.
+  notice: { type: String, default: "" },
 });
 
 const mediaSearch = defineModel("mediaSearch", { type: String, default: "" });
@@ -38,6 +41,13 @@ const selectedMedia = defineModel("selectedMedia", {
 });
 
 const emit = defineEmits(["fetch", "filter", "select", "delete", "uploaded"]);
+
+// Deleting asks first, in the dashboard's own dialog.
+const confirmingDelete = ref(false);
+function confirmDelete() {
+  confirmingDelete.value = false;
+  emit("delete", selectedMedia.value.id);
+}
 
 // Upload an image straight into the library (OPENBRAIN-63).
 const showUpload = ref(false);
@@ -418,6 +428,9 @@ function onLottieUploaded(e) {
         </div>
       </template>
       <template #footer>
+        <p v-if="notice" class="section-notice in-footer" role="alert">
+          {{ notice }}
+        </p>
         <Button variant="ghost" size="sm" @click="selectedMedia = null"
           >Close</Button
         >
@@ -431,11 +444,23 @@ function onLottieUploaded(e) {
               ? 'In use: remove it from its figures first.'
               : 'Delete this unused asset'
           "
-          @click="$emit('delete', selectedMedia.id)"
+          @click="confirmingDelete = true"
           >Delete asset</Button
         >
       </template>
     </BaseModal>
+    <ConfirmDialog
+      v-model="confirmingDelete"
+      title="Delete this asset?"
+      confirm-label="Delete"
+      @confirm="confirmDelete"
+    >
+      <strong>{{
+        selectedMedia?.title || selectedMedia?.animation_key
+      }}</strong>
+      will be removed from the library. No chapter uses it. This can't be
+      undone.
+    </ConfirmDialog>
   </section>
 </template>
 

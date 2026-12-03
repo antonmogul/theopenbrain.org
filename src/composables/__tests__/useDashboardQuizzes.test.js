@@ -41,7 +41,8 @@ describe("useDashboardQuizzes", () => {
   });
 
   it("deleteQuiz removes questions, attempts, then quiz", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
+    // The section asks first, in its own dialog; no browser box (OPENBRAIN-67).
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     authedRequest.mockResolvedValue([]);
     const { deleteQuiz } = useDashboardQuizzes(profile);
     await deleteQuiz("q1");
@@ -49,6 +50,39 @@ describe("useDashboardQuizzes", () => {
     expect(endpoints).toContain("quiz_questions?quiz_id=eq.q1");
     expect(endpoints).toContain("quiz_attempts?quiz_id=eq.q1");
     expect(endpoints).toContain("quizzes?id=eq.q1");
+    expect(confirm).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
+  it("says in plain words when a save or delete fails, with no browser alert", async () => {
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    authedRequest.mockRejectedValue(new Error('API Error 500: {"x":1}'));
+    const { saveQuiz, deleteQuiz, quizNotice, openQuizEditor } =
+      useDashboardQuizzes(profile);
+
+    await saveQuiz();
+    expect(quizNotice.value).toBe("The quiz didn't save. Try again.");
+    await deleteQuiz("q1");
+    expect(quizNotice.value).toContain("wasn't fully deleted");
+    expect(quizNotice.value).not.toContain("API Error");
+    expect(alert).not.toHaveBeenCalled();
+
+    // Opening the editor again starts clean.
+    openQuizEditor();
+    expect(quizNotice.value).toBe("");
+    alert.mockRestore();
+    error.mockRestore();
+  });
+
+  it("says so when a quiz's questions fail to load", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    authedRequest.mockRejectedValue(new Error("boom"));
+    const { openQuizEditor, quizNotice } = useDashboardQuizzes(profile);
+    openQuizEditor({ id: "q1", title: "Quiz A" });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(quizNotice.value).toContain("this quiz's questions");
+    error.mockRestore();
   });
 
   it("openQuestionEditor(question) loads existing values into the form", () => {

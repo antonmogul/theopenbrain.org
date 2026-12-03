@@ -35,7 +35,7 @@ describe("useProfessorLibrary", () => {
 
     await fetchModules();
 
-    expect(modulesError.value).toBe("boom");
+    expect(modulesError.value).toMatch(/^We couldn't load /);
     expect(modulesLoading.value).toBe(false);
   });
 

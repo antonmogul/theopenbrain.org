@@ -15,7 +15,8 @@ import { useDashboardAnalytics } from "@/composables/useDashboardAnalytics";
 import { useDashboardQuizzes } from "@/composables/useDashboardQuizzes";
 import { useRouter, useRoute } from "vue-router";
 import { authedRequest as supabaseRest } from "@/services/api/client";
-import { relativeLong as formatDate } from "@/utils/format";
+import { couldntLoad } from "@/composables/withAsyncState";
+import { highlightQuote, relativeLong as formatDate } from "@/utils/format";
 import { attemptPercent } from "@/utils/quizLabels";
 import VersionsSection from "@/components/dashboard/sections/VersionsSection.vue";
 import MediaSection from "@/components/dashboard/sections/MediaSection.vue";
@@ -137,6 +138,7 @@ const {
   mediaItems,
   mediaLoading,
   mediaError,
+  mediaNotice,
   mediaFilter,
   mediaSearch,
   selectedMedia,
@@ -179,6 +181,7 @@ const {
   users,
   usersLoading,
   usersError,
+  usersNotice,
   usersFilter,
   usersSearch,
   usersPage,
@@ -275,6 +278,7 @@ const {
   quizzes,
   quizzesLoading,
   quizzesError,
+  quizNotice,
   showQuizEditor,
   editingQuiz,
   quizForm,
@@ -339,7 +343,7 @@ async function fetchAllChapters() {
     chapters.value = chaptersWithStats;
   } catch (err) {
     console.error("Error fetching chapters:", err);
-    chaptersError.value = err.message;
+    chaptersError.value = couldntLoad("the chapters");
   } finally {
     chaptersLoading.value = false;
   }
@@ -853,7 +857,7 @@ onMounted(() => {
                 block
                 @click="
                   setActiveSection('quizzes');
-                  showQuizEditor = true;
+                  openQuizEditor();
                 "
                 >+ New quiz</Button
               >
@@ -950,7 +954,7 @@ onMounted(() => {
               <ListRow
                 v-for="(h, i) in trendingHighlights.slice(0, 5)"
                 :key="i"
-                :label="`“${(h.highlighted_text || h.text || '').slice(0, 80)}${(h.highlighted_text || h.text || '').length > 80 ? '…' : ''}”`"
+                :label="highlightQuote(h)"
               >
                 <StatusBadge variant="accent">{{
                   h.highlight_count || h.count || 0
@@ -1174,6 +1178,7 @@ onMounted(() => {
       :media-by-type="mediaByType"
       :format-file-size="formatFileSize"
       :media-usage="mediaUsage"
+      :notice="mediaNotice"
       v-model:media-search="mediaSearch"
       v-model:selected-media="selectedMedia"
       @fetch="fetchMedia"
@@ -1193,6 +1198,7 @@ onMounted(() => {
       :editing-quiz="editingQuiz"
       :editing-question="editingQuestion"
       :chapters="chapters"
+      :notice="quizNotice"
       v-model:show-quiz-editor="showQuizEditor"
       v-model:quiz-form="quizForm"
       v-model:show-question-editor="showQuestionEditor"
@@ -1222,6 +1228,7 @@ onMounted(() => {
       :user-role-breakdown="userRoleBreakdown"
       :role-select-options="roleSelectOptions"
       :current-user-id="user?.id || null"
+      :notice="usersNotice"
       v-model:selected-user="selectedUser"
       @fetch="fetchUsers"
       @filter="onUsersFilter"

@@ -5,6 +5,7 @@ import { authedRequest } from "@/services/api/client";
 import {
   useChapterEditor,
   blocksToPlainText,
+  SaveConflict,
 } from "@/composables/useChapterEditor";
 
 const stored = {
@@ -961,5 +962,193 @@ describe("widgets as panel figures (OPENBRAIN-70 B5)", () => {
     await expect(
       ed.setPanelWidget("a", { widgetId: "phrenology" })
     ).rejects.toThrow(/OPENBRAIN-70 database update/);
+  });
+});
+
+// OPENBRAIN-67. A paragraphs table that behaves like the database for a
+// conditional save: a PATCH filtered on updated_at matches only that
+// version, and every update moves updated_at (the table's trigger).
+function versionedTable(initial) {
+  const rows = initial.map((r, i) => ({ updated_at: `t0-${i}`, ...r }));
+  let clock = 0;
+  const writes = [];
+  let failWrite = () => false;
+  authedRequest.mockImplementation(async (path, init = {}) => {
+    if (path.startsWith("modules?")) return [{ id: "m1", status: "published" }];
+    if (path.startsWith("sections?")) return [{ id: "s1", order_index: 0 }];
+    if (path.startsWith("animations?")) return [];
+    if (path.startsWith("paragraphs?section_id"))
+      return rows.map((r) => structuredClone(r));
+    const id = (path.match(/id=eq\.([^&]+)/) || [])[1];
+    const version = (path.match(/updated_at=eq\.([^&]+)/) || [])[1];
+    const row = rows.find((r) => r.id === id);
+    if (init.method === "PATCH") {
+      const body = JSON.parse(init.body);
+      if (failWrite(id, body)) throw new Error("API Error 500: offline");
+      if (!row) return [];
+      if (version && decodeURIComponent(version) !== row.updated_at) return [];
+      Object.assign(row, body, { updated_at: `t${++clock}` });
+      const seen = new Set();
+      for (const r of rows) {
+        if (seen.has(r.order_index))
+          throw new Error(`API Error 409: duplicate key ${r.order_index}`);
+        seen.add(r.order_index);
+      }
+      writes.push({ id, body });
+      return [structuredClone(row)];
+    }
+    return row ? [structuredClone(row)] : [];
+  });
+  return {
+    rows,
+    writes,
+    failWrites: (when) => (failWrite = when),
+    order: () =>
+      rows
+        .slice()
+        .sort((a, b) => a.order_index - b.order_index)
+        .map((r) => r.id),
+  };
+}
+
+const para = (id, order_index, text) => ({
+  id,
+  section_id: "s1",
+  order_index,
+  content: { blocks: [{ type: "text", content: text }] },
+  content_text: text,
+});
+const text = (content) => [{ type: "text", content }];
+
+describe("saving over a newer version (OPENBRAIN-67)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("sends the save as a PATCH on the version that was loaded", async () => {
+    const t = versionedTable([para("a", 0, "Old")]);
+    const ed = useChapterEditor("s");
+    await ed.load();
+    await ed.saveBlocks("a", text("Mine"));
+    const patch = authedRequest.mock.calls.find(
+      ([, init]) => init?.method === "PATCH"
+    );
+    expect(patch[0]).toBe("paragraphs?id=eq.a&updated_at=eq.t0-0");
+    expect(t.rows[0].content_text).toBe("Mine");
+    // The page now holds the saved version, so the next save goes through.
+    await ed.saveBlocks("a", text("Mine again"));
+    expect(t.rows[0].content_text).toBe("Mine again");
+  });
+
+  it("writes nothing and reports the stored text when it changed elsewhere", async () => {
+    const t = versionedTable([para("a", 0, "Old")]);
+    const ed = useChapterEditor("s");
+    await ed.load();
+    const other = useChapterEditor("s");
+    await other.load();
+    await other.saveBlocks("a", text("Theirs"));
+
+    const failed = await ed.saveBlocks("a", text("Mine")).catch((e) => e);
+    expect(failed).toBeInstanceOf(SaveConflict);
+    expect(failed.theirs.content.blocks).toEqual(text("Theirs"));
+    expect(t.rows[0].content_text).toBe("Theirs");
+    expect(ed.undoStack.value).toHaveLength(0);
+  });
+
+  it("'save mine anyway' saves over the current version, and Undo brings theirs back", async () => {
+    const t = versionedTable([para("a", 0, "Old")]);
+    const ed = useChapterEditor("s");
+    await ed.load();
+    const other = useChapterEditor("s");
+    await other.load();
+    await other.saveBlocks("a", text("Theirs"));
+
+    await ed.saveBlocks("a", text("Mine"), "Edit", { overwrite: true });
+    expect(t.rows[0].content_text).toBe("Mine");
+    await ed.undo();
+    expect(t.rows[0].content_text).toBe("Theirs");
+  });
+
+  it("'use their version' shows the stored row and lets the next save through", async () => {
+    const t = versionedTable([para("a", 0, "Old")]);
+    const ed = useChapterEditor("s");
+    await ed.load();
+    const other = useChapterEditor("s");
+    await other.load();
+    await other.saveBlocks("a", text("Theirs"));
+
+    const failed = await ed.saveBlocks("a", text("Mine")).catch((e) => e);
+    ed.adoptStored(failed.theirs);
+    expect(ed.paragraphs.value[0].content_text).toBe("Theirs");
+    await ed.saveBlocks("a", text("Theirs, corrected"));
+    expect(t.rows[0].content_text).toBe("Theirs, corrected");
+  });
+
+  it("is not a conflict when only the block's place or figure changed", async () => {
+    const t = versionedTable([para("a", 0, "Old"), para("b", 1, "Next")]);
+    const ed = useChapterEditor("s");
+    await ed.load();
+    const other = useChapterEditor("s");
+    await other.load();
+    await other.moveParagraph("a", 1);
+    await other.setFigureHold("a", "next");
+
+    await ed.saveBlocks("a", text("Mine"));
+    const a = t.rows.find((r) => r.id === "a");
+    expect(a.content.blocks).toEqual(text("Mine"));
+    // Their changes are kept: the edit went onto the newer row.
+    expect(a.content.animationFlags.hold).toBe("next");
+    expect(t.order()).toEqual(["b", "a"]);
+  });
+
+  it("still tells a refused save from a conflict", async () => {
+    const t = versionedTable([para("a", 0, "Old")]);
+    const ed = useChapterEditor("s");
+    await ed.load();
+    // Not a creator: the database matches no row and the row is unchanged.
+    const serve = authedRequest.getMockImplementation();
+    authedRequest.mockImplementation((path, init = {}) =>
+      init.method === "PATCH" ? Promise.resolve([]) : serve(path, init)
+    );
+    await expect(ed.saveBlocks("a", text("Mine"))).rejects.toThrow(
+      /didn't allow/
+    );
+    expect(t.rows[0].content_text).toBe("Old");
+  });
+});
+
+describe("a move that fails part-way (OPENBRAIN-67)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("puts the order back and says so", async () => {
+    const t = versionedTable([
+      para("a", 0, "A"),
+      para("b", 1, "B"),
+      para("c", 2, "C"),
+    ]);
+    const ed = useChapterEditor("s");
+    await ed.load();
+    // Parking works; the first real position fails once.
+    let failed = false;
+    t.failWrites((id, body) => {
+      if (failed || body.order_index >= 100000) return false;
+      failed = true;
+      return true;
+    });
+    await expect(ed.moveParagraph("a", 1)).rejects.toThrow(
+      /order is as it was/
+    );
+    expect(t.order()).toEqual(["a", "b", "c"]);
+    expect(t.rows.every((r) => r.order_index < 3)).toBe(true);
+    expect(ed.undoStack.value).toHaveLength(0);
+  });
+
+  it("says readers may see the wrong order when it can't put it back", async () => {
+    const t = versionedTable([para("a", 0, "A"), para("b", 1, "B")]);
+    const ed = useChapterEditor("s");
+    await ed.load();
+    let writes = 0;
+    t.failWrites(() => ++writes > 2); // parked, then the connection is gone
+    await expect(ed.moveParagraph("a", 1)).rejects.toThrow(
+      /Reload the page and check/
+    );
   });
 });

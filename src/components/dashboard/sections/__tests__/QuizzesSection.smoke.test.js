@@ -84,4 +84,65 @@ describe("QuizzesSection (render smoke)", () => {
     expect(w.text()).toContain("Quiz A");
     expect(w.text()).toContain("3 questions");
   });
+
+  // OPENBRAIN-67
+  const QUIZ = {
+    id: "q1",
+    title: "Quiz A",
+    questionCount: 3,
+    time_limit_minutes: null,
+    passing_score: 70,
+    attemptCount: 5,
+    avgScore: 80,
+    passRate: 60,
+  };
+
+  it("calls the page Quizzes, like the menu", () => {
+    const w = mountSection(QuizzesSection, base);
+    expect(w.get("h2").text()).toBe("Quizzes");
+  });
+
+  it("asks before deleting a quiz and says the results go too", async () => {
+    const w = mountSection(QuizzesSection, { ...base, quizzes: [QUIZ] });
+    await w
+      .findAll("button")
+      .find((b) => b.text() === "Delete")
+      .trigger("click");
+    expect(w.emitted("delete-quiz")).toBeUndefined();
+    expect(w.text()).toContain("Delete this quiz?");
+    expect(w.text()).toContain("every student's results");
+
+    const dialog = w.get('[role="dialog"], [role="alertdialog"]');
+    await dialog
+      .findAll("button")
+      .find((b) => b.text() === "Delete")
+      .trigger("click");
+    expect(w.emitted("delete-quiz")[0]).toEqual(["q1"]);
+  });
+
+  it("leaves the quiz alone when the question is cancelled", async () => {
+    const w = mountSection(QuizzesSection, { ...base, quizzes: [QUIZ] });
+    await w
+      .findAll("button")
+      .find((b) => b.text() === "Delete")
+      .trigger("click");
+    await w
+      .findAll("button")
+      .find((b) => b.text() === "Cancel")
+      .trigger("click");
+    expect(w.emitted("delete-quiz")).toBeUndefined();
+    expect(w.text()).not.toContain("Delete this quiz?");
+  });
+
+  it("shows a failed save in plain words and no empty time limit", () => {
+    const w = mountSection(QuizzesSection, {
+      ...base,
+      quizzes: [QUIZ],
+      notice: "The quiz didn't save. Try again.",
+    });
+    expect(w.get('[role="alert"]').text()).toBe(
+      "The quiz didn't save. Try again."
+    );
+    expect(w.text()).not.toMatch(/questions\s*min/);
+  });
 });

@@ -91,7 +91,7 @@ describe("useProfessorAnalytics", () => {
 
     await fetchAnalytics();
 
-    expect(analyticsError.value).toBe("boom");
+    expect(analyticsError.value).toMatch(/^We couldn't load /);
     expect(analyticsLoading.value).toBe(false);
   });
 });

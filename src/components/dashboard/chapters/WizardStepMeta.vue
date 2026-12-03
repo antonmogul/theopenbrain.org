@@ -257,7 +257,7 @@ defineExpose({ isValid });
 }
 
 .optional {
-  color: rgb(var(--color-mute) / 0.6);
+  color: rgb(var(--color-mute));
   font-weight: 400;
   text-transform: none;
 }
@@ -279,7 +279,7 @@ defineExpose({ isValid });
 }
 
 .form-input::placeholder {
-  color: rgb(var(--color-mute) / 0.6);
+  color: rgb(var(--color-mute));
 }
 
 .form-textarea {
@@ -301,7 +301,7 @@ defineExpose({ isValid });
 }
 
 .form-textarea::placeholder {
-  color: rgb(var(--color-mute) / 0.6);
+  color: rgb(var(--color-mute));
 }
 
 .slug-preview {
@@ -317,7 +317,7 @@ defineExpose({ isValid });
   padding: 0.75rem 0 0.75rem 1rem;
   font-family: "IBM Plex Mono", monospace;
   font-size: var(--ui-size-13);
-  color: rgb(var(--color-mute) / 0.6);
+  color: rgb(var(--color-mute));
   white-space: nowrap;
 }
 

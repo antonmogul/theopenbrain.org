@@ -1,20 +1,27 @@
 <script setup>
 // label + hint on the left, action on the right; optional left media. Bottom
 // hairline. Extracted from SettingsAccountSection .rows-card .row.
-defineProps({
+// `interactive` makes the row one control, a button for the keyboard and for
+// screen readers (OPENBRAIN-67).
+import { pressableAttrs, pressOnKey } from "./pressable.js";
+const props = defineProps({
   label: { type: String, default: "" },
   hint: { type: String, default: "" },
   interactive: { type: Boolean, default: false },
   divider: { type: Boolean, default: true },
 });
-defineEmits(["click"]);
+const emit = defineEmits(["click"]);
+const onKeydown = (event) =>
+  props.interactive && pressOnKey(event, (e) => emit("click", e));
 </script>
 
 <template>
   <div
     class="list-row"
     :class="{ interactive, divider }"
+    v-bind="pressableAttrs(interactive)"
     @click="interactive && $emit('click', $event)"
+    @keydown="onKeydown"
   >
     <div v-if="$slots.media" class="row-media"><slot name="media" /></div>
     <div class="row-text">
@@ -46,6 +53,10 @@ defineEmits(["click"]);
 }
 .list-row.interactive:hover {
   background: rgb(var(--color-ink) / 0.03);
+}
+.list-row.interactive:focus-visible {
+  outline: 2px solid rgb(var(--color-ink));
+  outline-offset: -2px;
 }
 .row-media {
   flex: none;

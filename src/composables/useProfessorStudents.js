@@ -1,5 +1,6 @@
 import { ref, computed } from "vue";
 import { authedRequest as supabaseRest } from "@/services/api/client";
+import { couldntLoad } from "@/composables/withAsyncState";
 
 /**
  * Professor-dashboard "Students" section: enrolled students across the
@@ -82,7 +83,7 @@ export function useProfessorStudents(profile) {
       students.value = Array.from(studentMap.values());
     } catch (err) {
       console.error("Error fetching students:", err);
-      studentsError.value = err.message;
+      studentsError.value = couldntLoad("your students");
     } finally {
       studentsLoading.value = false;
     }

@@ -43,4 +43,16 @@ describe("UsersSection (render smoke)", () => {
     expect(w.text()).toContain("Ada");
     expect(w.text()).toContain("ada@x.com");
   });
+
+  // OPENBRAIN-67: it was a browser alert with the server's reply in it.
+  it("shows a failed role change in the user's dialog", () => {
+    const w = mountSection(UsersSection, {
+      ...base,
+      selectedUser: { id: "u1", email: "ada@x.com", role: "student" },
+      notice: "The role didn't change. Try again.",
+    });
+    expect(w.get('[role="dialog"] [role="alert"]').text()).toBe(
+      "The role didn't change. Try again."
+    );
+  });
 });

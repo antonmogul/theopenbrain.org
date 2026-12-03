@@ -43,7 +43,7 @@ describe("MediaSection (render smoke)", () => {
     expect(w.text()).toContain("Spin");
   });
 
-  it("emits delete from the detail modal footer for an unused asset", async () => {
+  it("asks before deleting an unused asset, then emits delete", async () => {
     const w = mountSection(MediaSection, {
       ...base,
       selectedMedia: { id: "a1", media_type: "image", animation_key: "k" },
@@ -51,7 +51,26 @@ describe("MediaSection (render smoke)", () => {
     });
     const delBtn = w.findAll("button").find((b) => b.text() === "Delete asset");
     await delBtn.trigger("click");
+    // The dashboard's own dialog, not a browser confirm (OPENBRAIN-67).
+    expect(w.emitted("delete")).toBeUndefined();
+    expect(w.text()).toContain("Delete this asset?");
+    await w
+      .findAll("button")
+      .find((b) => b.text() === "Delete")
+      .trigger("click");
     expect(w.emitted("delete")[0]).toEqual(["a1"]);
+  });
+
+  it("shows a failed delete in plain words", () => {
+    const w = mountSection(MediaSection, {
+      ...base,
+      selectedMedia: { id: "a1", media_type: "image", animation_key: "k" },
+      mediaUsage: { places: [], states: 0, variants: 0, inUse: false },
+      notice: "The asset wasn't deleted. Try again.",
+    });
+    expect(w.get('[role="alert"]').text()).toBe(
+      "The asset wasn't deleted. Try again."
+    );
   });
 
   it("disables delete and lists where an asset is used (OPENBRAIN-55)", () => {
