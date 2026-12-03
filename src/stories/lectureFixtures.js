@@ -21,6 +21,10 @@ import {
   pickableKeys,
   slidesFromOutline,
 } from "@/data/decks/lecture.js";
+import {
+  HELD_LECTURE_MESSAGE,
+  lectureHeld,
+} from "@/composables/useLectureSessions";
 import { STORY_IMAGES } from "./deckFixtures.js";
 
 const MODULE = {
@@ -233,7 +237,10 @@ export function lectureChapterSource({ state = "ready" } = {}) {
   };
 }
 
-/** DeckLecturesDialog's `source`, creating and deleting in memory. */
+/**
+ * DeckLecturesDialog's `source`, creating and deleting in memory. Like the
+ * database it refuses to delete a lecture that has been held.
+ */
 export function lectureSessionsSource({
   sessions = LECTURE_SESSIONS,
   state = "ready",
@@ -271,6 +278,11 @@ export function lectureSessionsSource({
       return row;
     },
     remove: async (id) => {
+      error.value = "";
+      if (lectureHeld(list.value.find((s) => s.id === id))) {
+        error.value = HELD_LECTURE_MESSAGE;
+        return null;
+      }
       list.value = list.value.filter((s) => s.id !== id);
       return true;
     },

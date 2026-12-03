@@ -446,33 +446,159 @@ describe.skipIf(!harness)(
       await q(CAROL, "delete from decks where id = $1", [copy.id]);
     }, 60000);
 
-    it("follows the sessions: a deck with no held lecture left is open again", async () => {
+    it("makes a held lecture permanent: no delete and no new date, the notes stay", async () => {
       await setup();
-      const deck = await publishedDeck();
-      const held = await createSession(CAROL, deck.id, "Week 3", TODAY);
-      await createSession(CAROL, deck.id, "Week 4", SOON);
-      expect(await taughtOn(CAROL, deck.id)).toBe(TODAY);
+      const deck = await publishedDeck("pats-deck", SLIDES, PAT);
+      const today = await createSession(PAT, deck.id, "Week 3", TODAY);
+      const past = await createSession(CAROL, deck.id, "Week 2", PAST);
+      await saveNote(BOB, today.share_token, "rods", "Rods saturate");
+      await saveNote(SUE, past.share_token, "intro", "Three cone types");
 
-      // Made for the wrong day: moving it to the future unlocks the deck.
-      await q(CAROL, "update lecture_sessions set held_on = $2 where id = $1", [
-        held.id,
-        LATER,
-      ]);
-      expect(await taughtOn(CAROL, deck.id)).toBeNull();
-      await q(CAROL, "update decks set title = 'Open again' where id = $1", [
-        deck.id,
-      ]);
-      // Moved back, it locks; deleted, it unlocks.
-      await q(CAROL, "update lecture_sessions set held_on = $2 where id = $1", [
-        held.id,
-        PAST,
-      ]);
+      // Neither the professor who owns the deck nor a creator, and not the
+      // SQL editor either (`owner` has no auth.uid() and bypasses RLS).
+      const writers = [
+        (sql, params) => q(PAT, sql, params),
+        (sql, params) => q(CAROL, sql, params),
+        owner,
+      ];
+      for (const write of writers)
+        for (const [held, heldOn] of [
+          [today, TODAY],
+          [past, PAST],
+        ]) {
+          await expect(
+            write("delete from lecture_sessions where id = $1", [held.id])
+          ).rejects.toThrow(/lecture_held/);
+          // Forward (which would unlock the deck), back, or onto today.
+          for (const day of [SOON, LATER, PAST, TODAY].filter(
+            (d) => d !== heldOn
+          ))
+            await expect(
+              write("update lecture_sessions set held_on = $2 where id = $1", [
+                held.id,
+                day,
+              ]),
+              day
+            ).rejects.toThrow(/lecture_held/);
+        }
+      // By hand, a held lecture can't be handed to another deck either.
+      const other = await publishedDeck("other-deck");
       await expect(
-        q(CAROL, "update decks set title = 'x' where id = $1", [deck.id])
+        owner("update lecture_sessions set deck_id = $2 where id = $1", [
+          today.id,
+          other.id,
+        ])
+      ).rejects.toThrow(/lecture_held/);
+
+      // The error says which day and why.
+      const refused = await q(
+        PAT,
+        "delete from lecture_sessions where id = $1",
+        [past.id]
+      ).catch((e) => e);
+      expect(refused.code).toBe("P0001");
+      expect(refused.message).toBe("lecture_held");
+      expect(refused.detail).toBe(`Held on ${PAST}.`);
+      expect(refused.hint).toMatch(/students' notes belong to it/);
+
+      // Nothing moved: both lectures, both notes, and the deck still locked.
+      expect(
+        await owner(
+          "select title, held_on::text from lecture_sessions where deck_id = $1 order by held_on",
+          [deck.id]
+        )
+      ).toEqual([
+        { title: "Week 2", held_on: PAST },
+        { title: "Week 3", held_on: TODAY },
+      ]);
+      expect(
+        await owner("select content from lecture_notes order by content")
+      ).toEqual([
+        { content: "Rods saturate" },
+        { content: "Three cone types" },
+      ]);
+      expect(await taughtOn(PAT, deck.id)).toBe(PAST);
+      await expect(
+        q(PAT, "delete from decks where id = $1", [deck.id])
       ).rejects.toThrow(/deck_locked/);
-      await q(CAROL, "delete from lecture_sessions where id = $1", [held.id]);
-      expect(await taughtOn(CAROL, deck.id)).toBeNull();
-      await q(CAROL, "delete from decks where id = $1", [deck.id]);
+
+      // Its title can still be corrected, and the same date written again
+      // (a form that sends every field) is no change.
+      expect(
+        await q(
+          PAT,
+          "update lecture_sessions set title = 'Week 3: rods', held_on = $2 where id = $1 returning title, held_on::text",
+          [today.id, TODAY]
+        )
+      ).toEqual([{ title: "Week 3: rods", held_on: TODAY }]);
+      expect((await myNotes(BOB))[0]).toMatchObject({
+        content: "Rods saturate",
+        lecture_title: "Week 3: rods",
+        held_on: TODAY,
+      });
+
+      // A student's own notes are still theirs to delete, and to clear.
+      expect(
+        await q(BOB, "delete from lecture_notes returning content")
+      ).toEqual([{ content: "Rods saturate" }]);
+      await saveNote(SUE, past.share_token, "intro", "   ");
+      expect(
+        await owner("select count(*)::int as n from lecture_notes")
+      ).toEqual([{ n: 0 }]);
+    }, 60000);
+
+    it("leaves a lecture that hasn't been held free: rename, move, delete", async () => {
+      await setup();
+      const deck = await publishedDeck("pats-deck", SLIDES, PAT);
+      const soon = await createSession(PAT, deck.id, "Week 4", SOON);
+      const later = await createSession(PAT, deck.id, "Week 5", LATER);
+      // Notes can be taken before class; they go with a cancelled lecture.
+      await saveNote(BOB, later.share_token, "rods", "Before class");
+
+      expect(
+        await q(
+          PAT,
+          "update lecture_sessions set title = 'Week 4 (moved)', held_on = $2 where id = $1 returning title, held_on::text",
+          [soon.id, LATER]
+        )
+      ).toEqual([{ title: "Week 4 (moved)", held_on: LATER }]);
+      expect(
+        await q(
+          PAT,
+          "delete from lecture_sessions where id = $1 returning id",
+          [later.id]
+        )
+      ).toHaveLength(1);
+      expect(
+        await owner("select count(*)::int as n from lecture_notes")
+      ).toEqual([{ n: 0 }]);
+      expect(await taughtOn(PAT, deck.id)).toBeNull();
+
+      // Moved onto today it is held: from then on it stays, and so does
+      // the deck.
+      await q(PAT, "update lecture_sessions set held_on = $2 where id = $1", [
+        soon.id,
+        TODAY,
+      ]);
+      expect(await taughtOn(PAT, deck.id)).toBe(TODAY);
+      for (const sql of [
+        "delete from lecture_sessions where id = $1",
+        `update lecture_sessions set held_on = '${SOON}' where id = $1`,
+      ])
+        await expect(q(PAT, sql, [soon.id]), sql).rejects.toThrow(
+          /lecture_held/
+        );
+
+      // An untaught deck still goes, and takes its future lectures along.
+      const untaught = await publishedDeck("untaught", SLIDES, PAT);
+      await createSession(PAT, untaught.id, "Next term", LATER);
+      await q(PAT, "delete from decks where id = $1", [untaught.id]);
+      expect(
+        await owner(
+          "select count(*)::int as n from lecture_sessions where deck_id = $1",
+          [untaught.id]
+        )
+      ).toEqual([{ n: 0 }]);
     }, 60000);
 
     it("gives a professor their own decks, and nobody else's", async () => {
@@ -973,11 +1099,13 @@ describe.skipIf(!harness)(
       });
       expect((await lecture(BOB, s.share_token)).notes).toHaveLength(1);
 
-      // Deleting the session itself takes its notes with it.
-      await q(CAROL, "delete from lecture_sessions where id = $1", [s.id]);
+      // Nor can the session be deleted, so the note outlives every route.
+      await expect(
+        q(CAROL, "delete from lecture_sessions where id = $1", [s.id])
+      ).rejects.toThrow(/lecture_held/);
       expect(
         await owner("select count(*)::int as n from lecture_notes")
-      ).toEqual([{ n: 0 }]);
+      ).toEqual([{ n: 1 }]);
     }, 60000);
 
     it("fails the push if a later change opens the notes or the decks", async () => {

@@ -3,7 +3,8 @@
  * links to the deck's published slides, for students. The same lecture
  * given twice is two links. From the day of its first lecture the deck is
  * locked (OPENBRAIN-65); the dialog warns before a lecture dated today or
- * earlier is made. The story creates and deletes in memory
+ * earlier is made. A held lecture is permanent: it has no Delete, and a
+ * line under the list says why. The story creates and deletes in memory
  * (src/stories/lectureFixtures.js). The dialog teleports to <body>; the
  * story keeps a button that reopens it.
  */
@@ -11,7 +12,22 @@ import { ref } from "vue";
 import DeckLecturesDialog from "../DeckLecturesDialog.vue";
 import { Button } from "@/components/dashboard/shared";
 import { SHARE_ROWS, creatorParameters } from "@/stories/deckFixtures.js";
-import { lectureSessionsSource } from "@/stories/lectureFixtures.js";
+import { todayIso } from "@/composables/useLectureSessions";
+import {
+  LECTURE_SESSIONS,
+  lectureSessionsSource,
+} from "@/stories/lectureFixtures.js";
+
+// One lecture held today and one a week away, whatever day the story runs.
+const inDays = (n) => {
+  const day = new Date();
+  day.setDate(day.getDate() + n);
+  return todayIso(day);
+};
+const heldAndUpcoming = () => [
+  { ...LECTURE_SESSIONS[0], held_on: inDays(7) },
+  { ...LECTURE_SESSIONS[1], held_on: inDays(0) },
+];
 
 const render =
   (row, sourceOptions, lockedOn = null) =>
@@ -67,6 +83,15 @@ export default {
 
 /** A published deck taught twice: two dated links. */
 export const TwoSessions = { render: render(SHARE_ROWS.pinned) };
+
+/**
+ * One lecture held today, one next week. Only next week's can be deleted:
+ * students' notes belong to a held lecture.
+ */
+export const HeldAndUpcoming = {
+  render: (args) =>
+    render(SHARE_ROWS.pinned, { sessions: heldAndUpcoming() }, inDays(0))(args),
+};
 
 /** Taught on 3 Dec: the deck is locked, and still takes more lectures. */
 export const DeckLocked = {

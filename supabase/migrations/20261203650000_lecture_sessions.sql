@@ -12,6 +12,11 @@
 --                   only by create_lecture_session(); title and date can be
 --                   edited, the deck and the token cannot. Deleting a deck
 --                   deletes its sessions, which only an untaught deck allows.
+--                   A held session (held_on today or earlier) is permanent:
+--                   it cannot be deleted or moved to another day, only
+--                   renamed. Students' notes belong to it, and it is what
+--                   keeps its deck locked. Trigger lecture_sessions_guard
+--                   refuses with `lecture_held`, in the SQL editor too.
 -- lecture_notes     One note per reader, session and slide. Owner-only: the
 --                   teacher cannot read them. Each note keeps its own chapter
 --                   anchor (module, section, paragraph), copied from the
@@ -28,7 +33,8 @@
 --
 -- A lecture link works while its deck is published, and for good once the
 -- lecture has been held (a taught deck may be unpublished or archived; the
--- lecture stays a record). Deleting a session deletes its notes.
+-- lecture stays a record). Deleting a session deletes its notes, so only a
+-- session that has not been held yet can be deleted.
 --
 -- "Today" is the book's home date, lecture_today() (Montreal): a lecture
 -- dated tomorrow must not lock its deck the evening before because UTC has
@@ -117,6 +123,46 @@ as $$
    where s.deck_id = p_deck_id and s.held_on <= public.lecture_today()
 $$;
 revoke all on function public.deck_first_taught(uuid) from public, anon, authenticated;
+
+-- ── a held lecture is permanent ────────────────────────────────────────────
+-- Deleting a held session would cascade away every student's notes on it,
+-- and deleting or re-dating it would unlock a deck that has been taught. So
+-- from its day on a session keeps its date and its deck and cannot be
+-- deleted; its title can still be corrected. A session not yet held is free:
+-- it can be renamed, moved (moving it to today or earlier holds it) and
+-- deleted, by hand or with its untaught deck.
+--
+-- SECURITY DEFINER because lecture_today() is not granted to the API roles.
+-- Like decks_guard it holds for every writer, the SQL editor included: to
+-- remove a held lecture by hand, disable the trigger first.
+create or replace function public.lecture_sessions_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if old.held_on > public.lecture_today() then
+    if tg_op = 'DELETE' then return old; end if;
+    return new;
+  end if;
+  if tg_op = 'DELETE'
+     or new.held_on is distinct from old.held_on
+     or new.deck_id is distinct from old.deck_id then
+    raise exception 'lecture_held'
+      using errcode = 'P0001',
+            detail = format('Held on %s.', old.held_on),
+            hint = 'A held lecture can''t be deleted or moved: students'' notes belong to it.';
+  end if;
+  return new;
+end;
+$$;
+-- A trigger function is never called directly; nobody needs EXECUTE on it.
+revoke all on function public.lecture_sessions_guard() from public, anon, authenticated;
+
+drop trigger if exists lecture_sessions_guard on public.lecture_sessions;
+create trigger lecture_sessions_guard before update or delete on public.lecture_sessions
+  for each row execute function public.lecture_sessions_guard();
 
 -- ── RLS ────────────────────────────────────────────────────────────────────
 alter table public.lecture_sessions enable row level security;
@@ -377,6 +423,12 @@ begin
      or has_table_privilege('authenticated', 'public.lecture_notes', 'update')
      or has_table_privilege('authenticated', 'public.lecture_sessions', 'insert') then
     raise exception 'lectures: a table is open to a role that must go through the functions';
+  end if;
+  if not exists (select 1 from pg_trigger
+                  where tgrelid = 'public.lecture_sessions'::regclass
+                    and tgname = 'lecture_sessions_guard'
+                    and not tgisinternal and tgenabled <> 'D') then
+    raise exception 'lectures: the held-lecture trigger is missing';
   end if;
   if not has_function_privilege('anon', 'public.get_lecture(text)', 'execute') then
     raise exception 'lectures: anon cannot open a lecture link';

@@ -9,6 +9,12 @@
 // lecture always shows what was taught. The dialog says so before a lecture
 // dated today or earlier is made; a locked deck still takes more lectures.
 //
+// A held lecture (dated today or earlier) is permanent: students' notes
+// belong to it, so it has no Delete, and the database refuses one anyway
+// (`lecture_held`). There is no date field on a lecture already made, held
+// or not: a lecture still to come that is on the wrong day is deleted and
+// made again.
+//
 // `source` is useLectureSessions() by default; stories and tests pass their
 // own so nothing asks the network.
 import { computed, ref, watch } from "vue";
@@ -18,7 +24,9 @@ import {
   ConfirmDialog,
 } from "@/components/dashboard/shared";
 import {
+  HELD_LECTURE_MESSAGE,
   formatLectureDate,
+  lectureHeld,
   lectureUrl,
   todayIso,
   useLectureSessions,
@@ -78,13 +86,12 @@ const taughtOn = computed(() => {
   return held[0] || null;
 });
 
-// Today or earlier: making this lecture locks the deck.
-const locksDeck = computed(
-  () =>
-    !taughtOn.value &&
-    /^\d{4}-\d{2}-\d{2}$/.test(heldOn.value) &&
-    heldOn.value <= todayIso()
-);
+// Today or earlier: this lecture is held from the moment it is made. It
+// can't be deleted or moved afterwards, and the first one locks the deck.
+const heldAtOnce = computed(() => lectureHeld({ held_on: heldOn.value }));
+const locksDeck = computed(() => !taughtOn.value && heldAtOnce.value);
+
+const anyHeld = computed(() => sessions.value.some((s) => lectureHeld(s)));
 
 const canCreate = computed(
   () =>
@@ -208,7 +215,16 @@ useDialogFocus(
           data-testid="lec-locks"
         >
           This date is today or earlier, so creating the lecture locks the deck:
-          its slides can't be edited, published or deleted after that.
+          its slides can't be edited, published or deleted after that, and the
+          lecture itself can't be deleted or moved.
+        </p>
+        <p
+          v-else-if="published && heldAtOnce"
+          class="deck-ed-desc lec__hint"
+          data-testid="lec-permanent"
+        >
+          This date is today or earlier: once created, the lecture can't be
+          deleted or moved.
         </p>
       </form>
 
@@ -236,7 +252,12 @@ useDialogFocus(
           None yet. Give the lecture a title and a date above.
         </p>
         <ul v-else class="lec__sessions">
-          <li v-for="s in sessions" :key="s.id" class="lec__session">
+          <li
+            v-for="s in sessions"
+            :key="s.id"
+            class="lec__session"
+            :data-held="lectureHeld(s) ? '' : undefined"
+          >
             <div class="lec__session-head">
               <span class="lec__session-title">{{ s.title }}</span>
               <span class="lec__session-date">{{
@@ -263,6 +284,7 @@ useDialogFocus(
                 >Open</a
               >
               <Button
+                v-if="!lectureHeld(s)"
                 variant="ghost"
                 size="sm"
                 :disabled="busy"
@@ -273,6 +295,9 @@ useDialogFocus(
             </div>
           </li>
         </ul>
+        <p v-if="anyHeld" class="deck-ed-desc lec__held" data-testid="lec-held">
+          {{ HELD_LECTURE_MESSAGE }}
+        </p>
       </section>
     </div>
 
@@ -290,7 +315,7 @@ useDialogFocus(
     @confirm="confirmDelete"
     @cancel="deleting = null"
   >
-    The link stops working, and the notes students took on
+    The link stops working, and any notes students have already taken on
     {{ deleting?.title }} ({{ formatLectureDate(deleting?.held_on) }}) are
     deleted with it, in the chapter too. This can't be undone.
   </ConfirmDialog>
@@ -380,6 +405,9 @@ useDialogFocus(
 }
 .lec__open {
   font-size: var(--ui-size-13);
+}
+.lec__held {
+  margin: 0;
 }
 
 @media (max-width: 639px) {

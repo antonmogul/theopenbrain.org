@@ -12,8 +12,10 @@ import { isMissingTable } from "@/composables/useDecks";
  * Rows live in public.lecture_sessions
  * (supabase/migrations/20261203650000_lecture_sessions.sql): a creator, or
  * the professor who owns the deck, reads, renames, re-dates and deletes
- * them; making one goes through create_lecture_session(). Deleting the only
- * held session unlocks the deck. Until that migration is pushed
+ * them; making one goes through create_lecture_session(). A held lecture
+ * (dated today or earlier) is permanent: the database refuses to delete or
+ * re-date it (`lecture_held`), because students' notes belong to it and it
+ * is what keeps its deck locked. Until that migration is pushed
  * the table is missing: `missingTable` says so and the dialog asks for
  * `supabase db push` instead of offering a retry.
  */
@@ -22,10 +24,14 @@ const COLUMNS = "id,deck_id,title,held_on,share_token,created_at";
 export const MISSING_LECTURES_MESSAGE =
   "Lectures need a database update. Run `supabase db push` for 20261203650000_lecture_sessions.sql.";
 
+export const HELD_LECTURE_MESSAGE =
+  "Held lectures can't be deleted or moved, because students' notes belong to them.";
+
 /** A user-facing sentence for a failed lecture request. */
 export function lectureErrorMessage(err, fallback = "That didn't work.") {
   const body = String(err?.response || err?.message || "");
   if (isMissingTable(err)) return MISSING_LECTURES_MESSAGE;
+  if (/lecture_held/.test(body)) return HELD_LECTURE_MESSAGE;
   if (/deck_not_published/.test(body))
     return "Publish the deck first: a lecture shows the published slides.";
   if (/lecture_sessions_title_check/.test(body))
@@ -41,6 +47,17 @@ export function lectureErrorMessage(err, fallback = "That didn't work.") {
 export function todayIso(now = new Date()) {
   const pad = (n) => String(n).padStart(2, "0");
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+/**
+ * Has this lecture been held: is its date today or earlier? The database
+ * decides by Montreal's date (lecture_today()), so near midnight elsewhere
+ * the two can differ for a few hours; the database's answer is the one that
+ * holds, and its refusal reads the same as the dialog's line.
+ */
+export function lectureHeld(session, today = todayIso()) {
+  const day = String(session?.held_on ?? "").slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= today;
 }
 
 /** "3 Dec 2026" from a YYYY-MM-DD date, read as a calendar day (no zone shift). */
@@ -131,7 +148,7 @@ export function useLectureSessions() {
     }, "The lecture couldn't be created.");
   }
 
-  /** Delete a session; its students' notes go with it. */
+  /** Delete a session that hasn't been held; any notes on it go with it. */
   function remove(id) {
     return write(async () => {
       const rows = await authedRequest(`lecture_sessions?id=eq.${id}`, {

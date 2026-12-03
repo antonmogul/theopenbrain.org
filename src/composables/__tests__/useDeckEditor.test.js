@@ -905,7 +905,7 @@ describe("useDeckEditor: a deck that has been taught (OPENBRAIN-65)", () => {
     expect(ed.saveError.value).toBeNull();
   });
 
-  it("checks again on request: a lecture made today locks, deleting it unlocks", async () => {
+  it("checks again on request: a lecture made today locks, and it follows the database if the lock is lifted by hand", async () => {
     const ed = await editor();
     taughtOn = "2026-12-03";
     expect(await ed.checkLock()).toBe("2026-12-03");

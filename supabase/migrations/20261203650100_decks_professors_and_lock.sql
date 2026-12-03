@@ -18,8 +18,9 @@
 --    archiving and restoring, unpublishing, a new share link, /deck, and more
 --    lecture sessions. To change the content the teacher duplicates the deck
 --    (a duplicate has no sessions) and gives the next lectures from the copy.
---    The lock follows the sessions: deleting the only held session, or moving
---    its date to the future, unlocks the deck.
+--    The lock is for good: a held session cannot be deleted or re-dated
+--    (lecture_sessions_guard, 20261203650000_lecture_sessions.sql), so a
+--    taught deck stays taught.
 --
 --    deck_taught_on(deck) is what the editor asks to open a locked deck
 --    read-only: the date of the first held lecture, or null.

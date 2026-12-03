@@ -247,6 +247,14 @@ function rest(route, url, req, user) {
     const owned = (s2) => mine(decks.find((d) => d.id === s2.deck_id) || {});
     if (method === "DELETE") {
       const i = sessions.findIndex((s2) => s2.id === id && owned(s2));
+      // A held lecture is permanent (trigger lecture_sessions_guard).
+      if (i >= 0 && sessions[i].held_on <= TODAY)
+        return error(route, 400, {
+          code: "P0001",
+          message: "lecture_held",
+          details: `Held on ${sessions[i].held_on}.`,
+          hint: "A held lecture can't be deleted or moved: students' notes belong to it.",
+        });
       const gone = i >= 0 ? sessions.splice(i, 1) : [];
       for (let n = notes.length - 1; n >= 0; n -= 1)
         if (notes[n].session_id === id) notes.splice(n, 1);
@@ -551,6 +559,20 @@ try {
       await page.getByTestId("lec-locks").waitFor();
       await page.getByTestId("lec-create").click();
       await page.locator(".lec__session").nth(1).waitFor();
+      // Today's lecture is held: no Delete, and the dialog says why. Next
+      // week's can still be deleted.
+      const rows = page.locator(".lec__session");
+      const deletes = (row) => row.getByRole("button", { name: /^Delete / });
+      assert.equal(await deletes(rows.nth(0)).count(), 1, "next week: Delete");
+      assert.equal(await deletes(rows.nth(1)).count(), 0, "today: no Delete");
+      assert.equal(
+        (await page.getByTestId("lec-held").textContent()).trim(),
+        "Held lectures can't be deleted or moved, because students' notes belong to them."
+      );
+      assert.equal(
+        await page.locator(".lec__session input[type=date]").count(),
+        0
+      );
       await shot(page, `03-lectures-dialog-${size}`);
       assert.equal(sessions.length, 2);
       assert.equal(taughtOn(deck.id), TODAY);

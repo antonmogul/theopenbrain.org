@@ -13,6 +13,10 @@ import DeckShareDialog from "../DeckShareDialog.vue";
 import DeckLecturesDialog from "../DeckLecturesDialog.vue";
 import { SHARE_ROWS } from "@/stories/deckFixtures.js";
 import { lectureSessionsSource } from "@/stories/lectureFixtures.js";
+import {
+  lectureErrorMessage,
+  todayIso,
+} from "@/composables/useLectureSessions";
 
 let wrapper;
 afterEach(() => {
@@ -232,5 +236,107 @@ describe("DeckLecturesDialog (OPENBRAIN-65)", () => {
     await w.find('[data-testid="lec-create"]').trigger("click");
     await flushPromises();
     expect(w.findAll(".lec__session")).toHaveLength(3);
+  });
+
+  describe("held lectures", () => {
+    const session = (id, title, held_on) => ({
+      id,
+      deck_id: SHARE_ROWS.published.id,
+      title,
+      held_on,
+      share_token: id.padEnd(32, "0"),
+      created_at: "2020-01-01T09:00:00Z",
+    });
+    const HELD = session("a1", "Held last year", "2020-01-01");
+    const TODAY = session("a2", "Held today", todayIso());
+    const COMING = session("a3", "Still to come", "2999-01-01");
+    const deleteButton = (row) =>
+      row.findAll("button").find((b) => b.text() === "Delete");
+
+    it("have no Delete and no date field, and a line says why", async () => {
+      const w = mountLectures({}, { sessions: [COMING, TODAY, HELD] });
+      await flushPromises();
+      const [coming, today, held] = w.findAll(".lec__session");
+      expect(deleteButton(coming)).toBeTruthy();
+      expect(deleteButton(today)).toBeUndefined();
+      expect(deleteButton(held)).toBeUndefined();
+      expect(coming.attributes("data-held")).toBeUndefined();
+      expect(today.attributes("data-held")).toBe("");
+      expect(held.attributes("data-held")).toBe("");
+      // Copy and Open stay: a held lecture's link still works.
+      expect(held.text()).toContain("Copy");
+      expect(held.find("a").attributes("href")).toContain(HELD.share_token);
+      // The only date field is the new lecture's.
+      expect(w.findAll('input[type="date"]')).toHaveLength(1);
+      expect(w.find(".lec__session input[type='date']").exists()).toBe(false);
+      expect(w.find('[data-testid="lec-held"]').text()).toBe(
+        "Held lectures can't be deleted or moved, because students' notes belong to them."
+      );
+    });
+
+    it("say nothing when every lecture is still to come, and those can be deleted", async () => {
+      const w = mountLectures({}, { sessions: [COMING] });
+      await flushPromises();
+      expect(w.find('[data-testid="lec-held"]').exists()).toBe(false);
+      await deleteButton(w.find(".lec__session")).trigger("click");
+      await flushPromises();
+      const confirm = wrapper
+        .findAll("button")
+        .find((b) => b.text() === "Delete lecture");
+      await confirm.trigger("click");
+      await flushPromises();
+      expect(w.findAll(".lec__session")).toHaveLength(0);
+    });
+
+    it("warn before one is made: it can't be deleted or moved afterwards", async () => {
+      // The first one also locks the deck, and says both.
+      const fresh = mountLectures();
+      await flushPromises();
+      expect(fresh.find('[data-testid="lec-locks"]').text()).toMatch(
+        /locks the deck.*can't be deleted or moved/s
+      );
+      expect(fresh.find('[data-testid="lec-permanent"]').exists()).toBe(false);
+      fresh.unmount();
+
+      // On a deck already taught there is only the lecture to warn about.
+      const w = mountLectures({ lockedOn: "2020-01-01" }, { sessions: [HELD] });
+      await flushPromises();
+      expect(w.find('[data-testid="lec-locks"]').exists()).toBe(false);
+      expect(w.find('[data-testid="lec-permanent"]').text()).toMatch(
+        /can't be\s+deleted or moved/
+      );
+      await w.find("#lec-date").setValue("2999-01-01");
+      expect(w.find('[data-testid="lec-permanent"]').exists()).toBe(false);
+    });
+
+    it("show the database's refusal when one is deleted after all", async () => {
+      // Listed as still to come by this browser's date, held by Montreal's.
+      const source = lectureSessionsSource({ sessions: [COMING] });
+      source.remove = async () => {
+        source.error.value = lectureErrorMessage({
+          status: 400,
+          response:
+            '{"code":"P0001","message":"lecture_held","details":"Held on 2026-12-03."}',
+        });
+        return null;
+      };
+      wrapper = mount(DeckLecturesDialog, {
+        props: { open: true, deck: SHARE_ROWS.published, source },
+        attachTo: document.body,
+        global: { stubs: { teleport: true } },
+      });
+      await flushPromises();
+      await deleteButton(wrapper.find(".lec__session")).trigger("click");
+      await flushPromises();
+      await wrapper
+        .findAll("button")
+        .find((b) => b.text() === "Delete lecture")
+        .trigger("click");
+      await flushPromises();
+      expect(wrapper.findAll(".lec__session")).toHaveLength(1);
+      expect(wrapper.find('[role="alert"]').text()).toBe(
+        "Held lectures can't be deleted or moved, because students' notes belong to them."
+      );
+    });
   });
 });
