@@ -8,6 +8,9 @@ const fixture = JSON.parse(
     "utf8"
   )
 );
+const boxCount = fixture.sections.filter((s) =>
+  s.slug.startsWith("box-")
+).length;
 const base = process.env.STORYBOOK_URL || "http://127.0.0.1:6010";
 const out =
   process.env.RAIL_FIXTURE_OUT ||
@@ -52,7 +55,7 @@ for (const { width, run } of Array.from({ length: repeat }, (_, index) =>
   await page.goto(
     `${base}/iframe.html?id=chapter-retina-full-reader--rail-boxes&viewMode=story`
   );
-  await expect(page.locator("[data-rail-scroller]")).toHaveCount(7, {
+  await expect(page.locator("[data-rail-scroller]")).toHaveCount(boxCount, {
     timeout: 60000,
   });
   await page.waitForTimeout(1500);
@@ -98,7 +101,7 @@ for (const { width, run } of Array.from({ length: repeat }, (_, index) =>
     expect(placement.immediate, box.slug).toBe(true);
   }
   const boxes = page.locator(".bx");
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < boxCount; i++) {
     const box = boxes.nth(i),
       track = box.locator("[data-rail-scroller]");
     await expect(track).toHaveAttribute(
