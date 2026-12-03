@@ -10,10 +10,24 @@
  * between blocks inserts text, a heading, a quote, a list, an image from
  * the library, or a widget. Every change saves straight to the chapter with
  * Undo; on a published chapter the first change asks once.
+ *
+ * Text that is typed and not saved is never dropped silently
+ * (OPENBRAIN-67): leaving an edited block, the page or the tab asks first,
+ * and a block that changed somewhere else since the page loaded is not
+ * saved over without the editor choosing.
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { useRoute } from "vue-router";
-import { useChapterEditor } from "@/composables/useChapterEditor";
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import {
+  matchedRouteKey,
+  onBeforeRouteLeave,
+  useRoute,
+  useRouter,
+} from "vue-router";
+import {
+  SaveConflict,
+  blocksToPlainText,
+  useChapterEditor,
+} from "@/composables/useChapterEditor";
 import BlockPreview from "@/components/chapterEditor/BlockPreview.vue";
 import ParagraphEditor from "@/components/chapterEditor/ParagraphEditor.vue";
 import InsertMenu from "@/components/chapterEditor/InsertMenu.vue";
@@ -56,6 +70,7 @@ import {
 } from "@/components/dashboard/shared";
 
 const route = useRoute();
+const router = useRouter();
 const ed = useChapterEditor(route.params.slug);
 
 const editingId = ref(null);
@@ -105,30 +120,126 @@ async function attempt(fn, done) {
     return true;
   } catch (err) {
     console.error("Chapter editor:", err);
+    if (err instanceof SaveConflict) {
+      // A settings form has no text of its own to protect: show the newer
+      // block and let the editor make the small change again.
+      ed.adoptStored(err.theirs);
+      showToast(
+        "This block was changed somewhere else, so that wasn't saved. It now shows the newer version: make your change again.",
+        { error: true }
+      );
+      return false;
+    }
     showToast(err.message || "Couldn't save. Try again.", { error: true });
     return false;
   }
 }
 
+// ---- unsaved text (OPENBRAIN-67) ----
+// `editDirty` follows the open block's editor, `detailsDirty` the title /
+// subtitle / authors form. `pendingDiscard` is what the editor asked to do
+// while a block had unsaved changes; it runs once they agree to lose them.
+const editDirty = ref(false);
+const detailsDirty = ref(false);
+const pendingDiscard = ref(null);
+watch(editingId, () => (editDirty.value = false));
+const hasUnsaved = computed(
+  () => (!!editingId.value && editDirty.value) || detailsDirty.value
+);
+
+function leaveEdit(next) {
+  if (editingId.value && editDirty.value) pendingDiscard.value = next;
+  else next();
+}
+function confirmDiscard() {
+  const next = pendingDiscard.value;
+  pendingDiscard.value = null;
+  editDirty.value = false;
+  editingId.value = null;
+  next?.();
+}
+function cancelEdit() {
+  leaveEdit(() => (editingId.value = null));
+}
+
+// Closing the tab or reloading: the browser's own "Leave site?" question.
+function warnUnload(event) {
+  if (!hasUnsaved.value) return;
+  event.preventDefault();
+  event.returnValue = "";
+}
+// Any link out of the editor (the back link, the browser's Back button). The
+// guard needs the page to be a route: a story renders it without a router
+// view.
+let leaving = false;
+if (inject(matchedRouteKey, null)?.value)
+  onBeforeRouteLeave((to) => {
+    if (leaving || !hasUnsaved.value) return true;
+    pendingDiscard.value = () => {
+      leaving = true;
+      router.push(to.fullPath);
+    };
+    return false;
+  });
+
 // ---- editing a block ----
 function startEdit(p) {
   if (editingId.value === p.id) return;
-  whenLive(() => {
-    pendingInsert.value = null;
-    editError.value = "";
-    editingId.value = p.id;
-  });
+  leaveEdit(() =>
+    whenLive(() => {
+      pendingInsert.value = null;
+      editError.value = "";
+      editingId.value = p.id;
+    })
+  );
 }
 
-async function save(p, blocks) {
+// A block whose text changed somewhere else after this page loaded it:
+// { paragraph, blocks (mine), theirs (the stored row) }. Nothing is written
+// until the editor picks a side.
+const conflict = ref(null);
+const plain = (blocks) => blocksToPlainText(blocks || []);
+
+async function save(p, blocks, { overwrite = false } = {}) {
   editError.value = "";
   try {
-    await ed.saveBlocks(p.id, blocks, "Edit");
+    await ed.saveBlocks(p.id, blocks, "Edit", { overwrite });
+    conflict.value = null;
     editingId.value = null;
     showToast("Saved.", { undo: true });
   } catch (err) {
+    if (err instanceof SaveConflict) {
+      conflict.value = { paragraph: p, blocks, theirs: err.theirs };
+      return;
+    }
     console.error("Chapter editor save failed:", err);
+    conflict.value = null;
     editError.value = err.message || "Couldn't save. Try again.";
+  }
+}
+function saveMine() {
+  const c = conflict.value;
+  if (c) save(c.paragraph, c.blocks, { overwrite: true });
+}
+function useTheirs() {
+  ed.adoptStored(conflict.value.theirs);
+  conflict.value = null;
+  editDirty.value = false;
+  editingId.value = null;
+  showToast("Showing the newer version. Your changes were not saved.");
+}
+
+// A form stays open, with what was typed, until its save has gone through.
+const formBusy = ref(false);
+async function submitForm(form, fn, done) {
+  if (formBusy.value) return false;
+  formBusy.value = true;
+  try {
+    const ok = await attempt(fn, done);
+    if (ok) form.value = null;
+    return ok;
+  } finally {
+    formBusy.value = false;
   }
 }
 
@@ -192,9 +303,9 @@ async function saveVideo() {
   const f = videoForm.value;
   const youtubeId = videoId.value; // read before the form (its source) closes
   if (!youtubeId) return;
-  videoForm.value = null;
   const start = youTubeStart(f.url);
-  await attempt(
+  await submitForm(
+    videoForm,
     () =>
       ed.insertParagraph(f.sectionId, f.index, [
         {
@@ -211,6 +322,9 @@ async function saveVideo() {
 }
 
 function onInsert(sectionId, index, type) {
+  leaveEdit(() => insertNow(sectionId, index, type));
+}
+function insertNow(sectionId, index, type) {
   whenLive(() => {
     editingId.value = null;
     if (type === "video") {
@@ -625,6 +739,7 @@ watch(pendingAction, (now, before) => {
 onBeforeUnmount(() => {
   holds.dispose();
   colours.dispose();
+  window.removeEventListener("beforeunload", warnUnload);
 });
 
 async function onRemoveFigure() {
@@ -662,8 +777,8 @@ async function saveImage() {
         }
       : b
   );
-  imageForm.value = null;
-  await attempt(
+  await submitForm(
+    imageForm,
     () => ed.saveBlocks(p.id, blocks, "Image settings"),
     "Image updated."
   );
@@ -706,11 +821,18 @@ function startRename(sec) {
 }
 async function saveRename() {
   const r = renaming.value;
-  renaming.value = null;
+  if (!r) return;
   const title = r.title.trim();
   const current = ed.sections.value.find((x) => x.id === r.id)?.title;
-  if (!title || title === current) return;
-  await attempt(() => ed.renameSection(r.id, title), "Section renamed.");
+  if (!title || title === current) {
+    renaming.value = null;
+    return;
+  }
+  await submitForm(
+    renaming,
+    () => ed.renameSection(r.id, title),
+    "Section renamed."
+  );
 }
 function moveSec(sec, dir) {
   whenLive(() =>
@@ -746,10 +868,11 @@ function placeBox(box, parentId, anchorParagraphId) {
 }
 
 async function saveNewSection() {
+  if (!newSection.value) return;
   const { index, title, box } = newSection.value;
   if (!title.trim()) return;
-  newSection.value = null;
-  const created = await attempt(
+  const created = await submitForm(
+    newSection,
     () => ed.addSection(index, title.trim(), { box: !!box }),
     box ? "Breakout box added. Choose where it belongs." : "Section added."
   );
@@ -801,6 +924,7 @@ function excerpt(p) {
 }
 
 onMounted(async () => {
+  window.addEventListener("beforeunload", warnUnload);
   await ed.load();
   if (ed.module.value)
     document.title = `Edit · ${ed.module.value.title} · The Open Brain`;
@@ -899,6 +1023,7 @@ onMounted(async () => {
           :module="ed.module.value"
           :saving="ed.saving.value"
           @save="saveDetails"
+          @dirty="(d) => (detailsDirty = d)"
         />
 
         <section class="ce-cover" aria-label="Cover image">
@@ -983,7 +1108,11 @@ onMounted(async () => {
                 @keydown.esc="renaming = null"
                 @vue:mounted="({ el }) => el.focus()"
               />
-              <Button variant="solid" size="sm" @click="saveRename"
+              <Button
+                variant="solid"
+                size="sm"
+                :loading="formBusy"
+                @click="saveRename"
                 >Save</Button
               >
               <Button variant="ghost" size="sm" @click="renaming = null"
@@ -1119,7 +1248,8 @@ onMounted(async () => {
                   :saving="ed.saving.value"
                   :error="editError"
                   @save="(blocks) => save(p, blocks)"
-                  @cancel="editingId = null"
+                  @dirty="(d) => (editDirty = d)"
+                  @cancel="cancelEdit"
                 />
                 <p v-if="p.content?.explore" role="status">
                   Explore card copy cannot be edited here. It is kept unchanged
@@ -1347,6 +1477,7 @@ onMounted(async () => {
             variant="solid"
             size="sm"
             :disabled="!newSection.title.trim()"
+            :loading="formBusy"
             @click="saveNewSection"
             >{{ newSection.box ? "Add box" : "Add section" }}</Button
           >
@@ -1373,10 +1504,67 @@ onMounted(async () => {
       @update:model-value="(open) => !open && (pendingAction = null)"
       @confirm="confirmLive"
     >
-      <strong>{{ ed.module.value?.title }}</strong> is published, so saved
-      changes reach readers straight away. Each one can be undone. Drafts, which
-      hold changes back until you publish them, come in a later phase.
+      <strong>{{ ed.module.value?.title }}</strong> is published, so readers see
+      each change as soon as you save it. Every change can be undone.
     </ConfirmDialog>
+
+    <ConfirmDialog
+      :model-value="!!pendingDiscard"
+      title="Discard your changes?"
+      confirm-label="Discard changes"
+      cancel-label="Keep editing"
+      variant="warn"
+      data-testid="discard-dialog"
+      @update:model-value="(open) => !open && (pendingDiscard = null)"
+      @confirm="confirmDiscard"
+    >
+      What you changed here hasn't been saved. If you go on, it is lost.
+    </ConfirmDialog>
+
+    <BaseModal
+      :model-value="!!conflict"
+      title="This block was changed while you were editing"
+      size="lg"
+      @update:model-value="(open) => !open && (conflict = null)"
+      @close="conflict = null"
+    >
+      <div v-if="conflict" class="ce-conflict" data-testid="conflict-dialog">
+        <p>
+          Someone else, or another tab, saved a different version of this block
+          after you opened it. Nothing of yours has been saved yet.
+        </p>
+        <div class="ce-conflict-sides">
+          <section aria-label="The saved version">
+            <h4>Saved now (theirs)</h4>
+            <p>{{ plain(conflict.theirs.content?.blocks) }}</p>
+          </section>
+          <section aria-label="Your version">
+            <h4>Yours, not saved</h4>
+            <p>{{ plain(conflict.blocks) }}</p>
+          </section>
+        </div>
+      </div>
+      <template #footer>
+        <Button variant="ghost" size="sm" @click="conflict = null"
+          >Keep editing</Button
+        >
+        <Button
+          variant="outline"
+          size="sm"
+          data-testid="conflict-theirs"
+          @click="useTheirs"
+          >Use their version</Button
+        >
+        <Button
+          variant="solid"
+          size="sm"
+          :loading="ed.saving.value"
+          data-testid="conflict-mine"
+          @click="saveMine"
+          >Save mine anyway</Button
+        >
+      </template>
+    </BaseModal>
 
     <ConfirmDialog
       :model-value="!!pendingDelete"
@@ -1510,6 +1698,7 @@ onMounted(async () => {
           variant="solid"
           size="sm"
           :disabled="!videoId"
+          :loading="formBusy"
           @click="saveVideo"
           >Add video</Button
         >
@@ -1604,6 +1793,7 @@ onMounted(async () => {
           variant="solid"
           size="sm"
           :disabled="!imageForm?.alt.trim()"
+          :loading="formBusy"
           @click="saveImage"
           >Save</Button
         >
@@ -1709,14 +1899,6 @@ onMounted(async () => {
   gap: clamp(24px, 4vw, 64px);
   padding: 32px clamp(16px, 3vw, 40px) 120px;
 }
-@media (max-width: 900px) {
-  .ce-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .ce-toc {
-    display: none;
-  }
-}
 .ce-toc {
   position: sticky;
   top: 88px;
@@ -1725,6 +1907,16 @@ onMounted(async () => {
   gap: 2px;
   max-height: calc(100vh - 120px);
   overflow-y: auto;
+}
+/* After .ce-toc on purpose: placed before it, the base rule's `display: grid`
+   won and the section list covered the chapter on phones (OPENBRAIN-67). */
+@media (max-width: 900px) {
+  .ce-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ce-toc {
+    display: none;
+  }
 }
 .ce-toc-head {
   margin: 0 0 10px;
@@ -1965,6 +2157,18 @@ onMounted(async () => {
   opacity: 1;
   pointer-events: auto;
 }
+/* No hover on a touch screen, and a tap on the block opens its editor: the
+   toolbar is always there, in the flow above the block (OPENBRAIN-67). */
+@media (hover: none) {
+  .ce-tools {
+    position: static;
+    margin: 0 0 8px;
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+    box-shadow: none;
+  }
+}
 .ce-tools button {
   padding: 3px 9px;
   border: 0;
@@ -2047,6 +2251,11 @@ onMounted(async () => {
 .ce-section-head:hover .ce-sec-tools,
 .ce-section-head:focus-within .ce-sec-tools {
   opacity: 1;
+}
+@media (hover: none) {
+  .ce-sec-tools {
+    opacity: 1;
+  }
 }
 .ce-sec-tools button {
   padding: 3px 9px;
@@ -2179,5 +2388,49 @@ onMounted(async () => {
 .ce-toast-close {
   font-size: 1.125rem;
   opacity: 0.7;
+}
+
+/* The two versions of a block that was changed elsewhere, side by side. */
+.ce-conflict {
+  display: grid;
+  gap: 16px;
+  font-family: var(--font-body);
+  font-size: var(--ui-size-15);
+  line-height: 1.5;
+  color: rgb(var(--color-ink));
+}
+.ce-conflict p {
+  margin: 0;
+}
+.ce-conflict-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 640px) {
+  .ce-conflict-sides {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ce-conflict-sides section {
+  padding: 12px 14px;
+  border: 1px solid rgb(var(--color-line));
+  border-radius: var(--radius-control);
+  background: rgb(var(--color-bg));
+  max-height: 16rem;
+  overflow-y: auto;
+}
+.ce-conflict-sides h4 {
+  margin: 0 0 6px;
+  font-family: var(--font-mono);
+  font-size: var(--ui-size-11);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgb(var(--color-mute));
+}
+.ce-conflict-sides p {
+  font-size: var(--ui-size-14);
+  overflow-wrap: anywhere;
 }
 </style>

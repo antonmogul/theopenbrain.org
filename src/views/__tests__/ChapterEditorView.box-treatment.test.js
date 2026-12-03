@@ -11,6 +11,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, shallowMount } from "@vue/test-utils";
 
 vi.mock("vue-router", () => ({
+  matchedRouteKey: Symbol("matched route"),
+  onBeforeRouteLeave: () => {},
+  useRouter: () => ({ push: () => {} }),
   useRoute: () => ({
     params: { slug: "foundations-of-neuroscience" },
     query: {},

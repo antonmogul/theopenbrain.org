@@ -10,6 +10,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DOMWrapper, flushPromises, shallowMount } from "@vue/test-utils";
 
 vi.mock("vue-router", () => ({
+  matchedRouteKey: Symbol("matched route"),
+  onBeforeRouteLeave: () => {},
+  useRouter: () => ({ push: () => {} }),
   useRoute: () => ({ params: { slug: "attention" }, query: {} }),
 }));
 vi.mock("@/services/api/client", async (importOriginal) => ({
