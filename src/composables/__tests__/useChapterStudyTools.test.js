@@ -62,8 +62,6 @@ describe("useChapterStudyTools", () => {
         return counts;
       }
       if (endpoint.startsWith("quizzes?module_id")) return quizzes;
-      if (endpoint.startsWith("quizzes?id=in"))
-        return [{ id: "q1", quiz_questions: [{ count: 7 }] }];
       return cards;
     });
   const asked = (start) =>
@@ -112,19 +110,6 @@ describe("useChapterStudyTools", () => {
     const { quiz } = useChapterStudyTools("m1");
     await flushPromises();
     expect(quiz.value).toMatchObject({ id: "q1", questionCount: 0 });
-  });
-
-  it("counts through the table until the migration is pushed", async () => {
-    serve({
-      quizzes: [{ id: "q1", title: "Check" }],
-      counts: Object.assign(new Error("API Error 404"), { status: 404 }),
-    });
-    const { quiz } = useChapterStudyTools("m1");
-    await flushPromises();
-    expect(asked("quizzes?id=in")).toEqual([
-      "quizzes?id=in.(q1)&select=id,quiz_questions(count)",
-    ]);
-    expect(quiz.value.questionCount).toBe(7);
   });
 
   it("offers nothing when a request fails", async () => {

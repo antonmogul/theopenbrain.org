@@ -1,8 +1,7 @@
 // OPENBRAIN-67: a quiz in progress is not lost by a stray click on the X or a
 // failed send, and a student can't open a quiz that is hidden from students.
 // OPENBRAIN-70: the database hands the quiz out without its answers and
-// grades it; the page reads and writes the tables itself only while those
-// functions are missing (before the migration is pushed).
+// grades it; the page never reads or writes the quiz tables itself.
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { ref } from "vue";
@@ -45,11 +44,6 @@ const QUIZ = {
   time_limit_minutes: null,
   quiz_questions: [QUESTION],
 };
-// What the old direct read returned: the answer with the question.
-const QUIZ_WITH_ANSWERS = {
-  ...QUIZ,
-  quiz_questions: [{ ...QUESTION, correct_answer: "Cones" }],
-};
 const RESULT = {
   attempt_id: "att-9",
   score: 100,
@@ -68,36 +62,18 @@ function apiError(status, body = '{"message":"x"}') {
   error.response = body;
   return error;
 }
-const missingFunction = () =>
-  apiError(404, '{"code":"PGRST202","message":"Could not find the function"}');
-
 /**
- * Answers every request the page makes. `pushed` says whether the migration
- * is in the database: true serves the functions, false answers them 404 and
- * serves the tables as they were. `fail` names the requests that reject.
+ * Answers every request the page makes: the database's functions, and a
+ * refusal for anything at the tables, where the page has no business.
+ * `fail` names the requests that reject.
  */
-function serve({
-  pushed = true,
-  quiz = QUIZ,
-  result = RESULT,
-  fail = () => false,
-} = {}) {
+function serve({ quiz = QUIZ, result = RESULT, fail = () => false } = {}) {
   authedRequest.mockImplementation(async (path, options = {}) => {
     const method = options.method || "GET";
     if (fail(path, method)) throw apiError(500);
-    if (path.startsWith("rpc/")) {
-      if (!pushed) throw missingFunction();
-      if (path.startsWith("rpc/get_quiz")) return quiz;
-      if (path === "rpc/submit_quiz") return result;
-      return [];
-    }
-    if (pushed) {
-      // The page has no business at the tables once the functions exist.
-      throw apiError(403, '{"code":"42501","message":"permission denied"}');
-    }
-    if (path.startsWith("quizzes?")) return quiz ? [QUIZ_WITH_ANSWERS] : [];
-    if (path === "quiz_attempts" && method === "POST") return [{ id: "att-1" }];
-    return [];
+    if (path.startsWith("rpc/get_quiz")) return quiz;
+    if (path === "rpc/submit_quiz") return result;
+    throw apiError(403, '{"code":"42501","message":"permission denied"}');
   });
 }
 
@@ -289,81 +265,29 @@ describe("QuizView", () => {
     expect(wrapper.findComponent(QuizResults).props("score")).toBe(100);
   });
 
-  // Merging deploys the page; the migration is pushed afterwards. Until then
-  // the functions answer 404 and the page works as it did.
-  describe("before the migration is pushed", () => {
-    it("reads the quiz from the table, visible ones only", async () => {
-      serve({ pushed: false, quiz: null });
-      const wrapper = await openQuiz();
-      const [[path]] = calls("GET", "quizzes?");
-      expect(path).toContain("is_published=eq.true");
-      expect(wrapper.text()).toContain("This quiz isn't available");
+  it("stays on the first page when the quiz can't start", async () => {
+    serve();
+    const wrapper = await openQuiz();
+    serve({ fail: (path) => path.startsWith("rpc/get_quiz") });
+    wrapper.findComponent(QuizIntro).vm.$emit("start");
+    await flushPromises();
+    expect(wrapper.findComponent(QuizIntro).exists()).toBe(true);
+    expect(wrapper.get('[role="alert"]').text()).toContain("didn't start");
+    expect(tableCalls()).toEqual([]);
+  });
+
+  it("grades and stores nothing itself, even if the function were missing", async () => {
+    serve();
+    const wrapper = await openQuiz();
+    await startAndAnswer(wrapper);
+    authedRequest.mockImplementation(async (path) => {
+      throw path === "rpc/submit_quiz"
+        ? apiError(404, '{"code":"PGRST202"}')
+        : apiError(403);
     });
-
-    it("grades in the page and stores the attempt itself", async () => {
-      serve({ pushed: false });
-      const wrapper = await openQuiz();
-      await startAndAnswer(wrapper);
-      expect(calls("POST", "quiz_attempts")).toHaveLength(1);
-      await handIn(wrapper);
-
-      expect(calls("POST", "quiz_answers")).toHaveLength(1);
-      expect(calls("PATCH", "quiz_attempts?id=eq.att-1")).toHaveLength(1);
-      expect(wrapper.findComponent(QuizResults).props()).toMatchObject({
-        score: 100,
-        passed: true,
-        correctCount: 1,
-      });
-    });
-
-    it("uses the database as soon as it can grade, even mid-quiz", async () => {
-      serve({ pushed: false });
-      const wrapper = await openQuiz();
-      await startAndAnswer(wrapper);
-
-      // The migration lands while the quiz is open.
-      serve({ result: { ...RESULT, score: 100 } });
-      await handIn(wrapper);
-      expect(calls("POST", "rpc/submit_quiz")).toHaveLength(1);
-      expect(calls("POST", "quiz_answers")).toEqual([]);
-      expect(wrapper.findComponent(QuizResults).props("score")).toBe(100);
-    });
-
-    it("keeps the answers when sending fails, and sends them once", async () => {
-      // The answers are stored, then saving the result fails.
-      serve({
-        pushed: false,
-        fail: (path, method) =>
-          method === "PATCH" && path.startsWith("quiz_attempts"),
-      });
-      const wrapper = await openQuiz();
-      await startAndAnswer(wrapper);
-      await handIn(wrapper);
-
-      const notice = wrapper.get('[data-testid="submit-failed"]');
-      expect(wrapper.findComponent(QuizQuestion).props("selectedAnswer")).toBe(
-        "Cones"
-      );
-
-      serve({ pushed: false });
-      await notice.get("button").trigger("click");
-      await flushPromises();
-
-      expect(calls("POST", "quiz_answers")).toHaveLength(1);
-      expect(calls("PATCH", "quiz_attempts")).toHaveLength(2);
-      expect(wrapper.findComponent(QuizResults).props("score")).toBe(100);
-    });
-
-    it("stays on the first page when the quiz can't start", async () => {
-      serve({
-        pushed: false,
-        fail: (path, method) => path === "quiz_attempts" && method === "POST",
-      });
-      const wrapper = await openQuiz();
-      wrapper.findComponent(QuizIntro).vm.$emit("start");
-      await flushPromises();
-      expect(wrapper.findComponent(QuizIntro).exists()).toBe(true);
-      expect(wrapper.get('[role="alert"]').text()).toContain("didn't start");
-    });
+    await handIn(wrapper);
+    expect(wrapper.find('[data-testid="submit-failed"]').exists()).toBe(true);
+    expect(wrapper.findComponent(QuizResults).exists()).toBe(false);
+    expect(tableCalls()).toEqual([]);
   });
 });

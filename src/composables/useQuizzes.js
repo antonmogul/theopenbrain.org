@@ -22,11 +22,6 @@ export function useQuizzes() {
   const timeRemaining = ref(0);
   const quizStartTime = ref(null);
   const timerInterval = ref(null);
-  // The attempt whose answers are already stored (see submitQuiz).
-  let answersSavedFor = null;
-  // The open quiz came without its answers and is graded by the database
-  // (OPENBRAIN-70). False only until the migration is pushed.
-  let serverGraded = false;
 
   const { user } = useAuth();
 
@@ -133,10 +128,9 @@ export function useQuizzes() {
     error.value = null;
 
     try {
-      const loaded = await loadQuizForReader(quizId, supabaseRest);
-      if (!loaded.quiz) throw new Error("Quiz not found");
-      serverGraded = loaded.serverGraded;
-      return loaded.quiz;
+      const quiz = await loadQuizForReader(quizId, supabaseRest);
+      if (!quiz) throw new Error("Quiz not found");
+      return quiz;
     } catch (e) {
       console.error("useQuizzes: Error fetching quiz:", e);
       error.value = e.message;
@@ -173,26 +167,9 @@ export function useQuizzes() {
         timeRemaining.value = 0;
       }
 
-      // The database records the attempt when the quiz is handed in. Only
-      // before the migration does the page open one itself.
-      if (!serverGraded) {
-        const attemptData = await supabaseRest("quiz_attempts", {
-          method: "POST",
-          headers: {
-            Prefer: "return=representation",
-          },
-          body: JSON.stringify({
-            quiz_id: quizId,
-            student_id: user.value.id,
-            started_at: new Date().toISOString(),
-          }),
-        });
-
-        const attempt = Array.isArray(attemptData)
-          ? attemptData[0]
-          : attemptData;
-        attemptId.value = attempt.id;
-      }
+      // Nothing is written yet: the database records the attempt when the
+      // quiz is handed in (submitQuiz), so attemptId is null until then.
+      attemptId.value = null;
 
       return {
         quiz: currentQuiz.value,
@@ -259,8 +236,9 @@ export function useQuizzes() {
     }
   }
 
-  // Submit the quiz. The database grades it (submit_quiz) and the answers
-  // come back with the result; before the migration the page grades it.
+  // Submit the quiz. The database grades it and records the attempt
+  // (submit_quiz); the answers come back with the result, if the quiz shows
+  // them (OPENBRAIN-70). Nothing is graded or stored from here.
   async function submitQuiz() {
     if (!user.value || !currentQuiz.value) {
       throw new Error("Invalid quiz state");
@@ -270,8 +248,7 @@ export function useQuizzes() {
     stopTimer();
 
     try {
-      const endTime = new Date();
-      const timeTaken = Math.floor((endTime - quizStartTime.value) / 1000);
+      const timeTaken = Math.floor((new Date() - quizStartTime.value) / 1000);
 
       const graded = await submitQuizAnswers(
         currentQuiz.value.id,
@@ -279,80 +256,18 @@ export function useQuizzes() {
         quizStartTime.value,
         supabaseRest
       );
-      if (graded) {
-        attemptId.value = graded.attempt_id || attemptId.value;
-        questions.value = questionsWithFeedback(
-          questions.value,
-          graded.feedback
-        );
-        return {
-          score: graded.score,
-          passed: graded.passed === true,
-          correctCount: graded.correct_count ?? 0,
-          total: graded.total ?? questions.value.length,
-          passingScore:
-            graded.passing_score ?? (currentQuiz.value.passing_score || 70),
-          timeTaken: graded.time_taken_seconds ?? timeTaken,
-          answersShown: graded.answers_shown !== false,
-        };
-      }
 
-      // Before the push: no submit_quiz yet, so grade here as before. That
-      // needs the answers, which only the old direct read brought.
-      if (serverGraded || !attemptId.value) {
-        throw new Error("The quiz could not be graded");
-      }
-
-      // Calculate score
-      let correctCount = 0;
-      const answerRecords = [];
-
-      for (const question of questions.value) {
-        const userAnswer = answers.value[question.id];
-        const isCorrect = checkAnswer(question, userAnswer);
-        if (isCorrect) correctCount++;
-
-        answerRecords.push({
-          attempt_id: attemptId.value,
-          question_id: question.id,
-          selected_answer: userAnswer || null,
-          is_correct: isCorrect,
-        });
-      }
-
-      const score = Math.round((correctCount / questions.value.length) * 100);
-      const passingScore = currentQuiz.value.passing_score || 70;
-      const passed = score >= passingScore;
-
-      // Save individual answers, once per attempt: a retry after the result
-      // failed to save must not send them a second time.
-      if (answerRecords.length > 0 && answersSavedFor !== attemptId.value) {
-        await supabaseRest("quiz_answers", {
-          method: "POST",
-          body: JSON.stringify(answerRecords),
-        });
-        answersSavedFor = attemptId.value;
-      }
-
-      // Update attempt with results
-      await supabaseRest(`quiz_attempts?id=eq.${attemptId.value}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          completed_at: endTime.toISOString(),
-          score: score,
-          time_taken_seconds: timeTaken,
-          passed: passed,
-        }),
-      });
-
+      attemptId.value = graded.attempt_id || null;
+      questions.value = questionsWithFeedback(questions.value, graded.feedback);
       return {
-        score,
-        passed,
-        correctCount,
-        total: questions.value.length,
-        passingScore,
-        timeTaken,
-        answersShown: true,
+        score: graded.score,
+        passed: graded.passed === true,
+        correctCount: graded.correct_count ?? 0,
+        total: graded.total ?? questions.value.length,
+        passingScore:
+          graded.passing_score ?? (currentQuiz.value.passing_score || 70),
+        timeTaken: graded.time_taken_seconds ?? timeTaken,
+        answersShown: graded.answers_shown !== false,
       };
     } catch (e) {
       console.error("useQuizzes: Error submitting quiz:", e);
@@ -361,22 +276,6 @@ export function useQuizzes() {
     } finally {
       loading.value = false;
     }
-  }
-
-  // Check if an answer is correct
-  function checkAnswer(question, userAnswer) {
-    if (!userAnswer) return false;
-
-    // For short answer, do case-insensitive comparison
-    if (question.question_type === "short_answer") {
-      return (
-        userAnswer.toLowerCase().trim() ===
-        question.correct_answer.toLowerCase().trim()
-      );
-    }
-
-    // For multiple choice and true/false
-    return userAnswer === question.correct_answer;
   }
 
   // Fetch user's quiz history
@@ -427,7 +326,6 @@ export function useQuizzes() {
     timeRemaining.value = 0;
     quizStartTime.value = null;
     error.value = null;
-    serverGraded = false;
   }
 
   // Computed properties
