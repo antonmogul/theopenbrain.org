@@ -22,7 +22,9 @@ const props = defineProps({
   /** Offer "Hover image" (OPENBRAIN-70 D1); the page handles `hover-image`. */
   hoverImages: { type: Boolean, default: false },
 });
-const emit = defineEmits(["save", "cancel", "hover-image"]);
+// `dirty` (OPENBRAIN-67): true once the text differs from what was opened,
+// so the page can ask before it is thrown away.
+const emit = defineEmits(["save", "cancel", "hover-image", "dirty"]);
 
 const VIEWS = {
   citationRef: InlineChip,
@@ -56,10 +58,17 @@ const editor = useEditor({
     editor.view.dispatch(state.tr.setSelection(Selection.atEnd(state.doc)));
   },
   onUpdate: () => {
+    if (!dirty.value) emit("dirty", true);
     dirty.value = true;
     serializationError.value = "";
   },
   editorProps: {
+    // The text box has no visible label; name it for screen readers.
+    attributes: {
+      role: "textbox",
+      "aria-multiline": "true",
+      "aria-label": "Block text",
+    },
     handleKeyDown: (_view, event) => {
       if ((event.metaKey || event.ctrlKey) && event.key === "s") {
         event.preventDefault();
@@ -68,6 +77,10 @@ const editor = useEditor({
       }
       if (event.key === "Escape") {
         event.preventDefault();
+        // The editor has used this key press. Left to bubble, it reaches
+        // the page's dialogs after Vue has rendered, and closes the
+        // "Discard your changes?" question it has just opened.
+        event.stopPropagation();
         emit("cancel");
         return true;
       }

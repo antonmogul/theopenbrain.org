@@ -12,7 +12,7 @@ const props = defineProps({
   module: { type: Object, required: true },
   saving: { type: Boolean, default: false },
 });
-const emit = defineEmits(["save"]);
+const emit = defineEmits(["save", "dirty"]);
 
 const cleanAuthors = (list) =>
   (Array.isArray(list) ? list : [])
@@ -51,6 +51,8 @@ const changes = computed(() => {
 });
 const dirty = computed(() => Object.keys(changes.value).length > 0);
 const canSave = computed(() => dirty.value && title.value.trim().length > 0);
+// The page warns before these are lost (OPENBRAIN-67).
+watch(dirty, (now) => emit("dirty", now));
 
 function save() {
   if (canSave.value) emit("save", changes.value);
