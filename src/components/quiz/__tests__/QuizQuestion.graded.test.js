@@ -92,7 +92,8 @@ describe("QuizQuestion, graded by the database", () => {
     );
   });
 
-  it("still grades a question that carries its answer (before the migration)", () => {
+  // What a dashboard preview or a story hands it: the stored row, unmarked.
+  it("grades a question that carries its answer and no mark", () => {
     const wrapper = graded({ ...CHOICE, correct_answer: "Cones" }, "Rods");
     expect(option(wrapper, 0).html()).toContain("answer-incorrect");
     expect(option(wrapper, 1).html()).toContain("answer-correct");

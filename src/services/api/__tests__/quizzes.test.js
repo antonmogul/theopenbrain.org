@@ -1,12 +1,11 @@
-// OPENBRAIN-70: the quiz functions are asked first, and the tables only while
-// the functions do not exist yet (404, before the migration is pushed).
+// OPENBRAIN-70: readers reach a quiz only through the database's functions.
+// A failed call is a failure: nothing here reads the tables instead.
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../client", () => ({ authedRequest: vi.fn(), get: vi.fn() }));
 
 import {
   fetchQuestionCounts,
-  isMissingFunction,
   loadQuizForReader,
   questionsWithFeedback,
   submitQuizAnswers,
@@ -19,7 +18,6 @@ function apiError(status, body = "{}") {
   error.response = body;
   return error;
 }
-const missing = () => apiError(404, '{"code":"PGRST202"}');
 
 /** A request double: `routes` maps the start of an endpoint to its answer. */
 function requestFor(routes) {
@@ -34,55 +32,24 @@ const fail = (error) => () => {
   throw error;
 };
 
-describe("isMissingFunction", () => {
-  it("is a 404 and nothing else", () => {
-    expect(isMissingFunction(missing())).toBe(true);
-    expect(isMissingFunction(apiError(403))).toBe(false);
-    expect(isMissingFunction(apiError(500))).toBe(false);
-    expect(isMissingFunction(new Error("Failed to fetch"))).toBe(false);
-    expect(isMissingFunction(null)).toBe(false);
-  });
-});
-
 describe("loadQuizForReader", () => {
   const QUIZ = { id: "q1", title: "Quiz", quiz_questions: [{ id: "a" }] };
 
   it("asks the database function, with a GET", async () => {
     const request = requestFor({ "rpc/get_quiz": QUIZ });
-    expect(await loadQuizForReader("q1", request)).toEqual({
-      quiz: QUIZ,
-      serverGraded: true,
-    });
+    expect(await loadQuizForReader("q1", request)).toEqual(QUIZ);
     expect(request).toHaveBeenCalledTimes(1);
     expect(request).toHaveBeenCalledWith("rpc/get_quiz?p_quiz_id=q1");
   });
 
   it("has no quiz when the function says so, and does not look elsewhere", async () => {
     const request = requestFor({ "rpc/get_quiz": null });
-    expect(await loadQuizForReader("q1", request)).toEqual({
-      quiz: null,
-      serverGraded: true,
-    });
+    expect(await loadQuizForReader("q1", request)).toBe(null);
     expect(request).toHaveBeenCalledTimes(1);
   });
 
-  it("reads the table only while the function is missing", async () => {
-    const request = requestFor({
-      "rpc/get_quiz": fail(missing()),
-      "quizzes?": [
-        { ...QUIZ, quiz_questions: [{ id: "a", correct_answer: "x" }] },
-      ],
-    });
-    const loaded = await loadQuizForReader("q1", request);
-    expect(loaded.serverGraded).toBe(false);
-    expect(loaded.quiz.quiz_questions[0].correct_answer).toBe("x");
-    expect(request.mock.calls[1][0]).toBe(
-      "quizzes?id=eq.q1&is_published=eq.true&select=*,quiz_questions(*)"
-    );
-  });
-
-  it.each([401, 403, 500])(
-    "fails on a %i instead of falling back",
+  it.each([401, 403, 404, 500])(
+    "fails on a %i and never reads the table",
     async (status) => {
       const request = requestFor({ "rpc/get_quiz": fail(apiError(status)) });
       await expect(loadQuizForReader("q1", request)).rejects.toThrow(
@@ -117,32 +84,18 @@ describe("fetchQuestionCounts", () => {
     );
   });
 
-  it("counts through the table while the function is missing", async () => {
-    const request = requestFor({
-      "rpc/quiz_question_counts": fail(missing()),
-      "quizzes?": [
-        { id: "a", quiz_questions: [{ count: 8 }] },
-        { id: "b", quiz_questions: [] },
-      ],
-    });
-    expect(await fetchQuestionCounts(["a", "b"], request)).toEqual({
-      a: 8,
-      b: 0,
-    });
-    expect(request.mock.calls[1][0]).toBe(
-      "quizzes?id=in.(a,b)&select=id,quiz_questions(count)"
-    );
-  });
-
-  it("fails on any other error", async () => {
-    const request = requestFor({
-      "rpc/quiz_question_counts": fail(apiError(403)),
-    });
-    await expect(fetchQuestionCounts(["a"], request)).rejects.toThrow(
-      "API Error 403"
-    );
-    expect(request).toHaveBeenCalledTimes(1);
-  });
+  it.each([403, 404, 500])(
+    "fails on a %i and never counts through the table",
+    async (status) => {
+      const request = requestFor({
+        "rpc/quiz_question_counts": fail(apiError(status)),
+      });
+      await expect(fetchQuestionCounts(["a"], request)).rejects.toThrow(
+        `API Error ${status}`
+      );
+      expect(request).toHaveBeenCalledTimes(1);
+    }
+  );
 });
 
 describe("withQuestionCounts", () => {
@@ -203,14 +156,10 @@ describe("submitQuizAnswers", () => {
     });
   });
 
-  it("answers null while the function is missing, so the page grades as before", async () => {
-    const request = requestFor({ "rpc/submit_quiz": fail(missing()) });
-    expect(await submitQuizAnswers("q1", {}, null, request)).toBe(null);
-  });
-
   it("fails on a refusal, a server error or an empty result", async () => {
     for (const answer of [
       fail(apiError(403)),
+      fail(apiError(404)),
       fail(apiError(400, '{"message":"quiz_not_available"}')),
       { success: true },
       null,
