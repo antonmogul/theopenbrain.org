@@ -12,6 +12,14 @@
  */
 export const UPLOADED_WIDGETS = [
   {
+    slug: "retina-extinction-grid",
+    title: "See your fovea in action",
+    description: "Explore central vision with the extinction grid.",
+    author: "Stuart Trenholm",
+    ramp: "perc",
+    chapter: "the-retina",
+  },
+  {
     slug: "retina-color-vision",
     title: "Colour vision",
     description:

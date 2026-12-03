@@ -1,5 +1,7 @@
 <script setup>
-import { computed, ref, useId } from "vue";
+import { computed, ref, useId, provide, onMounted, onBeforeUnmount } from "vue";
+import UploadedWidgetEmbed from "@/widgets/uploaded/UploadedWidgetEmbed.vue";
+import { WIDGET_FIT } from "@/widgets/uploaded/widgetHost";
 import { toSlug } from "@/helper/general.js";
 import { breakSectionDirections } from "@/helper/breakSectionPresentation";
 import BreakImages from "./BreakImages.vue";
@@ -13,7 +15,26 @@ const blindSpot = computed(() => props.content.title === "Blind spot");
 const colorBlindness = computed(
   () => props.content.title === "Color blindness"
 );
-const hasExperiment = computed(() => blindSpot.value || colorBlindness.value);
+const uploadSlug = computed(() =>
+  props.content.widgetId?.startsWith("upload:")
+    ? props.content.widgetId.slice(7)
+    : null
+);
+const art = ref(null);
+const fit = ref(0);
+provide(WIDGET_FIT, fit);
+let observer;
+onMounted(() => {
+  if (!uploadSlug.value || !art.value) return;
+  observer = new ResizeObserver(([entry]) => {
+    fit.value = entry.contentRect.height;
+  });
+  observer.observe(art.value);
+});
+onBeforeUnmount(() => observer?.disconnect());
+const hasExperiment = computed(
+  () => blindSpot.value || colorBlindness.value || uploadSlug.value
+);
 const steps = computed(() => breakSectionDirections(props.content));
 </script>
 
@@ -27,16 +48,26 @@ const steps = computed(() => breakSectionDirections(props.content));
   >
     <section
       class="break-demo noHighlight"
-      :class="{ 'break-demo--plate': colorBlindness && !infoIsOpen }"
+      :class="{
+        'break-demo--plate': colorBlindness && !infoIsOpen,
+        'break-demo--upload': uploadSlug,
+      }"
       :data-break-demo="toSlug(content.title)"
       :aria-labelledby="titleId"
     >
       <div
         v-if="hasExperiment"
+        ref="art"
         class="break-art"
         :class="{ 'break-art--muted': infoIsOpen }"
         :aria-hidden="infoIsOpen"
+        :inert="infoIsOpen ? '' : null"
       >
+        <UploadedWidgetEmbed
+          v-if="uploadSlug && fit > 0"
+          :slug="uploadSlug"
+          eager
+        />
         <div v-if="blindSpot" class="blind-targets">
           <img
             class="blind-man"
@@ -90,7 +121,14 @@ const steps = computed(() => breakSectionDirections(props.content));
         tabindex="0"
       >
         <div class="break-copy">
-          <p v-html="content.text" />
+          <template v-if="content.explanationParagraphs">
+            <p
+              v-for="paragraph in content.explanationParagraphs"
+              :key="paragraph"
+              v-html="paragraph"
+            />
+          </template>
+          <p v-else v-html="content.text" />
           <div v-if="steps.length" class="break-directions">
             <p><strong>Directions:</strong></p>
             <ol>
@@ -183,6 +221,24 @@ const steps = computed(() => breakSectionDirections(props.content));
 .break-art--muted {
   opacity: 0.12;
   filter: blur(3px);
+}
+.break-demo--upload .break-art:not(.break-art--muted) {
+  pointer-events: auto;
+}
+.break-demo--upload .break-art--muted {
+  visibility: hidden;
+}
+.break-demo--upload .break-info {
+  grid-template-columns: minmax(0, 1fr);
+}
+.break-demo--upload .break-copy p + p {
+  margin-top: 1rem;
+}
+.break-demo--upload .break-header {
+  pointer-events: none;
+}
+.break-demo--upload .break-toggle {
+  pointer-events: auto;
 }
 .blind-targets {
   display: grid;

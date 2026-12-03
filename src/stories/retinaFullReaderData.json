@@ -5,14 +5,14 @@
     "exportedAt": "2026-11-27",
     "exportedBy": "scripts/history-full-reader-export.mjs",
     "counts": {
-      "sections": 20,
-      "boxes": 7,
-      "paragraphs": 206,
+      "sections": 21,
+      "boxes": 8,
+      "paragraphs": 207,
       "figureLinks": 35,
       "animations": 27,
       "widgetBlocks": 9,
       "references": 106,
-      "uploads": 15,
+      "uploads": 16,
       "states": 32,
       "variants": 2
     }
@@ -23,7 +23,8 @@
     "An uploaded widget's HTML is not stored here. The fixture records the published file's sha256; the story serves the committed copy in src/widgets/uploads/, without its Google Fonts links, and the fixture test holds that copy to the hash.",
     "A figure that plays a YouTube video keeps its i.ytimg.com poster URL here. The story draws a plain stand-in for it, because the browser lane allows no outside request.",
     "Row ids are stable fixture ids, not production ids; created_at, updated_at, created_by and content_version_id are dropped.",
-    "Highlights, notes, trending passages, reading progress and quizzes are not exported: the story answers those reads with nothing, as for a first-time anonymous reader. Linked animation states and variants are exported so the real figure controls and split renderers receive their published configuration."
+    "Highlights, notes, trending passages, reading progress and quizzes are not exported: the story answers those reads with nothing, as for a first-time anonymous reader. Linked animation states and variants are exported so the real figure controls and split renderers receive their published configuration.",
+    "OPENBRAIN-57 adds the pending fovea box and upload as a migration preview; this addition is not yet published."
   ],
   "module": {
     "id": "retina-fixture-module",
@@ -545,6 +546,31 @@
         },
         "quote": "",
         "enabled": true
+      }
+    },
+    {
+      "id": "retina-section-box-fovea",
+      "module_id": "retina-fixture-module",
+      "title": "See your fovea in action",
+      "slug": "box-fovea",
+      "order_index": 107,
+      "introduction_text": null,
+      "animation_id": null,
+      "animation_config": null,
+      "fullscreen": false,
+      "split_screen": false,
+      "parent_section_id": "retina-section-organization-and-cell-types-in-the-retina",
+      "anchor_paragraph_id": "retina-section-organization-and-cell-types-in-the-retina-p10",
+      "box_treatment": "dark",
+      "art": null,
+      "rail": true,
+      "box_card": {
+        "enabled": true,
+        "image": {
+          "src": "/publicAssets/images/the-retina/boxes/extinction-grid.webp",
+          "alt": "Extinction grid with a dot at every intersection"
+        },
+        "quote": ""
       }
     }
   ],
@@ -4690,6 +4716,27 @@
       "animation_trigger": "auto",
       "is_subsection_header": false,
       "subsection_level": 0
+    },
+    {
+      "id": "retina-section-box-fovea-p0",
+      "section_id": "retina-section-box-fovea",
+      "order_index": 0,
+      "content": {
+        "blocks": [
+          {
+            "type": "break_section",
+            "title": "See your fovea in action",
+            "explanationParagraphs": [
+              "There is a dot at every intersection of this grid, but you can only see the ones near where you are looking. Move your eyes and the visible dots move with them.",
+              "Fine detail is available only in a small window around the point of gaze. This central vision is served by the fovea, the central 5° or so of the retina, within the larger macula (about 18°), and by the large share of visual cortex devoted to central vision. Elsewhere, the dots are too small to resolve against the lines, and your brain fills in an unbroken grid.",
+              "Adjust the grid size to suit your screen and viewing distance. Change the dot size to see how the region in which dots are visible grows and shrinks. You can also invert the contrast, or hide the lines to confirm that the dots are there all along.",
+              "Adapted from the extinction illusion of Ninio and Stevens (2000), <em>Perception</em> 29, 1209–1217."
+            ],
+            "widgetId": "upload:retina-extinction-grid",
+            "railPart": true
+          }
+        ]
+      }
     }
   ],
   "animations": [
@@ -7074,6 +7121,14 @@
       "status": "published",
       "bytes": 691262,
       "sha256": "360f1ba9f40aab2ad76b933392fdd8c6440cdff299f992b06455245d91fdda12"
+    },
+    {
+      "slug": "retina-extinction-grid",
+      "title": "See your fovea in action",
+      "ramp": "perc",
+      "status": "published",
+      "bytes": 8646,
+      "sha256": "0b3f86fc1e39b099c269a0c6fc3ab8f998f3a19835587dec47fda9a6370873d9"
     }
   ],
   "states": [
