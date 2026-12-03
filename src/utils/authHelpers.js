@@ -314,7 +314,16 @@ export async function signOutREST() {
 
 export async function resetPasswordREST(email) {
   try {
-    const response = await fetch(`${supabaseUrl}/auth/v1/recover`, {
+    // Where the email's link comes back to. Supabase only honours an address
+    // on the project's redirect list and otherwise uses its Site URL; the
+    // router catches the link wherever it lands (OPENBRAIN-67).
+    const back =
+      typeof window === "undefined"
+        ? ""
+        : `?redirect_to=${encodeURIComponent(
+            `${window.location.origin}/reset-password`
+          )}`;
+    const response = await fetch(`${supabaseUrl}/auth/v1/recover${back}`, {
       method: "POST",
       headers: {
         apikey: supabaseKey,
@@ -340,6 +349,54 @@ export async function resetPasswordREST(email) {
     }
 
     return { data, error: null };
+  } catch (err) {
+    return { data: null, error: { message: err.message } };
+  }
+}
+
+/**
+ * Finish a password reset (OPENBRAIN-67): set the new password with the
+ * token the email link carried, then keep that token as the session, so the
+ * reader is signed in with the password they just chose.
+ * @param {{ accessToken: string, refreshToken: string, expiresIn: number }} link
+ */
+export async function completeRecoveryREST(link, newPassword) {
+  try {
+    const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      method: "PUT",
+      headers: {
+        apikey: supabaseKey,
+        Authorization: `Bearer ${link.accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ password: newPassword }),
+    });
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      return {
+        data: null,
+        error: {
+          status: response.status,
+          message:
+            data.error_description ||
+            data.msg ||
+            data.message ||
+            data.error ||
+            "Password update failed",
+        },
+      };
+    }
+
+    saveSessionToStorage({
+      access_token: link.accessToken,
+      refresh_token: link.refreshToken,
+      expires_at: Math.floor(Date.now() / 1000) + link.expiresIn,
+      expires_in: link.expiresIn,
+      token_type: "bearer",
+      user: data,
+    });
+    return { data: { user: data }, error: null };
   } catch (err) {
     return { data: null, error: { message: err.message } };
   }
