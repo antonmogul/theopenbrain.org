@@ -2,8 +2,9 @@
 // Professor dashboard — reskinned to the unified token design (sub-project C).
 // Adopts DashboardShell (accent=amber), shared SectionHeader/StatGrid/BaseCard/
 // ListRow/StatusBadge/FormField/Button/BaseModal/EmptyState/LoadingState/ErrorState.
-// All CRUD + fetch logic preserved; mocked surfaces (email invite, access code,
-// collaboration sharing) are marked with PreviewTag. Uses shared API client.
+// All CRUD + fetch logic preserved. Not built yet, so not shown (OPENBRAIN-67):
+// course type, welcome message, access codes, email invitations, and copying
+// another professor's course. Uses shared API client.
 import { ref, computed, watch, onMounted } from "vue";
 import { useAuth } from "@/composables/useAuth";
 import { useRouter } from "vue-router";
@@ -31,6 +32,7 @@ import {
   SearchInput,
   SegmentedControl,
   FormField,
+  ListRow,
   PreviewTag,
 } from "@/components/dashboard/shared";
 
@@ -53,13 +55,6 @@ const professorNavItems = [
 ];
 
 // Course type options
-const courseTypeOptions = [
-  { value: "course", label: "Course" },
-  { value: "assignment", label: "Assignment" },
-  { value: "lesson", label: "Lesson" },
-  { value: "study_guide", label: "Study Guide" },
-];
-
 // ============ DASHBOARD SECTION STATE ============
 // State + fetch extracted to useProfessorDashboardStats (#12).
 const { dashboardStats, fetchDashboardStats } =
@@ -110,13 +105,14 @@ const {
   fetchStudents,
 } = useProfessorStudents(profile);
 const showInviteModal = ref(false);
-const inviteForm = ref({
-  method: "url", // url, email, code
-  emails: "",
-  course_id: null,
-});
-const generatedInviteUrl = ref("");
-const generatedAccessCode = ref("");
+const inviteCourseId = ref(null);
+const inviteCopied = ref(false);
+// The enrolment link is the one way to invite today.
+const inviteUrl = computed(() =>
+  inviteCourseId.value
+    ? `${window.location.origin}/enroll/${inviteCourseId.value}`
+    : ""
+);
 
 // ============ ASSESSMENTS SECTION STATE ============
 // State + CRUD extracted to useProfessorAssessments (#12). Takes `courses` so a
@@ -147,8 +143,8 @@ const {
 } = useProfessorAnalytics(profile);
 
 // ============ COLLABORATION SECTION STATE ============
-// State + fetch extracted to useProfessorCollaboration (#12). The "Clone" action
-// reuses duplicateCourse from useProfessorCourses.
+// State + fetch extracted to useProfessorCollaboration (#12). A preview: the
+// list is read-only until sharing between professors is designed.
 const {
   sharedCourses,
   sharedCoursesLoading,
@@ -159,13 +155,8 @@ const {
 // ============ STUDENT INVITATIONS ============
 
 function openInviteModal(courseId = null) {
-  inviteForm.value = {
-    method: "url",
-    emails: "",
-    course_id: courseId || courses.value[0]?.id || null,
-  };
-  generatedInviteUrl.value = "";
-  generatedAccessCode.value = "";
+  inviteCourseId.value = courseId || courses.value[0]?.id || null;
+  inviteCopied.value = false;
   showInviteModal.value = true;
 }
 
@@ -173,28 +164,15 @@ function closeInviteModal() {
   showInviteModal.value = false;
 }
 
-function generateInviteUrl() {
-  if (!inviteForm.value.course_id) {
-    alert("Please select a course");
-    return;
+async function copyInviteUrl() {
+  try {
+    await navigator.clipboard.writeText(inviteUrl.value);
+    inviteCopied.value = true;
+  } catch {
+    // No clipboard access (an insecure origin, a refused permission): the
+    // link is in the field to select and copy by hand.
+    inviteCopied.value = false;
   }
-  const baseUrl = window.location.origin;
-  generatedInviteUrl.value = `${baseUrl}/enroll/${inviteForm.value.course_id}`;
-}
-
-function generateAccessCode() {
-  // Generate a 6-character alphanumeric code
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let code = "";
-  for (let i = 0; i < 6; i++) {
-    code += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  generatedAccessCode.value = code;
-}
-
-function copyToClipboard(text) {
-  navigator.clipboard.writeText(text);
-  alert("Copied to clipboard!");
 }
 
 // ============ UTILITIES ============
@@ -413,26 +391,13 @@ onMounted(() => {
           >
         </div>
         <div class="form-stack">
-          <div class="grid-2">
-            <FormField label="Course title">
-              <input
-                v-model="courseForm.title"
-                type="text"
-                placeholder="e.g., Introduction to Neuroscience"
-              />
-            </FormField>
-            <FormField label="Course type">
-              <select v-model="courseForm.course_type">
-                <option
-                  v-for="opt in courseTypeOptions"
-                  :key="opt.value"
-                  :value="opt.value"
-                >
-                  {{ opt.label }}
-                </option>
-              </select>
-            </FormField>
-          </div>
+          <FormField label="Course title">
+            <input
+              v-model="courseForm.title"
+              type="text"
+              placeholder="e.g., Introduction to Neuroscience"
+            />
+          </FormField>
           <div class="grid-2">
             <FormField label="Course code">
               <input
@@ -454,13 +419,6 @@ onMounted(() => {
               v-model="courseForm.description"
               placeholder="Course description…"
               rows="3"
-            ></textarea>
-          </FormField>
-          <FormField label="Welcome message (shown to students)">
-            <textarea
-              v-model="courseForm.welcome_message"
-              placeholder="Welcome to this course…"
-              rows="2"
             ></textarea>
           </FormField>
           <label class="check-row">
@@ -705,95 +663,45 @@ onMounted(() => {
       <!-- Invite Modal -->
       <BaseModal v-model="showInviteModal" title="Invite students" size="lg">
         <div class="form-stack">
-          <FormField label="Select course">
-            <select v-model="inviteForm.course_id">
-              <option
-                v-for="course in courses"
-                :key="course.id"
-                :value="course.id"
-              >
-                {{ course.title }}
-              </option>
-            </select>
-          </FormField>
-
-          <FormField label="Invitation method">
-            <div class="radio-row">
-              <label class="radio-label"
-                ><input type="radio" value="url" v-model="inviteForm.method" />
-                Shareable URL</label
-              >
-              <label class="radio-label"
-                ><input type="radio" value="code" v-model="inviteForm.method" />
-                Access code</label
-              >
-              <label class="radio-label"
-                ><input
-                  type="radio"
-                  value="email"
-                  v-model="inviteForm.method"
-                />
-                Email invitation</label
-              >
-            </div>
-          </FormField>
-
-          <!-- URL method (functional) -->
-          <div v-if="inviteForm.method === 'url'" class="method-block">
-            <Button variant="outline" size="sm" @click="generateInviteUrl"
-              >Generate URL</Button
-            >
-            <div v-if="generatedInviteUrl" class="generated-row">
-              <input
-                type="text"
-                :value="generatedInviteUrl"
-                readonly
-                class="boxed-input"
-              />
-              <Button
-                variant="ghost"
-                size="sm"
-                @click="copyToClipboard(generatedInviteUrl)"
-                >Copy</Button
-              >
-            </div>
-          </div>
-
-          <!-- Code method (preview) -->
-          <div v-if="inviteForm.method === 'code'" class="method-block">
-            <p class="method-help">
-              Access codes are a preview <PreviewTag /> — use the invite URL to
-              enroll students.
-            </p>
-            <Button variant="outline" size="sm" @click="generateAccessCode"
-              >Generate code</Button
-            >
-            <div v-if="generatedAccessCode" class="generated-row">
-              <span class="access-code">{{ generatedAccessCode }}</span>
-              <Button
-                variant="ghost"
-                size="sm"
-                @click="copyToClipboard(generatedAccessCode)"
-                >Copy</Button
-              >
-            </div>
-          </div>
-
-          <!-- Email method (preview, not wired) -->
-          <div v-if="inviteForm.method === 'email'" class="method-block">
-            <FormField label="Email addresses (one per line)">
-              <textarea
-                v-model="inviteForm.emails"
-                placeholder="student1@example.com&#10;student2@example.com"
-                rows="4"
-              ></textarea>
+          <EmptyState
+            v-if="courses.length === 0"
+            title="No courses yet"
+            message="Create a course first, then share its link with your students."
+          />
+          <template v-else>
+            <FormField label="Course">
+              <select v-model="inviteCourseId" @change="inviteCopied = false">
+                <option
+                  v-for="course in courses"
+                  :key="course.id"
+                  :value="course.id"
+                >
+                  {{ course.title }}
+                </option>
+              </select>
             </FormField>
-            <p class="method-help">
-              Email invitations aren't available yet
-              <PreviewTag variant="soon" /> — use the invite URL for now.
+            <FormField
+              label="Enrolment link"
+              hint="Send this link to your students. They sign in, then join the course."
+            >
+              <div class="generated-row">
+                <input
+                  type="text"
+                  :value="inviteUrl"
+                  readonly
+                  class="boxed-input"
+                  data-testid="invite-url"
+                  @focus="$event.target.select()"
+                />
+                <Button variant="outline" size="sm" @click="copyInviteUrl">{{
+                  inviteCopied ? "Copied" : "Copy"
+                }}</Button>
+              </div>
+            </FormField>
+            <p class="sr-only" role="status">
+              {{ inviteCopied ? "Link copied" : "" }}
             </p>
-            <Button variant="solid" size="sm" disabled>Send invitations</Button>
-          </div>
+          </template>
         </div>
         <template #footer>
           <Button variant="ghost" size="sm" @click="closeInviteModal"
@@ -1048,11 +956,12 @@ onMounted(() => {
             :label="course.title"
             :hint="`by ${course.profiles?.full_name || 'Unknown'}${course.profiles?.institution ? ' · ' + course.profiles.institution : ''}`"
           >
-            <Button variant="outline" size="sm" @click="duplicateCourse(course)"
-              >Clone</Button
-            >
+            <PreviewTag variant="soon" />
           </ListRow>
         </BaseCard>
+        <p v-if="sharedCourses.length" class="method-help mt-3">
+          Copying another professor's course isn't available yet.
+        </p>
       </div>
     </section>
   </DashboardShell>
@@ -1204,8 +1113,7 @@ onMounted(() => {
   padding-top: 16px;
   border-top: 1px solid rgb(var(--color-line));
 }
-.check-row,
-.radio-label {
+.check-row {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1214,13 +1122,7 @@ onMounted(() => {
   color: rgb(var(--color-ink));
   cursor: pointer;
 }
-.radio-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 20px;
-}
-.check-row input[type="checkbox"],
-.radio-label input {
+.check-row input[type="checkbox"] {
   accent-color: rgb(var(--color-accent));
 }
 
@@ -1352,12 +1254,7 @@ onMounted(() => {
   color: rgb(var(--color-mute));
 }
 
-/* Invite modal method blocks */
-.method-block {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
+/* Invite modal */
 .method-help {
   font-family: var(--font-body);
   font-size: 0.8125rem;
@@ -1370,17 +1267,6 @@ onMounted(() => {
   align-items: center;
   gap: 10px;
 }
-.access-code {
-  font-family: var(--font-mono);
-  font-size: 1.5rem;
-  font-weight: 600;
-  color: rgb(var(--color-accent));
-  letter-spacing: 0.2em;
-  background: rgb(var(--color-accent) / 0.1);
-  padding: 10px 20px;
-  border-radius: var(--radius-control);
-}
-
 /* Mini stat rows (assessment / analytics cards) */
 .mini-stats {
   display: flex;
