@@ -231,6 +231,15 @@
   width: 100%;
   border-collapse: collapse;
 }
+/* A table wider than its card scrolls inside it; at 390px the five columns
+   pushed the whole page sideways (OPENBRAIN-72). */
+.data-tbl-scroll {
+  overflow-x: auto;
+}
+.data-tbl-scroll:focus-visible {
+  outline: 2px solid rgb(var(--color-accent));
+  outline-offset: -2px;
+}
 .data-tbl thead th {
   text-align: left;
   font-family: var(--font-mono);

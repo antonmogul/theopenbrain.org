@@ -861,32 +861,43 @@ onMounted(() => {
 
         <!-- D. Quiz performance -->
         <div>
-          <h3 class="card-title">Quiz performance</h3>
+          <h3 id="quiz-performance-title" class="card-title">
+            Quiz performance
+          </h3>
           <EmptyState
             v-if="quizzes.length === 0"
             title="No quizzes created yet"
           />
           <BaseCard v-else padding="none" class="mt-3">
-            <table class="data-tbl">
-              <thead>
-                <tr>
-                  <th>Quiz name</th>
-                  <th>Questions</th>
-                  <th>Attempts</th>
-                  <th>Avg score</th>
-                  <th>Pass rate</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="q in quizzes" :key="q.id">
-                  <td class="cell-strong">{{ q.title }}</td>
-                  <td>{{ q.questionCount }}</td>
-                  <td>{{ q.attemptCount }}</td>
-                  <td>{{ attemptPercent(q.avgScore, q.attemptCount) }}</td>
-                  <td>{{ attemptPercent(q.passRate, q.attemptCount) }}</td>
-                </tr>
-              </tbody>
-            </table>
+            <!-- Five columns are wider than a phone: the table scrolls inside
+                 its card (reachable by keyboard), the page does not. -->
+            <div
+              class="data-tbl-scroll"
+              role="region"
+              aria-labelledby="quiz-performance-title"
+              tabindex="0"
+            >
+              <table class="data-tbl">
+                <thead>
+                  <tr>
+                    <th>Quiz name</th>
+                    <th>Questions</th>
+                    <th>Attempts</th>
+                    <th>Avg score</th>
+                    <th>Pass rate</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="q in quizzes" :key="q.id">
+                    <td class="cell-strong">{{ q.title }}</td>
+                    <td>{{ q.questionCount }}</td>
+                    <td>{{ q.attemptCount }}</td>
+                    <td>{{ attemptPercent(q.avgScore, q.attemptCount) }}</td>
+                    <td>{{ attemptPercent(q.passRate, q.attemptCount) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </BaseCard>
         </div>
 
