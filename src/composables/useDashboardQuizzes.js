@@ -13,6 +13,32 @@ import { couldntLoad } from "@/composables/withAsyncState";
  *
  * @param {import('vue').Ref} profile - the authenticated user's profile ref
  */
+/**
+ * Delete a quiz with its questions, its students' attempts and their answers
+ * in one step (OPENBRAIN-72, D5): `delete_quiz` does it in one transaction
+ * (20261204210000_delete_quiz.sql).
+ *
+ * Until that migration is pushed the function is not there and PostgREST
+ * answers 404. Only then: delete the quizzes row alone, still one request,
+ * which the foreign keys cascade to the rest or refuse whole. Any other
+ * failure is a failure. DELETE this fallback once the migration is live.
+ *
+ * @returns {Promise<{ questions?: number, attempts?: number } | null>} what
+ *   went with it; null when the quiz was already gone.
+ */
+export async function deleteQuizWhole(quizId, request = supabaseRest) {
+  try {
+    return await request("rpc/delete_quiz", {
+      method: "POST",
+      body: JSON.stringify({ p_quiz_id: quizId }),
+    });
+  } catch (err) {
+    if (err?.status !== 404) throw err;
+  }
+  await request(`quizzes?id=eq.${quizId}`, { method: "DELETE" });
+  return {};
+}
+
 export function useDashboardQuizzes(profile) {
   // ---- state ----
   const quizzes = ref([]);
@@ -199,27 +225,20 @@ export function useDashboardQuizzes(profile) {
     }
   }
 
-  // The section asks first (ConfirmDialog); this only deletes.
+  // The section asks first (ConfirmDialog); this only deletes. One request,
+  // so a quiz is deleted whole or not at all (D5): no more "quiz with no
+  // questions" when a step in the middle failed.
   async function deleteQuiz(quizId) {
     quizNotice.value = "";
     try {
-      // Delete questions first
-      await supabaseRest(`quiz_questions?quiz_id=eq.${quizId}`, {
-        method: "DELETE",
-      });
-      // Delete attempts
-      await supabaseRest(`quiz_attempts?quiz_id=eq.${quizId}`, {
-        method: "DELETE",
-      });
-      // Delete quiz
-      await supabaseRest(`quizzes?id=eq.${quizId}`, {
-        method: "DELETE",
-      });
+      await deleteQuizWhole(quizId);
       await fetchQuizzes();
     } catch (err) {
       console.error("Error deleting quiz:", err);
       quizNotice.value =
-        "The quiz wasn't fully deleted. Reload the page and check it before trying again.";
+        err?.status === 403
+          ? "You don't have permission to delete this quiz."
+          : "The quiz wasn't deleted. Nothing was changed. Try again.";
       await fetchQuizzes().catch(() => {});
     }
   }

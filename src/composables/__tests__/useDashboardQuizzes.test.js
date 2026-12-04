@@ -40,18 +40,66 @@ describe("useDashboardQuizzes", () => {
     expect(authedRequest).not.toHaveBeenCalled();
   });
 
-  it("deleteQuiz removes questions, attempts, then quiz", async () => {
-    // The section asks first, in its own dialog; no browser box (OPENBRAIN-67).
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
-    authedRequest.mockResolvedValue([]);
-    const { deleteQuiz } = useDashboardQuizzes(profile);
-    await deleteQuiz("q1");
-    const endpoints = authedRequest.mock.calls.map((c) => c[0]);
-    expect(endpoints).toContain("quiz_questions?quiz_id=eq.q1");
-    expect(endpoints).toContain("quiz_attempts?quiz_id=eq.q1");
-    expect(endpoints).toContain("quizzes?id=eq.q1");
-    expect(confirm).not.toHaveBeenCalled();
-    confirm.mockRestore();
+  // D5 (OPENBRAIN-72): one request, so a quiz goes whole or not at all.
+  describe("deleteQuiz", () => {
+    const apiError = (status) =>
+      Object.assign(new Error(`API Error ${status}: {}`), { status });
+    const writes = () =>
+      authedRequest.mock.calls
+        .filter((c) => c[1]?.method && c[1].method !== "GET")
+        .map((c) => [c[1].method, c[0], c[1].body]);
+
+    it("asks the database to delete the quiz whole, in one request", async () => {
+      // The section asks first, in its own dialog; no browser box (OPENBRAIN-67).
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      authedRequest.mockResolvedValue([]);
+      const { deleteQuiz, quizNotice } = useDashboardQuizzes(profile);
+
+      await deleteQuiz("q1");
+
+      expect(writes()).toEqual([
+        ["POST", "rpc/delete_quiz", JSON.stringify({ p_quiz_id: "q1" })],
+      ]);
+      expect(quizNotice.value).toBe("");
+      expect(confirm).not.toHaveBeenCalled();
+      confirm.mockRestore();
+    });
+
+    it("before the migration (404): deletes the quiz row alone, never its parts one by one", async () => {
+      authedRequest.mockImplementation((endpoint) =>
+        endpoint === "rpc/delete_quiz"
+          ? Promise.reject(apiError(404))
+          : Promise.resolve([])
+      );
+      const { deleteQuiz, quizNotice } = useDashboardQuizzes(profile);
+
+      await deleteQuiz("q1");
+
+      expect(writes().map(([method, endpoint]) => [method, endpoint])).toEqual([
+        ["POST", "rpc/delete_quiz"],
+        ["DELETE", "quizzes?id=eq.q1"],
+      ]);
+      expect(quizNotice.value).toBe("");
+    });
+
+    it.each([
+      [500, "The quiz wasn't deleted. Nothing was changed. Try again."],
+      [403, "You don't have permission to delete this quiz."],
+    ])("a %i is a failure, not a reason to fall back", async (status, said) => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      authedRequest.mockImplementation((endpoint) =>
+        endpoint === "rpc/delete_quiz"
+          ? Promise.reject(apiError(status))
+          : Promise.resolve([])
+      );
+      const { deleteQuiz, quizNotice } = useDashboardQuizzes(profile);
+
+      await deleteQuiz("q1");
+
+      expect(writes()).toHaveLength(1);
+      expect(quizNotice.value).toBe(said);
+      error.mockRestore();
+    });
   });
 
   it("says in plain words when a save or delete fails, with no browser alert", async () => {
@@ -64,7 +112,7 @@ describe("useDashboardQuizzes", () => {
     await saveQuiz();
     expect(quizNotice.value).toBe("The quiz didn't save. Try again.");
     await deleteQuiz("q1");
-    expect(quizNotice.value).toContain("wasn't fully deleted");
+    expect(quizNotice.value).toContain("wasn't deleted");
     expect(quizNotice.value).not.toContain("API Error");
     expect(alert).not.toHaveBeenCalled();
 
