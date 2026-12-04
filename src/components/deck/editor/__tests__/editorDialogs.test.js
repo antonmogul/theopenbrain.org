@@ -14,7 +14,9 @@ import DeckLecturesDialog from "../DeckLecturesDialog.vue";
 import { SHARE_ROWS } from "@/stories/deckFixtures.js";
 import { lectureSessionsSource } from "@/stories/lectureFixtures.js";
 import {
+  heldUntilIso,
   lectureErrorMessage,
+  nextWeekdayIso,
   todayIso,
 } from "@/composables/useLectureSessions";
 
@@ -202,11 +204,30 @@ describe("DeckLecturesDialog (OPENBRAIN-65)", () => {
     return wrapper;
   };
 
+  const pressed = (label) =>
+    wrapper.findAll("button").find((b) => b.text() === label);
+
+  it("starts a new lecture on the next weekday, never today", async () => {
+    const w = mountLectures();
+    await flushPromises();
+    const day = w.find("#lec-date").element.value;
+    expect(day).toBe(nextWeekdayIso());
+    expect(day > heldUntilIso()).toBe(true);
+    // So the first press makes a lecture still to come: no lock, no question.
+    expect(w.find('[data-testid="lec-locks"]').exists()).toBe(false);
+    await w.find("#lec-title").setValue("Next week");
+    await w.find('[data-testid="lec-create"]').trigger("click");
+    await flushPromises();
+    expect(pressed("Create lecture and lock deck")).toBeUndefined();
+    expect(w.findAll(".lec__session")).toHaveLength(1);
+    expect(w.find('[data-testid="lec-locked"]').exists()).toBe(false);
+  });
+
   it("warns that a lecture dated today or earlier locks the deck, and not for a later date", async () => {
     const w = mountLectures();
     await flushPromises();
     expect(w.text()).toContain("From the day of its first lecture");
-    // The date starts at today.
+    await w.find("#lec-date").setValue(todayIso());
     expect(w.find('[data-testid="lec-locks"]').exists()).toBe(true);
     await w.find("#lec-date").setValue("2999-01-01");
     expect(w.find('[data-testid="lec-locks"]').exists()).toBe(false);
@@ -214,13 +235,101 @@ describe("DeckLecturesDialog (OPENBRAIN-65)", () => {
     expect(w.find('[data-testid="lec-locks"]').text()).toMatch(
       /locks the deck/
     );
-    // Made: the deck is locked now, and the dialog says that instead.
+  });
+
+  it("asks before making a lecture that locks the deck, and Cancel makes nothing", async () => {
+    const w = mountLectures();
+    await flushPromises();
+    await w.find("#lec-date").setValue("2020-01-01");
     await w.find("#lec-title").setValue("Held long ago");
     await w.find('[data-testid="lec-create"]').trigger("click");
     await flushPromises();
+    // Nothing is made yet: the dialog asks, in the words that matter.
+    expect(w.findAll(".lec__session")).toHaveLength(0);
+    const question = w
+      .findAll('[role="dialog"]')
+      .find((d) => d.text().includes("Lock this deck?"));
+    expect(question.text()).toContain(
+      "1 Jan 2020 is today or earlier. This locks the deck and can't be undone"
+    );
+    // Focus is on Cancel, so a second Enter can't confirm.
+    expect(document.activeElement.textContent.trim()).toBe("Cancel");
+    await pressed("Cancel").trigger("click");
+    await flushPromises();
+    expect(w.findAll(".lec__session")).toHaveLength(0);
+    expect(pressed("Create lecture and lock deck")).toBeUndefined();
+
+    // Asked again, and this time yes.
+    await w.find('[data-testid="lec-create"]').trigger("click");
+    await flushPromises();
+    await pressed("Create lecture and lock deck").trigger("click");
+    await flushPromises();
+    expect(w.findAll(".lec__session")).toHaveLength(1);
+    expect(pressed("Create lecture and lock deck")).toBeUndefined();
+    // Made: the deck is locked now, and the dialog says that instead.
     expect(w.find('[data-testid="lec-locks"]').exists()).toBe(false);
     expect(w.find('[data-testid="lec-locked"]').text()).toContain(
       "Taught on 1 Jan 2020"
+    );
+  });
+
+  it("asks from Enter in the title too", async () => {
+    const w = mountLectures();
+    await flushPromises();
+    await w.find("#lec-date").setValue(todayIso());
+    await w.find("#lec-title").setValue("Today");
+    await w.find("#lec-title").trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(w.findAll(".lec__session")).toHaveLength(0);
+    expect(pressed("Create lecture and lock deck")).toBeTruthy();
+  });
+
+  it("asks before a held lecture on a deck that is already locked, in its own words", async () => {
+    const w = mountLectures({ lockedOn: "2026-12-03" }, {});
+    await flushPromises();
+    await w.find("#lec-date").setValue("2020-01-01");
+    await w.find("#lec-title").setValue("A repeat, last week");
+    await w.find('[data-testid="lec-create"]').trigger("click");
+    await flushPromises();
+    expect(w.findAll(".lec__session")).toHaveLength(2);
+    const question = w
+      .findAll('[role="dialog"]')
+      .find((d) => d.text().includes("Create a lecture you can't delete?"));
+    expect(question.text()).toContain("It can't be deleted or moved");
+    expect(question.text()).not.toContain("locks the deck");
+    await pressed("Create lecture").trigger("click");
+    await flushPromises();
+    expect(w.findAll(".lec__session")).toHaveLength(3);
+  });
+
+  it("keeps the question's lecture when the form changes behind it, and shows a refusal", async () => {
+    const source = lectureSessionsSource({ sessions: [] });
+    const create = vi.fn(async () => {
+      source.error.value = "The lecture couldn't be created.";
+      return null;
+    });
+    source.create = create;
+    wrapper = mount(DeckLecturesDialog, {
+      props: { open: true, deck: SHARE_ROWS.published, source },
+      attachTo: document.body,
+      global: { stubs: { teleport: true } },
+    });
+    await flushPromises();
+    await wrapper.find("#lec-date").setValue("2020-01-01");
+    await wrapper.find("#lec-title").setValue("Held long ago");
+    await wrapper.find('[data-testid="lec-create"]').trigger("click");
+    await flushPromises();
+    await pressed("Create lecture and lock deck").trigger("click");
+    await flushPromises();
+    expect(create).toHaveBeenCalledWith({
+      deckId: SHARE_ROWS.published.id,
+      title: "Held long ago",
+      heldOn: "2020-01-01",
+    });
+    // The question closes and the dialog says what went wrong.
+    expect(pressed("Create lecture and lock deck")).toBeUndefined();
+    expect(wrapper.find('.lec [role="alert"]').text()).toBe(
+      "The lecture couldn't be created."
     );
   });
 
@@ -292,6 +401,7 @@ describe("DeckLecturesDialog (OPENBRAIN-65)", () => {
       // The first one also locks the deck, and says both.
       const fresh = mountLectures();
       await flushPromises();
+      await fresh.find("#lec-date").setValue(todayIso());
       expect(fresh.find('[data-testid="lec-locks"]').text()).toMatch(
         /locks the deck.*can't be deleted or moved/s
       );
@@ -301,6 +411,7 @@ describe("DeckLecturesDialog (OPENBRAIN-65)", () => {
       // On a deck already taught there is only the lecture to warn about.
       const w = mountLectures({ lockedOn: "2020-01-01" }, { sessions: [HELD] });
       await flushPromises();
+      await w.find("#lec-date").setValue(todayIso());
       expect(w.find('[data-testid="lec-locks"]').exists()).toBe(false);
       expect(w.find('[data-testid="lec-permanent"]').text()).toMatch(
         /can't be\s+deleted or moved/

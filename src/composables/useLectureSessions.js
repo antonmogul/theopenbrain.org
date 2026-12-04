@@ -50,12 +50,61 @@ export function todayIso(now = new Date()) {
 }
 
 /**
- * Has this lecture been held: is its date today or earlier? The database
- * decides by Montreal's date (lecture_today()), so near midnight elsewhere
- * the two can differ for a few hours; the database's answer is the one that
- * holds, and its refusal reads the same as the dialog's line.
+ * The book's home date as YYYY-MM-DD: what the database calls today
+ * (lecture_today(), America/Toronto). Falls back to the browser's own date
+ * where the zone isn't known.
  */
-export function lectureHeld(session, today = todayIso()) {
+export function homeTodayIso(now = new Date()) {
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Toronto",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(now);
+    const part = (type) => parts.find((p) => p.type === type)?.value;
+    const iso = `${part("year")}-${part("month")}-${part("day")}`;
+    return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : todayIso(now);
+  } catch {
+    return todayIso(now);
+  }
+}
+
+/**
+ * The later of the teacher's date and the book's home date (OPENBRAIN-73).
+ * A lecture dated this day or earlier is held for the teacher or for the
+ * database, and what is held can't be undone, so every warning uses it: a
+ * teacher west of Montreal late in the evening is asked before making a
+ * lecture for "tomorrow" that the database already calls today.
+ */
+export function heldUntilIso(now = new Date()) {
+  const mine = todayIso(now);
+  const home = homeTodayIso(now);
+  return home > mine ? home : mine;
+}
+
+/**
+ * The date a new lecture starts on (OPENBRAIN-73): the next weekday after
+ * heldUntilIso(), never today. A lecture dated today is held at once and
+ * locks its deck for good, so one press of "Create lecture link" must not
+ * do that by default.
+ */
+export function nextWeekdayIso(now = new Date()) {
+  const [y, m, d] = heldUntilIso(now).split("-").map(Number);
+  const day = new Date(Date.UTC(y, m - 1, d));
+  do day.setUTCDate(day.getUTCDate() + 1);
+  while (day.getUTCDay() === 0 || day.getUTCDay() === 6);
+  return day.toISOString().slice(0, 10);
+}
+
+/**
+ * Has this lecture been held: is its date today or earlier? The database
+ * decides by Montreal's date (lecture_today()); the default here is the
+ * later of that and the browser's own date (heldUntilIso), so a lecture
+ * either of them calls held is treated as held. The database's answer is
+ * the one that holds, and its refusal reads the same as the dialog's line.
+ */
+export function lectureHeld(session, today = heldUntilIso()) {
   const day = String(session?.held_on ?? "").slice(0, 10);
   return /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= today;
 }
