@@ -44,7 +44,11 @@
   margin-bottom: 6px;
 }
 .deck-ed-req {
-  color: rgb(var(--color-accent));
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-ink))
+  );
 }
 
 /* A group or an optional group: its fields, indented under a rule. */
