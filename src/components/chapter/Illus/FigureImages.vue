@@ -1260,13 +1260,14 @@ onBeforeUnmount(() => {
   border-color: rgb(var(--color-chapter, var(--color-accent)));
   background: rgb(var(--color-chapter, var(--color-accent)) / 0.12);
 }
-/* A video's thumbnail: the play mark in the picture's corner (the padding
-   box is 3px outside the picture). */
+/* A video's thumbnail: the play mark in the picture's top left corner, as
+   on the poster (OPENBRAIN-79; the padding box is 3px outside the
+   picture). */
 .figimg-thumbnail-video {
   --play-mark-size: 1rem;
   position: absolute;
-  right: 3px;
-  bottom: 3px;
+  left: 3px;
+  top: 3px;
 }
 .figimg-player {
   position: absolute;

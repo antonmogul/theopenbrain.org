@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   MAP_FIT,
+  MAP_SRC,
   VIEW_MAP,
   decodeId,
   facultyInfoByNumber,
@@ -39,6 +41,20 @@ describe("phrenologyMaps", () => {
     expect(decodeId(8, 0)).toEqual({ n: 8, part: 0 });
     expect(decodeId(0, 0)).toBeNull();
   });
+
+  // OPENBRAIN-79: /publicAssets is cached for a day, so a map changed at
+  // the same address was drawn from the cache under the new numbers.
+  it.each(["front", "side", "back"])(
+    "asks for the %s map by the hash of the file it has",
+    (view) => {
+      const [file, version] = MAP_SRC[view].split("?v=");
+      const svg = readFileSync(`public${file}`);
+      expect(version).toMatch(/^[0-9a-f]{8}$/);
+      expect(version).toBe(
+        createHash("sha256").update(svg).digest("hex").slice(0, 8)
+      );
+    }
+  );
 
   it("lists a map's named regions with their shapes, both halves included", () => {
     expect(regionShapes(SVG)).toEqual([
