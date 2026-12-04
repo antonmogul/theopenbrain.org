@@ -7,7 +7,8 @@
 // another professor's course. Uses shared API client.
 import { ref, computed, watch, onMounted, defineAsyncComponent } from "vue";
 import { useAuth } from "@/composables/useAuth";
-import { useRoute, useRouter } from "vue-router";
+import { useRouter } from "vue-router";
+import { useDashboardSection } from "@/composables/useDashboardSection";
 import { useProfessorDashboardStats } from "@/composables/useProfessorDashboardStats";
 import { useProfessorCourses } from "@/composables/useProfessorCourses";
 import { useProfessorLibrary } from "@/composables/useProfessorLibrary";
@@ -47,13 +48,6 @@ const DecksSection = defineAsyncComponent(
   () => import("@/components/dashboard/sections/DecksSection.vue")
 );
 
-// Current active section in sidebar. The deck editor's "← Lectures" link
-// comes back with ?section=lectures.
-const route = useRoute();
-const activeSection = ref(
-  route?.query?.section === "lectures" ? "lectures" : "dashboard"
-);
-
 // Navigation items for Professor role
 const professorNavItems = [
   { id: "dashboard", label: "Dashboard", icon: "grid" },
@@ -65,6 +59,12 @@ const professorNavItems = [
   { id: "analytics", label: "Analytics", icon: "chart" },
   { id: "collaboration", label: "Collaboration", icon: "share", soon: true },
 ];
+
+// The current section, kept in the address bar as ?section= (OPENBRAIN-73):
+// Back, Forward and a reload land where you were, as on the creator
+// dashboard. The deck editor's "← Lectures" link comes back with
+// ?section=lectures.
+const activeSection = useDashboardSection(professorNavItems.map((i) => i.id));
 
 // Course type options
 // ============ DASHBOARD SECTION STATE ============
@@ -217,9 +217,10 @@ watch(analyticsDateRange, () => {
   if (activeSection.value === "analytics") fetchAnalytics();
 });
 
-// Watch for section changes to fetch data
-watch(activeSection, (newSection) => {
-  switch (newSection) {
+// Each section fetches what it shows when it opens: on a nav click, on Back
+// and Forward, and for the section the address names on arrival.
+function loadSection(section) {
+  switch (section) {
     case "dashboard":
       fetchDashboardStats();
       break;
@@ -242,11 +243,16 @@ watch(activeSection, (newSection) => {
       fetchSharedCourses();
       break;
   }
-});
+}
+watch(activeSection, loadSection);
 
-onMounted(() => {
+onMounted(async () => {
   fetchDashboardStats();
-  fetchCourses(); // Pre-fetch courses for quick access
+  // Every section leans on the courses list (filters, counts, the quizzes'
+  // course), so it comes first; then the section the page opened on.
+  await fetchCourses();
+  if (activeSection.value !== "dashboard" && activeSection.value !== "courses")
+    loadSection(activeSection.value);
 });
 </script>
 
@@ -1151,6 +1157,10 @@ onMounted(() => {
 
 /* Bare select (used outside FormField, e.g. filter/target-course bars) */
 .bare-select {
+  /* A select is as wide as its longest option: a long course title pushed
+     the page sideways on a phone (OPENBRAIN-73). */
+  max-width: 100%;
+  min-width: 0;
   border: 1px solid rgb(var(--color-line));
   border-radius: var(--radius-control);
   background: transparent;
@@ -1181,12 +1191,13 @@ onMounted(() => {
 /* Filters bar */
 .filters-bar {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   align-items: center;
 }
 .search-grow {
-  flex: 1;
-  min-width: 240px;
+  flex: 1 1 240px;
+  min-width: 0;
 }
 
 /* Library: module add bar + cards */
