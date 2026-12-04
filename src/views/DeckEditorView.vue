@@ -50,6 +50,7 @@ import {
   DECK_UPDATE_ENTRY,
 } from "@/components/deck/editor/fieldPaths.js";
 import { IconError, IconWarn } from "@/components/deck/editor/editorIcons.js";
+import { askToConfirm } from "@/composables/useConfirm.js";
 import { useDeckEditor } from "@/composables/useDeckEditor";
 import {
   DECK_LOCKED_MESSAGE,
@@ -679,9 +680,13 @@ if (inject(matchedRouteKey, null)?.value)
   onBeforeRouteLeave(
     async () =>
       (await ed.flush()) ||
-      window.confirm(
-        "Your latest changes aren't saved. Leave without saving them?"
-      )
+      askToConfirm({
+        title: "Leave without saving?",
+        message:
+          "Your latest changes didn't save. If you leave now they are lost.",
+        confirmLabel: "Leave without saving",
+        cancelLabel: "Stay",
+      })
   );
 </script>
 

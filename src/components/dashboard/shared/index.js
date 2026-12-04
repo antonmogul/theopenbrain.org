@@ -27,6 +27,9 @@ export { default as ErrorState } from "./ErrorState.vue";
 // Overlays
 export { default as BaseModal } from "./BaseModal.vue";
 export { default as ConfirmDialog } from "./ConfirmDialog.vue";
+// The app-wide hosts behind askToConfirm() and notify(): App.vue mounts them.
+export { default as ConfirmHost } from "./ConfirmHost.vue";
+export { default as NoticeHost } from "./NoticeHost.vue";
 
 // Inputs & controls
 export { default as Button } from "./Button.vue";
