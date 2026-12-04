@@ -65,6 +65,22 @@ describe("QuizzesSection (render smoke)", () => {
     expect(w.text()).toContain("Quiz title");
   });
 
+  it("names the Visible to students tick box and keeps it out of a label in a label", () => {
+    const w = mountSection(QuizzesSection, { ...base, showQuizEditor: true });
+    const box = w.find(".quiz-visible input[type='checkbox']");
+    expect(box.exists()).toBe(true);
+    // Its name is the field's, whatever the state; the state describes it.
+    const name = w.find(`#${box.attributes("aria-labelledby")}`);
+    expect(name.text()).toBe("Visible to students");
+    const state = w.find(`#${box.attributes("aria-describedby")}`);
+    expect(state.text()).toBe("Hidden (draft)");
+    // FormField is a <label>; a second one inside it is invalid and it
+    // stretched the box across the column (OPENBRAIN-72, D6).
+    expect(box.element.closest("label").parentElement.closest("label")).toBe(
+      null
+    );
+  });
+
   it("renders a quiz card per quiz in the list", () => {
     const w = mountSection(QuizzesSection, {
       ...base,

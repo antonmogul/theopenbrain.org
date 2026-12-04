@@ -39,6 +39,39 @@ export async function deleteQuizWhole(quizId, request = supabaseRest) {
   return {};
 }
 
+/**
+ * Change or delete rows and say whether any row was touched (OPENBRAIN-72).
+ * PostgREST answers 2xx when the filter matches nothing, and row-level
+ * security makes "not yours" look the same as "nothing matched", so a save
+ * that changed no row used to look like a save. Asking for the rows back
+ * (ids only) tells them apart: an empty list is a save that didn't happen.
+ */
+export async function writeRows(endpoint, options, request = supabaseRest) {
+  const rows = await request(`${endpoint}&select=id`, {
+    ...options,
+    headers: { ...options.headers, Prefer: "return=representation" },
+  });
+  if (Array.isArray(rows) && rows.length === 0) {
+    const err = new Error(`No row changed: ${options.method} ${endpoint}`);
+    err.nothingChanged = true;
+    throw err;
+  }
+  return rows;
+}
+
+/** Why a save or delete of `thing` didn't happen, in plain words. */
+function whyNot(err, thing, verb) {
+  if (err?.status === 403) {
+    return `You don't have permission to change this ${thing}.`;
+  }
+  if (err?.nothingChanged) {
+    return `The ${thing} wasn't ${verb}: it has been deleted, or you don't have permission to change it. Reload the page to check.`;
+  }
+  return verb === "deleted"
+    ? `The ${thing} wasn't deleted. Try again.`
+    : `The ${thing} didn't save. Try again.`;
+}
+
 export function useDashboardQuizzes(profile) {
   // ---- state ----
   const quizzes = ref([]);
@@ -204,7 +237,7 @@ export function useDashboardQuizzes(profile) {
       };
 
       if (editingQuiz.value) {
-        await supabaseRest(`quizzes?id=eq.${editingQuiz.value.id}`, {
+        await writeRows(`quizzes?id=eq.${editingQuiz.value.id}`, {
           method: "PATCH",
           body: JSON.stringify(quizData),
         });
@@ -221,7 +254,7 @@ export function useDashboardQuizzes(profile) {
       await fetchQuizzes();
     } catch (err) {
       console.error("Error saving quiz:", err);
-      quizNotice.value = "The quiz didn't save. Try again.";
+      quizNotice.value = whyNot(err, "quiz", "saved");
     }
   }
 
@@ -293,7 +326,7 @@ export function useDashboardQuizzes(profile) {
       };
 
       if (editingQuestion.value) {
-        await supabaseRest(`quiz_questions?id=eq.${editingQuestion.value.id}`, {
+        await writeRows(`quiz_questions?id=eq.${editingQuestion.value.id}`, {
           method: "PATCH",
           body: JSON.stringify(questionData),
         });
@@ -308,20 +341,20 @@ export function useDashboardQuizzes(profile) {
       await fetchQuizQuestions(editingQuiz.value.id);
     } catch (err) {
       console.error("Error saving question:", err);
-      quizNotice.value = "The question didn't save. Try again.";
+      quizNotice.value = whyNot(err, "question", "saved");
     }
   }
 
   async function deleteQuestion(questionId) {
     quizNotice.value = "";
     try {
-      await supabaseRest(`quiz_questions?id=eq.${questionId}`, {
+      await writeRows(`quiz_questions?id=eq.${questionId}`, {
         method: "DELETE",
       });
       await fetchQuizQuestions(editingQuiz.value.id);
     } catch (err) {
       console.error("Error deleting question:", err);
-      quizNotice.value = "The question wasn't deleted. Try again.";
+      quizNotice.value = whyNot(err, "question", "deleted");
     }
   }
 
