@@ -184,14 +184,14 @@ async function attempt(fn, done) {
 const editDirty = ref(false);
 const detailsDirty = ref(false);
 const pendingDiscard = ref(null);
-watch(editingId, (now, before) => {
-  editDirty.value = false;
-  // Saved, cancelled or discarded: back to the block that was open.
-  if (before && !now) focusBlockTool(before, "edit");
-});
+watch(editingId, () => (editDirty.value = false));
 const hasUnsaved = computed(
   () => (!!editingId.value && editDirty.value) || detailsDirty.value
 );
+// Saved, cancelled or discarded: focus goes back to the block that was open.
+watch(editingId, (now, before) => {
+  if (before && !now) focusBlockTool(before, "edit");
+});
 
 function leaveEdit(next) {
   if (editingId.value && editDirty.value) pendingDiscard.value = next;
