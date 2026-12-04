@@ -231,6 +231,15 @@
   width: 100%;
   border-collapse: collapse;
 }
+/* A table wider than its card scrolls inside it; at 390px the five columns
+   pushed the whole page sideways (OPENBRAIN-72). */
+.data-tbl-scroll {
+  overflow-x: auto;
+}
+.data-tbl-scroll:focus-visible {
+  outline: 2px solid rgb(var(--color-accent));
+  outline-offset: -2px;
+}
 .data-tbl thead th {
   text-align: left;
   font-family: var(--font-mono);
@@ -343,6 +352,12 @@
 .wizard-step.clickable {
   cursor: pointer;
 }
+/* Under a finger a step is 32px to press; its number is 30. */
+@media (pointer: coarse) {
+  .wizard-step {
+    min-height: 32px;
+  }
+}
 .wizard-step-num {
   width: 30px;
   height: 30px;
@@ -358,7 +373,12 @@
 }
 .wizard-step.active .wizard-step-num {
   border-color: rgb(var(--color-accent));
-  color: rgb(var(--color-accent));
+  /* The number is text: the hue deepened with ink, over 7 : 1. */
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-ink))
+  );
 }
 .wizard-step.completed .wizard-step-num {
   background: rgb(var(--color-accent));

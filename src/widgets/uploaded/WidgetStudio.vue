@@ -558,6 +558,14 @@ function storybookLink(slug) {
 .ws-links a {
   color: rgb(var(--color-ink));
 }
+/* Under a finger the kit's file links are 32px lines, not 26. */
+@media (pointer: coarse) {
+  .ws-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+  }
+}
 .ws-download {
   padding: 0.625rem 1rem;
   border: 1px solid rgb(var(--color-ink));

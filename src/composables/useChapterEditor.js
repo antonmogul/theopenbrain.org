@@ -11,12 +11,13 @@ import { normalizeBoxCard } from "@/helper/boxCard.mjs";
  * Edits go straight to the chapter (plan Phase 5 adds drafts). The page asks
  * creators to confirm before editing a published chapter.
  */
-import { computed, ref } from "vue";
+import { computed, getCurrentInstance, provide, ref } from "vue";
 import { authedRequest } from "@/services/api/client";
 import { withBlocks, withFigureHold } from "@/editor/editability.mjs";
 import { normalizeFigureHold } from "@/helper/historyFigureTiming";
 import { normalizeBoxTreatment } from "@/helper/breakoutTreatment";
 import { blocksToPlainText } from "@/editor/plainText";
+import { imageUrl } from "@/editor/media.mjs";
 
 export { blocksToPlainText };
 
@@ -76,6 +77,51 @@ export function useChapterEditor(slug) {
     for (const m of media.value) map.set(m.id, m);
     return map;
   });
+
+  /**
+   * The library rows that belong to this chapter (OPENBRAIN-71), for the
+   * media picker's "This chapter" filter. The library has no chapter column,
+   * so a row belongs here when the chapter uses it (a paragraph's or
+   * section's figure, an image block, a box's title card, the cover) or when
+   * its file was uploaded from this chapter's editor (modules/<slug>/).
+   */
+  const chapterMediaIds = computed(() => {
+    const ids = new Set();
+    const used = new Set(); // file addresses the chapter's content names
+    const slug = module.value?.slug;
+    if (module.value?.cover_image_url) used.add(module.value.cover_image_url);
+    for (const sec of sections.value) {
+      if (sec.animation_id) ids.add(sec.animation_id);
+      if (sec.box_card?.image?.src) used.add(sec.box_card.image.src);
+      for (const layer of sec.box_card?.layers || [])
+        if (layer?.src) used.add(layer.src);
+    }
+    for (const p of paragraphs.value) {
+      if (p.animation_id) ids.add(p.animation_id);
+      for (const b of p.content?.blocks || [])
+        if (b.type === "image" && b.src) used.add(b.src);
+    }
+    const folder = slug ? `/modules/${slug}/` : null;
+    for (const m of media.value) {
+      const files = [m.image_file_url, m.lottie_file_url, m.video_file_url];
+      if (
+        files.some(
+          (url) =>
+            url &&
+            (used.has(url) ||
+              used.has(imageUrl(url)) ||
+              (folder && url.includes(folder)))
+        )
+      )
+        ids.add(m.id);
+    }
+    return ids;
+  });
+  // Every media picker inside the editor opens on this chapter's media: the
+  // view's own and the ones in its panels (box cards, figure settings).
+  // Provided from here, when a component's setup calls this, so nothing has
+  // to pass it down.
+  if (getCurrentInstance()) provide("chapterMediaIds", chapterMediaIds);
 
   const paragraphsBySection = computed(() => {
     const map = new Map();
@@ -1254,6 +1300,7 @@ export function useChapterEditor(slug) {
     paragraphsBySection,
     media,
     mediaById,
+    chapterMediaIds,
     stats,
     loading,
     error,

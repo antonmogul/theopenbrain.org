@@ -134,10 +134,14 @@ async function mountView() {
   await flushPromises();
   return wrapper;
 }
+// A block is a group named by its text; its toolbar is inside it.
 const toolbar = (id) =>
   wrapper
-    .findAll(".ce-tools")
-    .find((el) => el.attributes("aria-label").includes(`Paragraph ${id}`));
+    .findAll(".ce-block")
+    .find((el) =>
+      (el.attributes("aria-label") || "").includes(`Paragraph ${id}`)
+    )
+    ?.find(".ce-tools");
 const stays = (id) => toolbar(id)?.find(".ce-hold select");
 const stored = (id) => rows.find((r) => r.id === id).content;
 const patches = () =>

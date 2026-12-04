@@ -50,7 +50,7 @@ export const RegisterOpen = { args: { view: "register" } };
 
 export const ForgotPasswordOpen = { args: { view: "forgot" } };
 
-/** Authenticated: email, role badge, Dashboard and Log Out. */
+/** Authenticated: email, role badge, Dashboard and Sign out. */
 export const SignedIn = {
   parameters: {
     auth: {
