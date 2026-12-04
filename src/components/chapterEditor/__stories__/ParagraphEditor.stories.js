@@ -41,6 +41,39 @@ export const WithCards = {
   },
 };
 
+/**
+ * The link field (OPENBRAIN-71): the Link button, or Cmd/Ctrl+K, opens it
+ * under the toolbar for the selected words. On an existing link it shows
+ * the address, with Update link and Remove link. With nothing selected the
+ * editor says to select the words first.
+ */
+export const LinkField = {
+  args: {
+    blocks: [
+      {
+        type: "text",
+        content:
+          'Rods are described on <a href="https://example.org/rods">the rods page</a>, and cones after them.',
+      },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    await wait(100); // the editor mounts and takes the focus
+    const link = canvasElement.querySelector(".ProseMirror a");
+    if (!link) return;
+    const range = document.createRange();
+    range.selectNodeContents(link);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    await wait(100); // the editor reads the selection
+    [...canvasElement.querySelectorAll(".pe-toolbar button")]
+      .find((b) => b.textContent.trim() === "Link")
+      ?.click();
+  },
+};
+
 export const SaveFailed = {
   args: {
     blocks: citedParagraphBlocks,
