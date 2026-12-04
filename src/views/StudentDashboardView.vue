@@ -14,7 +14,7 @@ import { useQuizzes } from "@/composables/useQuizzes";
 import { useFlashcards } from "@/composables/useFlashcards";
 import { useStudentStore } from "@/stores/student";
 import { useHomeRoute } from "@/composables/useHomeRoute";
-import { countOf, relativeShort as formatRelativeDate } from "@/utils/format";
+import { relativeShort as formatRelativeDate } from "@/utils/format";
 
 // Shared library
 import {
@@ -279,7 +279,7 @@ function formatScore(score, total) {
               v-for="quiz in availableQuizzes.slice(0, 3)"
               :key="quiz.id"
               :label="quiz.title"
-              :hint="countOf(quiz.question_count, 'question')"
+              :hint="`${quiz.question_count} ${quiz.question_count === 1 ? 'question' : 'questions'}`"
               interactive
               @click="startQuiz(quiz.id)"
             >
@@ -316,7 +316,7 @@ function formatScore(score, total) {
               v-for="deck in flashcardDecks.slice(0, 3)"
               :key="deck.module_id"
               :label="deck.module_title"
-              :hint="countOf(deck.card_count, 'card')"
+              :hint="`${deck.card_count} ${deck.card_count === 1 ? 'card' : 'cards'}`"
               interactive
               @click="startFlashcards(deck.module_id)"
             >
