@@ -24,6 +24,37 @@ const nothingDeleted = (what) =>
  *
  * @param {import('vue').Ref} profile - the authenticated user's profile ref
  */
+/**
+ * Delete a quiz with its questions, its students' attempts and their answers
+ * in one step (OPENBRAIN-72, D5): `delete_quiz` does it in one transaction
+ * (20261204210000_delete_quiz.sql).
+ *
+ * Until that migration is pushed the function is not there and PostgREST
+ * answers 404. Only then: delete the quizzes row alone, still one request,
+ * which the foreign keys cascade to the rest or refuse whole. Any other
+ * failure is a failure. DELETE this fallback once the migration is live.
+ *
+ * @returns {Promise<{ questions?: number, attempts?: number } | null>} what
+ *   went with it; null when the quiz was already gone.
+ */
+export async function deleteQuizWhole(quizId, request = supabaseRest) {
+  try {
+    // null (or nothing) back: the quiz was already gone, so nothing was deleted.
+    const done = await request("rpc/delete_quiz", {
+      method: "POST",
+      body: JSON.stringify({ p_quiz_id: quizId }),
+    });
+    return done && !(Array.isArray(done) && done.length === 0) ? done : null;
+  } catch (err) {
+    if (err?.status !== 404) throw err;
+  }
+  const rows = await request(`quizzes?id=eq.${quizId}`, {
+    method: "DELETE",
+    headers: ROWS_BACK,
+  });
+  return changedARow(rows) ? {} : null;
+}
+
 export function useDashboardQuizzes(profile) {
   // ---- state ----
   const quizzes = ref([]);
@@ -219,24 +250,25 @@ export function useDashboardQuizzes(profile) {
     }
   }
 
-  // The section asks first (ConfirmDialog); this only deletes.
+  // The section asks first (ConfirmDialog); this only deletes. One request,
+  // so a quiz is deleted whole or not at all (D5): no more "quiz with no
+  // questions" when a step in the middle failed.
   async function deleteQuiz(quizId) {
     quizNotice.value = "";
     try {
-      // One request: the quiz's questions, attempts and answers go with it
-      // through the foreign keys' ON DELETE CASCADE, all or nothing. (It used
-      // to delete the questions first, so a quiz the database then refused to
-      // delete was left with none. Attempts can't be deleted directly at all
-      // since 20261203700000.)
-      const rows = await supabaseRest(`quizzes?id=eq.${quizId}`, {
-        method: "DELETE",
-        headers: ROWS_BACK,
-      });
-      if (!changedARow(rows)) quizNotice.value = nothingDeleted("quiz");
+      // One request: delete_quiz, or while it isn't pushed, the quiz row
+      // itself, whose questions, attempts and answers go with it through the
+      // foreign keys' ON DELETE CASCADE. Nothing back means nothing was
+      // deleted (gone already, or refused).
+      const result = await deleteQuizWhole(quizId);
+      if (!result) quizNotice.value = nothingDeleted("quiz");
       await fetchQuizzes();
     } catch (err) {
       console.error("Error deleting quiz:", err);
-      quizNotice.value = "The quiz wasn't deleted. Try again.";
+      quizNotice.value =
+        err?.status === 403
+          ? "You don't have permission to delete this quiz."
+          : "The quiz wasn't deleted. Nothing was changed. Try again.";
       await fetchQuizzes().catch(() => {});
     }
   }
