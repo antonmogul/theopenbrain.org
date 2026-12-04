@@ -30,6 +30,10 @@ const expectedConsoleErrors = new Map([
       /QuizPanel: Error loading quiz: Error: Quiz unavailable in this preview/,
     ],
   ],
+  [
+    "views-admin-professordashboardview--course-delete-failed",
+    [/Error deleting course: Error: API Error 500/],
+  ],
 ]);
 
 const browser = await chromium.launch({ headless: true });
