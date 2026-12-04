@@ -50,21 +50,68 @@ function choose(type) {
   close();
   emit("choose", type);
 }
+// A menu is worked with the arrow keys (OPENBRAIN-71): they go round its
+// items in reading order, Home and End to the ends; Esc closes it and hands
+// the focus back to "+"; Tab leaves it and closes it.
+function onMenuKey(event) {
+  const items = [...(root.value?.querySelectorAll(".im-item") || [])];
+  const at = items.indexOf(document.activeElement);
+  const next = (at + 1) % items.length;
+  const previous = (at - 1 + items.length) % items.length;
+  const to = {
+    ArrowDown: next,
+    ArrowRight: next,
+    ArrowUp: previous,
+    ArrowLeft: previous,
+    Home: 0,
+    End: items.length - 1,
+  }[event.key];
+  if (to === undefined) return;
+  event.preventDefault();
+  items[to]?.focus();
+}
+function onEscape(event) {
+  if (!open.value) return;
+  // This key press closed the menu: it is not also for the page.
+  event.stopPropagation();
+  close();
+  root.value?.querySelector(".im-plus")?.focus();
+}
+// Only when the focus went to something else on the page. A press on an
+// item in Safari takes the focus from the menu to nowhere before the click
+// arrives, and closing then would lose the choice.
+function onFocusOut(event) {
+  const to = event.relatedTarget;
+  if (open.value && to && !root.value?.contains(to)) close();
+}
 onBeforeUnmount(close);
 </script>
 
 <template>
-  <div ref="root" class="im" :class="{ 'is-open': open }" @keydown.esc="close">
+  <div
+    ref="root"
+    class="im"
+    :class="{ 'is-open': open }"
+    @keydown.esc="onEscape"
+    @focusout="onFocusOut"
+  >
     <button
       type="button"
       class="im-plus"
+      aria-haspopup="menu"
       :aria-expanded="open"
       :aria-label="label"
       @click="toggle"
     >
       <span aria-hidden="true">+</span>
     </button>
-    <div v-if="open" class="im-menu" role="menu">
+    <div
+      v-if="open"
+      class="im-menu"
+      role="menu"
+      :aria-label="label"
+      @keydown="onMenuKey"
+    >
       <button
         v-for="o in OPTIONS"
         :key="o.type"
@@ -161,6 +208,10 @@ onBeforeUnmount(close);
 .im-item:focus-visible {
   background: rgb(var(--color-accent) / 0.08);
   outline: none;
+}
+.im-item:focus-visible {
+  outline: 2px solid rgb(var(--color-accent));
+  outline-offset: -2px;
 }
 .im-label {
   font-size: var(--ui-size-14);

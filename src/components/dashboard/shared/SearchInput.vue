@@ -5,6 +5,8 @@ const props = defineProps({
   modelValue: { type: String, default: "" },
   placeholder: { type: String, default: "Search…" },
   debounce: { type: Number, default: 300 },
+  /** The field's accessible name; the placeholder when none is given. */
+  ariaLabel: { type: String, default: "" },
 });
 const emit = defineEmits(["update:modelValue", "search"]);
 const localValue = ref(props.modelValue);
@@ -51,6 +53,7 @@ function clear() {
       type="text"
       :value="localValue"
       :placeholder="placeholder"
+      :aria-label="ariaLabel || placeholder"
       class="search-input"
       @input="handleInput"
     />

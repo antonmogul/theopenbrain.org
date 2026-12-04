@@ -250,4 +250,91 @@ describe("ChapterEditorView: forms and failed saves", () => {
     await wrapper.vm.saveRename();
     expect(wrapper.vm.renaming).toBe(null);
   });
+
+  // The widget form has a title, a text and a credit to lose (OPENBRAIN-71).
+  it("keeps the widget settings open when the save fails", async () => {
+    const widget = {
+      type: "widget",
+      widgetId: "sdt",
+      kind: "breakout",
+      title: "Signal detection",
+    };
+    await mountView();
+    rows[0].content = { blocks: [widget] };
+    wrapper.vm.pickerFor = {
+      kind: "widget-edit",
+      paragraphId: "a",
+      blockIndex: 0,
+      initial: widget,
+    };
+    await flushPromises();
+    const picker = () => wrapper.findComponent({ name: "WidgetPicker" });
+    expect(picker().props("open")).toBe(true);
+
+    failPatch = true;
+    await picker().vm.$emit("done", { ...widget, title: "A better title" });
+    await flushPromises();
+    expect(picker().props("open")).toBe(true);
+    // In the page's words: the server's reply stays in the console.
+    expect(wrapper.find(".ce-toast").text()).toContain(
+      "That didn't save. Check your connection and try again."
+    );
+    expect(wrapper.find(".ce-toast").text()).not.toContain("API Error");
+
+    failPatch = false;
+    await picker().vm.$emit("done", { ...widget, title: "A better title" });
+    await flushPromises();
+    expect(picker().props("open")).toBe(false);
+    expect(rows[0].content.blocks[0].title).toBe("A better title");
+  });
+
+  it("keeps the widget picker open when a new widget can't be added", async () => {
+    await mountView();
+    wrapper.vm.pickerFor = { kind: "widget", sectionId: "one", index: 2 };
+    await flushPromises();
+    const picker = () => wrapper.findComponent({ name: "WidgetPicker" });
+    authedRequest.mockImplementationOnce(async () => {
+      throw new Error("API Error 500: offline");
+    });
+    await picker().vm.$emit("done", { type: "widget", widgetId: "sdt" });
+    await flushPromises();
+    expect(picker().props("open")).toBe(true);
+  });
+});
+
+describe("ChapterEditorView: a failure in plain words (OPENBRAIN-71)", () => {
+  it("never shows the server's reply when a block doesn't save", async () => {
+    await mountView();
+    await editFirst();
+    failPatch = true;
+    await editor().vm.$emit("save", text("First, edited."));
+    await flushPromises();
+    // The block is still open, and says so in the page's words.
+    expect(editor().props("error")).toBe(
+      "That didn't save. Check your connection and try again."
+    );
+  });
+
+  it("keeps the editor's own reasons", async () => {
+    await mountView();
+    await editFirst();
+    rows.splice(0, 1); // deleted somewhere else
+    await editor().vm.$emit("save", text("First, edited."));
+    await flushPromises();
+    expect(editor().props("error")).toBe("This paragraph no longer exists.");
+  });
+
+  it("says a chapter didn't load without the server's reply", async () => {
+    api();
+    authedRequest.mockImplementation(async () => {
+      throw Object.assign(new Error('API Error 500: {"message":"boom"}'), {
+        status: 500,
+      });
+    });
+    await mountView();
+    const error = wrapper.findComponent({ name: "ErrorState" });
+    expect(error.props("message")).toBe(
+      "We couldn't load this chapter. Check your connection and try again."
+    );
+  });
 });

@@ -11,12 +11,25 @@
  * the library, or a widget. Every change saves straight to the chapter with
  * Undo; on a published chapter the first change asks once.
  *
+ * A block is a labelled group, not a button (OPENBRAIN-71): its toolbar's
+ * Edit button is the keyboard's way in (a click on the text still opens it),
+ * each toolbar is one Tab stop with Left / Right inside it, and the focus
+ * comes back to the block after an edit, a move or a delete.
+ *
  * Text that is typed and not saved is never dropped silently
  * (OPENBRAIN-67): leaving an edited block, the page or the tab asks first,
  * and a block that changed somewhere else since the page loaded is not
  * saved over without the editor choosing.
  */
-import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import {
+  computed,
+  inject,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from "vue";
 import {
   matchedRouteKey,
   onBeforeRouteLeave,
@@ -43,6 +56,7 @@ import { parseYouTube, youTubeStart } from "@/editor/video.mjs";
 import { placementsForChapter } from "@/widgets/placements";
 import { coverForModule } from "@/helper/chapterCover";
 import { imageUrl } from "@/editor/media.mjs";
+import { isRawError, plainError } from "@/editor/plainError.mjs";
 import { planPlacementConversion } from "@/editor/placementsToBlocks";
 import {
   FIGURE_HOLD_OPTIONS,
@@ -59,6 +73,7 @@ import {
   normalizeBoxTreatment,
 } from "@/helper/breakoutTreatment";
 import { useDraftSelect } from "@/composables/useDraftSelect";
+import { vRovingToolbar } from "@/helper/rovingToolbar";
 import {
   StatusBadge,
   Button,
@@ -99,6 +114,34 @@ function showToast(message, { undo = false, error = false } = {}) {
   toastTimer = setTimeout(() => (toast.value = null), undo ? 10000 : 6000);
 }
 
+// ---- keyboard focus (OPENBRAIN-71) ----
+// Closing a block's editor, moving a block and deleting one all remove the
+// element that had the focus. Put it back on the block's toolbar, so the
+// keyboard goes on from where it was, not from the top of the chapter. Only
+// when the focus was really lost: a dialog or a new editor that has taken it
+// keeps it.
+const root = ref(null);
+// A focused arrow that has just been turned off (the block reached the end
+// of its section) counts: browsers differ on whether it keeps the focus.
+const focusLost = () => {
+  const el = document.activeElement;
+  return !el || el === document.body || !el.isConnected || !!el.disabled;
+};
+async function focusTool(scope, names) {
+  await nextTick();
+  if (!focusLost()) return;
+  const toolbar = root.value?.querySelector(`${scope} [role="toolbar"]`);
+  if (!toolbar) return;
+  for (const name of names) {
+    const tool = toolbar.querySelector(`[data-tool="${name}"]`);
+    if (tool && !tool.disabled) return tool.focus();
+  }
+}
+const focusBlockTool = (id, ...names) =>
+  focusTool(`[data-block-id="${id}"]`, names);
+const focusSectionTool = (id, ...names) =>
+  focusTool(`[data-section-id="${id}"]`, names);
+
 // ---- published chapters ask once before the first change ----
 const confirmedLive = ref(false);
 const pendingAction = ref(null);
@@ -130,7 +173,7 @@ async function attempt(fn, done) {
       );
       return false;
     }
-    showToast(err.message || "Couldn't save. Try again.", { error: true });
+    showToast(plainError(err), { error: true });
     return false;
   }
 }
@@ -151,6 +194,10 @@ watch(editingId, (id) => {
 const hasUnsaved = computed(
   () => (!!editingId.value && editDirty.value) || detailsDirty.value
 );
+// Saved, cancelled or discarded: focus goes back to the block that was open.
+watch(editingId, (now, before) => {
+  if (before && !now) focusBlockTool(before, "edit");
+});
 
 function leaveEdit(next) {
   if (editingId.value && editDirty.value) pendingDiscard.value = next;
@@ -219,7 +266,7 @@ async function save(p, blocks, { overwrite = false } = {}) {
     }
     console.error("Chapter editor save failed:", err);
     conflict.value = null;
-    editError.value = err.message || "Couldn't save. Try again.";
+    editError.value = plainError(err);
   }
 }
 function saveMine() {
@@ -233,6 +280,13 @@ function useTheirs() {
   editingId.value = null;
   showToast("Showing the newer version. Your changes were not saved.");
 }
+
+// The page's own words when the chapter doesn't load, never the server's.
+const loadError = computed(() =>
+  isRawError({ message: ed.error.value })
+    ? "We couldn't load this chapter. Check your connection and try again."
+    : ed.error.value
+);
 
 // A form stays open, with what was typed, until its save has gone through.
 const formBusy = ref(false);
@@ -369,7 +423,7 @@ async function savePendingInsert(blocks) {
     showToast("Block added.", { undo: true });
   } catch (err) {
     console.error("Chapter editor insert failed:", err);
-    editError.value = err.message || "Couldn't add the block. Try again.";
+    editError.value = plainError(err, "Couldn't add the block. Try again.");
   }
 }
 
@@ -437,11 +491,13 @@ async function onUploadedImage({ media, alt, caption }) {
   );
 }
 
+// The picker stays open, with the title, text and credit that were typed,
+// until the save has gone through (the rule for every form here).
 async function onWidgetDone(block) {
   const target = pickerFor.value;
-  pickerFor.value = null;
   if (target.kind === "panel-widget") {
-    await attempt(
+    await submitForm(
+      pickerFor,
       () => ed.setPanelWidget(target.paragraphId, block),
       `“${block.title || block.widgetId}” is now this paragraph's figure.`
     );
@@ -452,12 +508,14 @@ async function onWidgetDone(block) {
     const blocks = (p.content?.blocks || []).map((b, i) =>
       i === target.blockIndex ? block : b
     );
-    await attempt(
+    await submitForm(
+      pickerFor,
       () => ed.saveBlocks(p.id, blocks, "Widget settings"),
       "Widget updated."
     );
   } else {
-    await attempt(
+    await submitForm(
+      pickerFor,
       () => ed.insertParagraph(target.sectionId, target.index, [block]),
       "Widget added."
     );
@@ -483,12 +541,14 @@ function editWidget(p) {
 }
 
 function move(p, dir) {
-  whenLive(() =>
-    attempt(
+  whenLive(async () => {
+    await attempt(
       () => ed.moveParagraph(p.id, dir),
       dir < 0 ? "Moved up." : "Moved down."
-    )
-  );
+    );
+    // The same arrow again, or the other one at the end of the section.
+    focusBlockTool(p.id, ...(dir < 0 ? ["up", "down"] : ["down", "up"]));
+  });
 }
 
 // ---- subsections (OPENBRAIN-70) ----
@@ -506,7 +566,7 @@ function shift(p, dir) {
       );
     } catch (err) {
       console.error("Chapter editor:", err);
-      showToast(err.message || "Couldn't save. Try again.", { error: true });
+      showToast(plainError(err), { error: true });
     }
   });
 }
@@ -542,7 +602,8 @@ async function onYouTubeFigure({ youtubeId, title }) {
   try {
     await onPickFigure(await ed.addYouTubeMedia(youtubeId, title));
   } catch (err) {
-    showToast(err.message || "Couldn't add the video.", { error: true });
+    console.error("Chapter editor:", err);
+    showToast(plainError(err, "Couldn't add the video."), { error: true });
   }
 }
 
@@ -560,7 +621,8 @@ function figureIntoText(p) {
         { undo: true }
       );
     } catch (err) {
-      showToast(err.message || "Couldn't move the figure.", { error: true });
+      console.error("Chapter editor:", err);
+      showToast(plainError(err, "Couldn't move the figure."), { error: true });
     }
   });
 }
@@ -573,7 +635,8 @@ function imageIntoPanel(p) {
         { undo: true }
       );
     } catch (err) {
-      showToast(err.message || "Couldn't move the image.", { error: true });
+      console.error("Chapter editor:", err);
+      showToast(plainError(err, "Couldn't move the image."), { error: true });
     }
   });
 }
@@ -797,7 +860,13 @@ async function confirmDelete() {
   const p = pendingDelete.value;
   pendingDelete.value = null;
   if (editingId.value === p.id) editingId.value = null;
-  await attempt(() => ed.deleteParagraph(p.id), "Block deleted.");
+  const rows = rowsOf(p.section_id);
+  const at = rows.findIndex((x) => x.id === p.id);
+  const neighbour = rows[at + 1] || rows[at - 1];
+  const gone = await attempt(() => ed.deleteParagraph(p.id), "Block deleted.");
+  // The block after it (or before it) takes the focus; the block itself if
+  // it could not be deleted.
+  focusBlockTool(gone ? neighbour?.id : p.id, gone ? "edit" : "delete", "edit");
 }
 
 async function undo() {
@@ -807,7 +876,11 @@ async function undo() {
     const label = await ed.undo();
     if (label) showToast(`Undid: ${label.toLowerCase()}.`);
   } catch (err) {
-    showToast(`Couldn't undo: ${err.message}`, { error: true });
+    console.error("Chapter editor undo failed:", err);
+    showToast(
+      `Couldn't undo that. ${plainError(err, "Check your connection and try again.")}`,
+      { error: true }
+    );
   }
 }
 
@@ -840,12 +913,13 @@ async function saveRename() {
   );
 }
 function moveSec(sec, dir) {
-  whenLive(() =>
-    attempt(
+  whenLive(async () => {
+    await attempt(
       () => ed.moveSection(sec.id, dir),
       dir < 0 ? "Section moved up." : "Section moved down."
-    )
-  );
+    );
+    focusSectionTool(sec.id, ...(dir < 0 ? ["up", "down"] : ["down", "up"]));
+  });
 }
 const newSection = ref(null); // { index, title }
 function askAddSection(index) {
@@ -937,7 +1011,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="ce">
+  <div ref="root" class="ce">
     <header class="ce-top">
       <router-link to="/dashboard?section=chapters" class="ce-back"
         >← Chapters</router-link
@@ -971,7 +1045,7 @@ onMounted(async () => {
     <LoadingState v-if="ed.loading.value" message="Loading chapter…" />
     <ErrorState
       v-else-if="ed.error.value"
-      :message="ed.error.value"
+      :message="loadError"
       @retry="ed.load"
     />
 
@@ -1058,6 +1132,7 @@ onMounted(async () => {
           v-for="(s, i) in ed.sections.value"
           :id="`sec-${s.id}`"
           :key="s.id"
+          :data-section-id="s.id"
           class="ce-section"
         >
           <header class="ce-section-head">
@@ -1067,6 +1142,7 @@ onMounted(async () => {
               }}</span>
               <span class="ce-spacer" />
               <div
+                v-roving-toolbar
                 class="ce-sec-tools"
                 role="toolbar"
                 :aria-label="`Section: ${s.title}`"
@@ -1074,6 +1150,7 @@ onMounted(async () => {
                 <button type="button" @click="startRename(s)">Rename</button>
                 <button
                   type="button"
+                  data-tool="up"
                   aria-label="Move section up"
                   :disabled="i === 0 || ed.saving.value"
                   @click="moveSec(s, -1)"
@@ -1082,6 +1159,7 @@ onMounted(async () => {
                 </button>
                 <button
                   type="button"
+                  data-tool="down"
                   aria-label="Move section down"
                   :disabled="
                     i === ed.sections.value.length - 1 || ed.saving.value
@@ -1235,8 +1313,14 @@ onMounted(async () => {
               @choose="(t) => onInsert(s.id, pi, t)"
             />
 
+            <!-- A block is a named group: its text, then its toolbar. It was
+                 a "button" holding the toolbar's buttons and the text's own
+                 links (OPENBRAIN-71). -->
             <div
               class="ce-block"
+              role="group"
+              :aria-label="`Block: ${excerpt(p)}`"
+              :data-block-id="p.id"
               :class="{
                 'is-editing': editingId === p.id,
                 'is-sub':
@@ -1262,14 +1346,9 @@ onMounted(async () => {
                 </p>
               </template>
               <template v-else>
-                <div
-                  class="ce-block-view"
-                  role="button"
-                  tabindex="0"
-                  :aria-label="`Edit: ${excerpt(p)}`"
-                  @click="startEdit(p)"
-                  @keydown.enter.self.prevent="startEdit(p)"
-                >
+                <!-- A click on the text opens it, for the mouse; the
+                     toolbar's Edit button does the same for everyone. -->
+                <div class="ce-block-view" @click="startEdit(p)">
                   <BlockPreview
                     :paragraph="p"
                     :media-by-id="ed.mediaById.value"
@@ -1277,11 +1356,18 @@ onMounted(async () => {
                   />
                 </div>
                 <div
+                  v-roving-toolbar
                   class="ce-tools"
                   role="toolbar"
-                  :aria-label="`Block: ${excerpt(p)}`"
+                  aria-label="Block tools"
                 >
-                  <button type="button" title="Edit" @click="startEdit(p)">
+                  <button
+                    type="button"
+                    data-tool="edit"
+                    title="Edit this block"
+                    :aria-label="`Edit: ${excerpt(p)}`"
+                    @click="startEdit(p)"
+                  >
                     Edit
                   </button>
                   <!--
@@ -1293,6 +1379,7 @@ onMounted(async () => {
                   -->
                   <button
                     type="button"
+                    data-tool="up"
                     title="Move up"
                     aria-label="Move up"
                     :disabled="pi === 0 || ed.saving.value"
@@ -1302,6 +1389,7 @@ onMounted(async () => {
                   </button>
                   <button
                     type="button"
+                    data-tool="down"
                     title="Move down"
                     aria-label="Move down"
                     :disabled="
@@ -1425,7 +1513,12 @@ onMounted(async () => {
                   >
                     Widget settings
                   </button>
-                  <button type="button" class="is-danger" @click="askDelete(p)">
+                  <button
+                    type="button"
+                    data-tool="delete"
+                    class="is-danger"
+                    @click="askDelete(p)"
+                  >
                     Delete
                   </button>
                 </div>
@@ -2127,14 +2220,14 @@ onMounted(async () => {
   border-radius: var(--radius-control);
   cursor: text;
 }
-.ce-block-view:hover,
-.ce-block-view:focus-visible {
+.ce-block-view:hover {
   border-color: rgb(var(--color-line));
   background: rgb(var(--color-paper));
-  outline: none;
 }
-.ce-block-view:focus-visible {
+/* The keyboard is on this block's toolbar: mark the block it belongs to. */
+.ce-block:has(.ce-tools :focus-visible) .ce-block-view {
   border-color: rgb(var(--color-accent) / 0.6);
+  background: rgb(var(--color-paper));
 }
 .ce-block {
   display: grid;
@@ -2191,6 +2284,11 @@ onMounted(async () => {
 .ce-tools button:focus-visible {
   background: rgb(var(--color-line));
   outline: none;
+}
+.ce-tools button:focus-visible,
+.ce-sec-tools button:focus-visible {
+  outline: 2px solid rgb(var(--color-accent));
+  outline-offset: 1px;
 }
 .ce-tools button:disabled {
   opacity: 0.35;
@@ -2278,7 +2376,6 @@ onMounted(async () => {
 .ce-sec-tools button:hover:not(:disabled),
 .ce-sec-tools button:focus-visible {
   background: rgb(var(--color-line));
-  outline: none;
 }
 .ce-sec-tools button:disabled {
   opacity: 0.35;

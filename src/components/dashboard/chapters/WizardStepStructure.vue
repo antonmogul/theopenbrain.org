@@ -135,17 +135,22 @@ function getBlockPreview(paragraph) {
             <input
               class="section-title-input"
               :value="section.title"
+              :aria-label="`Section ${sIndex + 1} title`"
               @change="renameSection(sIndex, $event.target.value)"
             />
           </div>
           <div class="section-actions">
             <span class="paragraph-count"
-              >{{ section.paragraphs.length }} paragraphs</span
+              >{{ section.paragraphs.length }}
+              {{
+                section.paragraphs.length === 1 ? "paragraph" : "paragraphs"
+              }}</span
             >
             <button
               class="icon-btn"
               :disabled="sIndex === 0"
               title="Move up"
+              :aria-label="`Move section ${sIndex + 1}, ${section.title}, up`"
               @click="moveSection(sIndex, -1)"
             >
               &#8593;
@@ -154,6 +159,7 @@ function getBlockPreview(paragraph) {
               class="icon-btn"
               :disabled="sIndex === sections.length - 1"
               title="Move down"
+              :aria-label="`Move section ${sIndex + 1}, ${section.title}, down`"
               @click="moveSection(sIndex, 1)"
             >
               &#8595;
@@ -161,6 +167,7 @@ function getBlockPreview(paragraph) {
             <button
               class="icon-btn delete"
               title="Delete section"
+              :aria-label="`Delete section ${sIndex + 1}, ${section.title}`"
               @click="deleteSection(sIndex)"
             >
               &#10005;
@@ -252,7 +259,7 @@ function getBlockPreview(paragraph) {
 .stat-label {
   font-family: "IBM Plex Mono", monospace;
   font-size: var(--ui-size-11);
-  color: rgb(var(--color-mute) / 0.6);
+  color: rgb(var(--color-mute));
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
@@ -261,7 +268,7 @@ function getBlockPreview(paragraph) {
 .empty-state {
   padding: 2.5rem;
   text-align: center;
-  color: rgb(var(--color-mute) / 0.6);
+  color: rgb(var(--color-mute));
   font-family: "IBM Plex Sans", sans-serif;
   font-size: var(--ui-size-14);
   border: 1px dashed rgb(var(--color-ink) / 0.18);
@@ -281,10 +288,15 @@ function getBlockPreview(paragraph) {
   overflow: hidden;
 }
 
+/* On a phone the title takes the first line and the count and buttons the
+   second: on one line the Delete button was pushed out of the card
+   (OPENBRAIN-72). */
 .section-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 0.5rem 0.75rem;
   padding: 0.75rem 1rem;
   background: rgb(var(--color-bg));
   border-bottom: 1px solid rgb(var(--color-line));
@@ -294,7 +306,8 @@ function getBlockPreview(paragraph) {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  flex: 1;
+  flex: 1 1 14rem;
+  min-width: 0;
 }
 
 .section-number {
@@ -316,6 +329,7 @@ function getBlockPreview(paragraph) {
   font-weight: 500;
   color: rgb(var(--color-ink));
   flex: 1;
+  min-width: 0;
   transition: border-color 0.2s;
 }
 
@@ -324,22 +338,29 @@ function getBlockPreview(paragraph) {
   border-color: rgb(var(--color-ink) / 0.18);
   outline: none;
 }
+/* The keyboard's place has to show: the hover border alone is 1.3 : 1. */
+.section-title-input:focus-visible {
+  border-color: rgb(var(--color-ink));
+}
 
 .section-actions {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  margin-left: auto;
 }
 
 .paragraph-count {
   font-family: "IBM Plex Mono", monospace;
   font-size: var(--ui-size-11);
-  color: rgb(var(--color-mute) / 0.6);
+  color: rgb(var(--color-mute));
   margin-right: 0.5rem;
+  white-space: nowrap;
 }
 
 .icon-btn {
   display: flex;
+  flex: none; /* a long title squeezed these to 21px wide on a phone */
   align-items: center;
   justify-content: center;
   width: 28px;
@@ -361,6 +382,12 @@ function getBlockPreview(paragraph) {
 .icon-btn:disabled {
   opacity: 0.3;
   cursor: not-allowed;
+}
+@media (pointer: coarse) {
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+  }
 }
 
 .icon-btn.delete:hover:not(:disabled) {
@@ -393,7 +420,7 @@ function getBlockPreview(paragraph) {
 .para-index {
   font-family: "IBM Plex Mono", monospace;
   font-size: var(--ui-size-11);
-  color: rgb(var(--color-mute) / 0.6);
+  color: rgb(var(--color-mute));
   min-width: 24px;
 }
 
@@ -459,7 +486,7 @@ function getBlockPreview(paragraph) {
 }
 
 .ref-doi {
-  color: rgb(var(--color-mute) / 0.6);
+  color: rgb(var(--color-mute));
   font-family: "IBM Plex Mono", monospace;
   font-size: var(--ui-size-11);
 }

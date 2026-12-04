@@ -45,6 +45,15 @@ import DeckLecturesDialog from "@/components/deck/editor/DeckLecturesDialog.vue"
 import { uploadDeckImage } from "@/services/api/storage";
 import { GALLERY } from "@/data/decks/index.js";
 import { BROKEN_DECK, DECK_ROWS, decksApi } from "@/stories/deckFixtures.js";
+import { notice, dismissNotice } from "@/composables/useNotice.js";
+
+// The editor reports through the app's notice (NoticeHost draws it, in
+// App.vue). Pressing its action is what the host does: close, then run.
+async function pressNoticeAction() {
+  const action = notice.value?.action;
+  dismissNotice();
+  await action?.run();
+}
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -95,6 +104,7 @@ const calls = (method) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  dismissNotice();
   authRole.value = null;
   wide = true;
   window.matchMedia = vi.fn(() => ({
@@ -171,7 +181,7 @@ describe("DeckEditorView", () => {
       p_id: DECK_ROWS[0].id,
       p_version: 5,
     });
-    expect(wrapper.text()).toContain("Published.");
+    expect(notice.value.message).toContain("Published.");
     // Nothing new since: the button goes off.
     expect(button("Publish changes").attributes("disabled")).toBeDefined();
   });
@@ -299,10 +309,8 @@ describe("DeckEditorView", () => {
     await button("Load theirs").trigger("click");
     await flushPromises();
     expect(input.element.value).toBe("The Open Brain — Funding deck");
-    expect(wrapper.find(".de-toast").text()).toContain(
-      "Loaded the latest version."
-    );
-    await wrapper.find(".de-toast-action").trigger("click");
+    expect(notice.value.message).toContain("Loaded the latest version.");
+    await pressNoticeAction();
     await flushPromises();
     expect(input.element.value).toBe("Edited here");
   });
@@ -314,22 +322,22 @@ describe("DeckEditorView", () => {
     await wrapper.find(".de-morebtn").trigger("click");
     await button("Renumber eyebrows").trigger("click");
     await flushPromises();
-    expect(wrapper.find(".de-toast").text()).toContain(
+    expect(notice.value.message).toContain(
       "Eyebrows already match their slides."
     );
-    expect(wrapper.find(".de-toast-action").exists()).toBe(false);
+    expect(notice.value.action).toBe(null);
 
     // A deletion's Undo goes once the deck changes again.
     await wrapper
       .findAll(".deck-rail__slide")[1]
       .trigger("keydown", { key: "Delete" });
     await flushPromises();
-    expect(wrapper.find(".de-toast-action").text()).toBe("Undo");
+    expect(notice.value.action.label).toBe("Undo");
     await wrapper
       .find('input[aria-label="Deck title"]')
       .setValue("Typed after the delete");
     await flushPromises();
-    expect(wrapper.find(".de-toast").exists()).toBe(false);
+    expect(notice.value).toBe(null);
     expect(wrapper.findAll(".deck-rail__slide")).toHaveLength(8);
   });
 
@@ -401,6 +409,18 @@ describe("DeckEditorView", () => {
     );
   });
 
+  it("takes its notice with it when the editor is left", async () => {
+    serve(decksApi());
+    await mountEditor();
+    await wrapper.find(".de-morebtn").trigger("click");
+    await button("Renumber eyebrows").trigger("click");
+    await flushPromises();
+    expect(notice.value).not.toBe(null);
+    wrapper.unmount();
+    wrapper = null;
+    expect(notice.value).toBe(null);
+  });
+
   it("says when the share dialog couldn't copy the link", async () => {
     serve(decksApi());
     await mountEditor();
@@ -408,8 +428,8 @@ describe("DeckEditorView", () => {
       .findComponent(DeckShareDialog)
       .vm.$emit("copy-failed", "https://x/deck/s/1");
     await flushPromises();
-    expect(wrapper.find(".de-toast").classes()).toContain("is-error");
-    expect(wrapper.find(".de-toast").text()).toContain(
+    expect(notice.value.error).toBe(true);
+    expect(notice.value.message).toContain(
       "The clipboard isn't available here"
     );
   });
@@ -474,7 +494,7 @@ describe("DeckEditorView", () => {
     ]);
     await flushPromises();
     expect(wrapper.findAll(".deck-rail__slide")).toHaveLength(11);
-    expect(wrapper.text()).toContain("2 slides added from the chapter.");
+    expect(notice.value.message).toContain("2 slides added from the chapter.");
     // The first new slide is selected, and the form names its source.
     expect(wrapper.find('[data-testid="de-source"]').text()).toContain(
       "The Retina · Photoreceptors"
@@ -516,8 +536,9 @@ describe("DeckEditorView", () => {
       deckId: DECK_ROWS[0].id,
     });
     expect(wrapper.findAll(".deck-rail__slide")).toHaveLength(10);
-    expect(wrapper.text()).toContain("1 slide added.");
-    expect(wrapper.text()).toContain("bad.png: That file is too large.");
+    expect(notice.value.error).toBe(true);
+    expect(notice.value.message).toContain("1 slide added.");
+    expect(notice.value.message).toContain("bad.png: That file is too large.");
     expect(wrapper.text()).toContain("week 3 recap");
   });
 
@@ -582,7 +603,7 @@ describe("DeckEditorView", () => {
       status: "draft",
     });
     expect(push).toHaveBeenCalledWith("/dashboard/decks/funding-copy");
-    expect(wrapper.text()).toContain("duplicated");
+    expect(notice.value.message).toContain("duplicated");
   });
 
   it("locks when a lecture dated today is made from the Lectures dialog", async () => {
