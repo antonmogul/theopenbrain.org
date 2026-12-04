@@ -6,6 +6,13 @@
 import { ref, computed } from "vue";
 import { useAuth } from "./useAuth";
 import { authedRequest as supabaseRest } from "@/services/api/client";
+import { couldntLoad } from "./withAsyncState";
+
+// What the lab page and the reader's lab panel say when a lab doesn't open
+// (OPENBRAIN-73). The server's reply is for the console.
+export const LAB_MISSING_MESSAGE =
+  "This lab isn't available. It may have been removed, or it isn't open to students yet.";
+export const LAB_LOAD_MESSAGE = couldntLoad("this lab");
 
 export function useCodeLabs() {
   const labs = ref([]);
@@ -15,6 +22,8 @@ export function useCodeLabs() {
   const loading = ref(false);
   const executing = ref(false);
   const error = ref(null);
+  // Why loadLab() failed: "missing" | "network" | null.
+  const loadFailure = ref(null);
   const submissions = ref([]);
 
   const { user } = useAuth();
@@ -39,7 +48,7 @@ export function useCodeLabs() {
       labs.value = data || [];
     } catch (e) {
       console.error("useCodeLabs: Error fetching labs:", e);
-      error.value = e.message;
+      error.value = couldntLoad("the labs");
       labs.value = [];
     } finally {
       loading.value = false;
@@ -58,10 +67,12 @@ export function useCodeLabs() {
     try {
       loading.value = true;
       error.value = null;
+      loadFailure.value = null;
 
       const data = await supabaseRest(`code_labs?id=eq.${labId}&select=*`);
 
       if (!data || data.length === 0) {
+        loadFailure.value = "missing";
         throw new Error("Lab not found");
       }
 
@@ -75,7 +86,13 @@ export function useCodeLabs() {
       }
     } catch (e) {
       console.error("useCodeLabs: Error loading lab:", e);
-      error.value = e.message;
+      // "missing": no such lab for this reader. "network": the request
+      // failed, so the page offers to try again.
+      loadFailure.value = loadFailure.value || "network";
+      error.value =
+        loadFailure.value === "missing"
+          ? LAB_MISSING_MESSAGE
+          : LAB_LOAD_MESSAGE;
     } finally {
       loading.value = false;
     }
@@ -260,6 +277,7 @@ export function useCodeLabs() {
     loading,
     executing,
     error,
+    loadFailure,
     submissions,
 
     // Computed

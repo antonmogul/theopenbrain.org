@@ -38,3 +38,19 @@ export const NoEnrollments = {
     },
   },
 };
+
+/**
+ * The courses didn't load (OPENBRAIN-73). A list that failed looks like an
+ * empty one, so the dashboard says so in the app's notice, with "Try again".
+ */
+export const LoadFailed = {
+  parameters: {
+    api: {
+      ...apiFixtures,
+      "course_enrollments?": () =>
+        Promise.reject(
+          Object.assign(new Error("API Error 500"), { status: 500 })
+        ),
+    },
+  },
+};

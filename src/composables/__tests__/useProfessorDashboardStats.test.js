@@ -104,4 +104,82 @@ describe("useProfessorDashboardStats", () => {
     await expect(fetchDashboardStats()).resolves.toBeUndefined();
     expect(dashboardStats.value.totalCourses).toBe(0);
   });
+
+  // OPENBRAIN-73: the overview counts quizzes itself, and a failed load is
+  // reported so a row of zeros isn't read as "no courses yet".
+  it("fetchDashboardStats counts the quizzes on the professor's courses", async () => {
+    authedRequest.mockImplementation((endpoint) => {
+      if (endpoint === "courses?professor_id=eq.prof-1&select=id")
+        return Promise.resolve([{ id: "c1" }, { id: "c2" }]);
+      if (endpoint === "quizzes?course_id=in.(c1,c2)&select=id")
+        return Promise.resolve([{ id: "q1" }, { id: "q2" }, { id: "q3" }]);
+      return Promise.resolve([]);
+    });
+    const { dashboardStats, dashboardStatsError, fetchDashboardStats } =
+      useProfessorDashboardStats(profile);
+
+    await fetchDashboardStats();
+
+    expect(dashboardStats.value.totalQuizzes).toBe(3);
+    expect(dashboardStatsError.value).toBeNull();
+  });
+
+  it("fetchDashboardStats keeps the other numbers when the quiz count fails", async () => {
+    authedRequest.mockImplementation((endpoint) => {
+      if (endpoint === "courses?professor_id=eq.prof-1&select=id")
+        return Promise.resolve([{ id: "c1" }]);
+      if (endpoint.startsWith("quizzes?"))
+        return Promise.reject(new Error("quizzes boom"));
+      if (endpoint.startsWith("course_enrollments?"))
+        return Promise.resolve([{ student_id: "s1" }]);
+      return Promise.resolve([]);
+    });
+    const { dashboardStats, dashboardStatsError, fetchDashboardStats } =
+      useProfessorDashboardStats(profile);
+
+    await fetchDashboardStats();
+
+    expect(dashboardStats.value.activeStudents).toBe(1);
+    expect(dashboardStats.value.totalQuizzes).toBe(0);
+    expect(dashboardStatsError.value).toBeNull();
+  });
+
+  it("fetchDashboardStats says in plain words when the numbers didn't load, and clears it on the next go", async () => {
+    authedRequest.mockRejectedValueOnce(
+      new Error('API Error 500: {"code":"XX000"}')
+    );
+    const { dashboardStatsError, fetchDashboardStats } =
+      useProfessorDashboardStats(profile);
+
+    await fetchDashboardStats();
+    expect(dashboardStatsError.value).toBe(
+      "We couldn't load these numbers. Check your connection and try again."
+    );
+
+    authedRequest.mockResolvedValue([]);
+    await fetchDashboardStats();
+    expect(dashboardStatsError.value).toBeNull();
+  });
+
+  it("fetchDashboardStats goes back to zero when the last course is gone", async () => {
+    authedRequest.mockImplementation((endpoint) => {
+      if (endpoint === "courses?professor_id=eq.prof-1&select=id")
+        return Promise.resolve([{ id: "c1" }]);
+      if (endpoint.startsWith("course_enrollments?"))
+        return Promise.resolve([{ student_id: "s1" }]);
+      if (endpoint.startsWith("quizzes?"))
+        return Promise.resolve([{ id: "q1" }]);
+      return Promise.resolve([]);
+    });
+    const { dashboardStats, fetchDashboardStats } =
+      useProfessorDashboardStats(profile);
+    await fetchDashboardStats();
+    expect(dashboardStats.value.activeStudents).toBe(1);
+
+    authedRequest.mockResolvedValue([]);
+    await fetchDashboardStats();
+
+    expect(dashboardStats.value.activeStudents).toBe(0);
+    expect(dashboardStats.value.totalQuizzes).toBe(0);
+  });
 });

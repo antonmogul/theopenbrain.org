@@ -2,11 +2,29 @@ import { ref, computed } from "vue";
 import { useAuth } from "./useAuth";
 import { authedRequest as supabaseRest } from "@/services/api/client";
 import {
+  isAlreadyTaken,
   loadQuizForReader,
   questionsWithFeedback,
   submitQuizAnswers,
   withQuestionCounts,
 } from "@/services/api/quizzes";
+import { couldntLoad } from "./withAsyncState";
+
+/**
+ * What `error` says after a failed quiz request (OPENBRAIN-73): a sentence
+ * for the reader. The reader's sidebar panel prints it as it is; the server's
+ * reply ("API Error 500: {…}") goes to the console, and callers still get the
+ * thrown error itself.
+ */
+export function quizErrorMessage(err, doing = "load") {
+  if (isAlreadyTaken(err))
+    return "This quiz can be taken once, and you have already taken it.";
+  if (err?.message === "Quiz not found")
+    return "This quiz isn't available. It may have been removed, or it isn't open to students yet.";
+  if (doing === "submit")
+    return "Your answers weren't handed in. Check your connection and try again.";
+  return couldntLoad(doing === "list" ? "the quizzes" : "this quiz");
+}
 
 export function useQuizzes() {
   const quizzes = ref([]);
@@ -51,7 +69,7 @@ export function useQuizzes() {
       quizzes.value = await withQuestionCounts(data, supabaseRest);
     } catch (e) {
       console.error("useQuizzes: Error fetching quizzes:", e);
-      error.value = e.message;
+      error.value = quizErrorMessage(e, "list");
       quizzes.value = [];
     } finally {
       loading.value = false;
@@ -84,7 +102,7 @@ export function useQuizzes() {
       }));
     } catch (e) {
       console.error("useQuizzes: Error fetching available quizzes:", e);
-      error.value = e.message;
+      error.value = quizErrorMessage(e, "list");
       availableQuizzes.value = [];
     } finally {
       loading.value = false;
@@ -133,7 +151,7 @@ export function useQuizzes() {
       return quiz;
     } catch (e) {
       console.error("useQuizzes: Error fetching quiz:", e);
-      error.value = e.message;
+      error.value = quizErrorMessage(e);
       throw e;
     } finally {
       loading.value = false;
@@ -178,7 +196,7 @@ export function useQuizzes() {
       };
     } catch (e) {
       console.error("useQuizzes: Error starting quiz:", e);
-      error.value = e.message;
+      error.value = quizErrorMessage(e);
       throw e;
     } finally {
       loading.value = false;
@@ -271,7 +289,7 @@ export function useQuizzes() {
       };
     } catch (e) {
       console.error("useQuizzes: Error submitting quiz:", e);
-      error.value = e.message;
+      error.value = quizErrorMessage(e, "submit");
       throw e;
     } finally {
       loading.value = false;

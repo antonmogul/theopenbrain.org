@@ -17,6 +17,7 @@ const {
   loading,
   executing,
   error,
+  loadFailure,
   hasTestCases,
   passedAllTests,
   bestScore,
@@ -30,13 +31,12 @@ const {
 const showingSolution = ref(false);
 const activeTab = ref("output"); // 'output' or 'tests'
 
-// Load lab on mount
-onMounted(async () => {
+// Load the lab on mount, and again from "Try again" (OPENBRAIN-73).
+async function openLab() {
   const labId = route.params.labId;
-  if (labId) {
-    await loadLab(labId);
-  }
-});
+  if (labId) await loadLab(labId);
+}
+onMounted(openLab);
 
 // Handler functions
 async function handleRun() {
@@ -117,7 +117,7 @@ const failedTestCount = computed(() => {
           <!-- Title -->
           <div>
             <h1 class="text-lg font-semibold text-white">
-              {{ currentLab?.title || "Loading…" }}
+              {{ currentLab?.title || (error ? "Lab" : "Loading…") }}
             </h1>
             <p v-if="currentLab?.difficulty" class="text-sm text-gray-400">
               {{ currentLab.difficulty }}
@@ -243,16 +243,42 @@ const failedTestCount = computed(() => {
       class="flex items-center justify-center h-[calc(100vh-64px)]"
     >
       <div class="text-center max-w-md p-8">
-        <p class="text-xl font-bold mb-4 text-red-400">
-          We couldn't load this lab
-        </p>
-        <p class="text-gray-400 mb-4">{{ error }}</p>
-        <button
-          @click="goBack"
-          class="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-gray-300"
-        >
-          Go back
-        </button>
+        <!-- The reason in plain words; the server's reply is in the console
+             (OPENBRAIN-73). -->
+        <div role="alert" data-testid="lab-load-error">
+          <h2 class="text-xl font-bold mb-4 text-red-400">
+            {{
+              loadFailure === "missing"
+                ? "This lab isn't available"
+                : "We couldn't load this lab"
+            }}
+          </h2>
+          <p class="text-gray-300 mb-4">
+            {{
+              loadFailure === "missing"
+                ? "It may have been removed, or it isn't open to students yet."
+                : "Check your connection and try again."
+            }}
+          </p>
+        </div>
+        <div class="flex flex-wrap justify-center gap-3">
+          <button
+            v-if="loadFailure !== 'missing'"
+            type="button"
+            class="px-4 py-2 bg-white hover:bg-gray-200 text-gray-900 font-medium"
+            data-testid="lab-reload"
+            @click="openLab"
+          >
+            Try again
+          </button>
+          <button
+            type="button"
+            @click="goBack"
+            class="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-gray-300"
+          >
+            Go back
+          </button>
+        </div>
       </div>
     </div>
 

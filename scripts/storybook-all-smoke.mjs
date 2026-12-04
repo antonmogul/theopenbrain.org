@@ -34,6 +34,30 @@ const expectedConsoleErrors = new Map([
     "views-admin-professordashboardview--course-delete-failed",
     [/Error deleting course: Error: API Error 500/],
   ],
+  [
+    "views-admin-professordashboardview--numbers-failed",
+    [/Error fetching dashboard stats: Error: API Error 500/],
+  ],
+  [
+    "views-student-flashcardview--load-failed",
+    [
+      /useFlashcards: Error fetching (prioritized )?flashcards: Error: API Error 500/,
+      /useFlashcards: Error starting session: Error: The flashcards didn't load/,
+      /FlashcardView: Error starting session: Error: The flashcards didn't load/,
+    ],
+  ],
+  [
+    "views-student-labview--load-failed",
+    [/useCodeLabs: Error loading lab: Error: API Error 500/],
+  ],
+  [
+    "views-student-labview--not-available",
+    [/useCodeLabs: Error loading lab: Error: Lab not found/],
+  ],
+  [
+    "views-student-studentdashboardview--load-failed",
+    [/useStudentCourses: Error fetching courses: Error: API Error 500/],
+  ],
 ]);
 
 const browser = await chromium.launch({ headless: true });
