@@ -15,7 +15,7 @@ const props = defineProps({
   backLabel: { type: String, default: "Back to book" },
   backTo: { type: [String, Object], default: "/" },
   showBack: { type: Boolean, default: true },
-  /** A "Log out" link under the back-link (OPENBRAIN-90: Stuart couldn't
+  /** A "Sign out" link under the back-link (OPENBRAIN-90: Stuart couldn't
    *  find one on the student or creator dashboard). Off by default so a
    *  sample rail (a Storybook story) can't sign its viewer out; DashboardShell
    *  turns it on. */
@@ -102,7 +102,7 @@ const metaLine = computed(() =>
         class="rail-back rail-logout"
         @click="logOut"
       >
-        Log out
+        Sign out
       </button>
     </slot>
   </aside>
