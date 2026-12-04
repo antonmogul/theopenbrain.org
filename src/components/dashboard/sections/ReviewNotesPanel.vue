@@ -434,7 +434,12 @@ function formatDate(value) {
 }
 .review-open {
   font-size: var(--ui-size-13);
-  color: rgb(var(--color-accent));
+  /* Deepened magenta: the pure hue is under 4.5 : 1 as text. */
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-ink))
+  );
 }
 .review-change {
   display: grid;

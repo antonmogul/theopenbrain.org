@@ -358,7 +358,12 @@
 }
 .wizard-step.active .wizard-step-num {
   border-color: rgb(var(--color-accent));
-  color: rgb(var(--color-accent));
+  /* The number is text: the hue deepened with ink, over 7 : 1. */
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-ink))
+  );
 }
 .wizard-step.completed .wizard-step-num {
   background: rgb(var(--color-accent));

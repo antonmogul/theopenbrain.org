@@ -253,7 +253,11 @@ defineExpose({ isValid });
 }
 
 .required {
-  color: rgb(var(--color-accent));
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-ink))
+  );
 }
 
 .optional {

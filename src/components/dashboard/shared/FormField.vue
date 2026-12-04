@@ -33,8 +33,14 @@ defineProps({
   letter-spacing: 0.1em;
   color: rgb(var(--color-mute));
 }
+/* Magenta as text is under 4.5 : 1 here; deepened with ink it is over 7 : 1,
+   as the filter chips and badges are (OPENBRAIN-72). */
 .req {
-  color: rgb(var(--color-accent));
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-ink))
+  );
 }
 .field-hint {
   font-family: var(--font-body);
@@ -46,7 +52,11 @@ defineProps({
 .field-error {
   font-family: var(--font-mono);
   font-size: var(--ui-size-11);
-  color: rgb(var(--color-accent));
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-ink))
+  );
   margin-top: 4px;
 }
 
