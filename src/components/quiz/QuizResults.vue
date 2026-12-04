@@ -26,6 +26,11 @@ const props = defineProps({
     type: Number,
     default: null,
   },
+  // False for a quiz that can be taken once: no "Try Again" (OPENBRAIN-73).
+  canRetry: {
+    type: Boolean,
+    default: true,
+  },
 });
 
 defineEmits(["retry", "review", "close"]);
@@ -200,6 +205,7 @@ const performanceMessage = computed(() => {
       </button>
 
       <button
+        v-if="canRetry"
         @click="$emit('retry')"
         class="btn-outline"
         data-testid="retry-btn"

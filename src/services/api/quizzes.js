@@ -10,7 +10,10 @@
  *   submit_quiz(p_quiz_id, p_answers, p_started_at)
  *                                    grades, stores the attempt for the
  *                                    signed-in reader and returns the score
- *                                    with right/wrong per question
+ *                                    with right/wrong per question. A quiz
+ *                                    set to one attempt refuses a second
+ *                                    with `quiz_already_taken`
+ *                                    (20261204220200, OPENBRAIN-73)
  *
  * Readers have no other way in: the table is closed to them, so a failed
  * call is a failure, never a reason to read the table instead. The creator
@@ -93,6 +96,40 @@ export async function submitQuizAnswers(
     throw new Error("The quiz result came back empty");
   }
   return result;
+}
+
+/** Can this quiz be taken once only? Null and true mean "as often as you like". */
+export const singleAttempt = (quiz) => quiz?.allow_multiple_attempts === false;
+
+/** Did submit_quiz refuse because the reader has already taken the quiz? */
+export function isAlreadyTaken(err) {
+  return /quiz_already_taken/.test(
+    `${err?.response ?? ""} ${err?.message ?? ""}`
+  );
+}
+
+/**
+ * The reader's latest completed attempt at a quiz, or null. A reader may
+ * read their own attempts (never anyone else's), so this is one GET.
+ * @returns {Promise<{score: number, passed: boolean, completed_at: string}|null>}
+ */
+export async function fetchEarlierResult(
+  quizId,
+  userId,
+  request = authedRequest
+) {
+  if (!quizId || !userId) return null;
+  const rows = await request(
+    `quiz_attempts?quiz_id=eq.${quizId}&student_id=eq.${userId}&status=eq.completed&select=score,passed,completed_at&order=completed_at.desc&limit=1`
+  );
+  const row = Array.isArray(rows) ? rows[0] : null;
+  return row
+    ? {
+        score: Number(row.score) || 0,
+        passed: row.passed === true,
+        completed_at: row.completed_at || null,
+      }
+    : null;
 }
 
 /**

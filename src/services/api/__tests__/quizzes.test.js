@@ -5,8 +5,11 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("../client", () => ({ authedRequest: vi.fn(), get: vi.fn() }));
 
 import {
+  fetchEarlierResult,
   fetchQuestionCounts,
+  isAlreadyTaken,
   loadQuizForReader,
+  singleAttempt,
   questionsWithFeedback,
   submitQuizAnswers,
   withQuestionCounts,
@@ -200,5 +203,57 @@ describe("questionsWithFeedback", () => {
   it("leaves the questions alone without feedback", () => {
     expect(questionsWithFeedback(questions, null)).toEqual(questions);
     expect(questionsWithFeedback(null, [])).toEqual([]);
+  });
+});
+
+// OPENBRAIN-73: a quiz set to one attempt.
+describe("one attempt", () => {
+  it("is only a quiz that says so: unset and true mean any number", () => {
+    expect(singleAttempt({ allow_multiple_attempts: false })).toBe(true);
+    expect(singleAttempt({ allow_multiple_attempts: true })).toBe(false);
+    expect(singleAttempt({ allow_multiple_attempts: null })).toBe(false);
+    expect(singleAttempt({})).toBe(false);
+    expect(singleAttempt(null)).toBe(false);
+  });
+
+  it("recognises the database's refusal, and nothing else", () => {
+    expect(
+      isAlreadyTaken(
+        apiError(400, '{"code":"P0001","message":"quiz_already_taken"}')
+      )
+    ).toBe(true);
+    expect(isAlreadyTaken(new Error("quiz_already_taken"))).toBe(true);
+    expect(
+      isAlreadyTaken(
+        apiError(400, '{"code":"P0001","message":"quiz_not_available"}')
+      )
+    ).toBe(false);
+    expect(isAlreadyTaken(apiError(500))).toBe(false);
+    expect(isAlreadyTaken(null)).toBe(false);
+  });
+
+  it("reads the reader's own latest completed attempt in one GET", async () => {
+    const request = requestFor({
+      "quiz_attempts?": [
+        { score: 80, passed: true, completed_at: "2026-12-03T10:00:00Z" },
+      ],
+    });
+    expect(await fetchEarlierResult("q1", "u1", request)).toEqual({
+      score: 80,
+      passed: true,
+      completed_at: "2026-12-03T10:00:00Z",
+    });
+    const [endpoint, options] = request.mock.calls[0];
+    expect(endpoint).toBe(
+      "quiz_attempts?quiz_id=eq.q1&student_id=eq.u1&status=eq.completed&select=score,passed,completed_at&order=completed_at.desc&limit=1"
+    );
+    expect(options).toBeUndefined();
+  });
+
+  it("is null when there is none, and asks nothing without a reader", async () => {
+    const request = requestFor({ "quiz_attempts?": [] });
+    expect(await fetchEarlierResult("q1", "u1", request)).toBeNull();
+    expect(await fetchEarlierResult("q1", undefined, request)).toBeNull();
+    expect(request).toHaveBeenCalledTimes(1);
   });
 });

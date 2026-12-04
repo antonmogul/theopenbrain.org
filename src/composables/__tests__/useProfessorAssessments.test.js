@@ -111,13 +111,13 @@ describe("useProfessorAssessments", () => {
     expect(assessmentForm.value.passing_score).toBe(80);
   });
 
-  it("saveAssessment POSTs created_by and derives allow_multiple_attempts from max_attempts", async () => {
+  it("saveAssessment POSTs created_by, and one attempt unless the box is ticked", async () => {
     authedRequest.mockResolvedValue([]);
     const { assessmentForm, openAssessmentEditor, saveAssessment } =
       useProfessorAssessments(profile, courses);
     openAssessmentEditor();
     assessmentForm.value.title = "Quiz 1";
-    assessmentForm.value.max_attempts = 3;
+    expect(assessmentForm.value.allow_multiple_attempts).toBe(false);
 
     await saveAssessment();
 
@@ -125,8 +125,51 @@ describe("useProfessorAssessments", () => {
     expect(postCall[1].method).toBe("POST");
     const body = JSON.parse(postCall[1].body);
     expect(body.created_by).toBe("prof-1");
-    expect(body.allow_multiple_attempts).toBe(true);
+    expect(body.allow_multiple_attempts).toBe(false);
+
+    authedRequest.mockClear();
+    openAssessmentEditor();
+    assessmentForm.value.title = "Quiz 2";
+    assessmentForm.value.allow_multiple_attempts = true;
+    await saveAssessment();
+    expect(
+      JSON.parse(
+        authedRequest.mock.calls.find((c) => c[0] === "quizzes")[1].body
+      ).allow_multiple_attempts
+    ).toBe(true);
   });
+
+  // The old "Max attempts" box read a column that does not exist, so opening
+  // a quiz and saving it turned "any number of attempts" into "one".
+  it.each([
+    [true, true],
+    [null, true],
+    [undefined, true],
+    [false, false],
+  ])(
+    "editing keeps the stored attempts setting (%s stays %s)",
+    async (stored, sent) => {
+      authedRequest.mockResolvedValue([]);
+      const { openAssessmentEditor, assessmentForm, saveAssessment } =
+        useProfessorAssessments(profile, courses);
+      openAssessmentEditor({
+        id: "q9",
+        title: "X",
+        course_id: "course-1",
+        allow_multiple_attempts: stored,
+      });
+      expect(assessmentForm.value.allow_multiple_attempts).toBe(sent);
+
+      await saveAssessment();
+
+      const body = JSON.parse(
+        authedRequest.mock.calls.find((c) => c[0] === "quizzes?id=eq.q9")[1]
+          .body
+      );
+      expect(body.allow_multiple_attempts).toBe(sent);
+      expect(body).not.toHaveProperty("max_attempts");
+    }
+  );
 
   it("saveAssessment PATCHes when editing (no created_by)", async () => {
     authedRequest.mockResolvedValue([]);
@@ -136,7 +179,7 @@ describe("useProfessorAssessments", () => {
       id: "q9",
       title: "X",
       course_id: "course-1",
-      max_attempts: 1,
+      allow_multiple_attempts: false,
     });
     assessmentForm.value.title = "Renamed";
 
@@ -149,7 +192,6 @@ describe("useProfessorAssessments", () => {
     const body = JSON.parse(patchCall[1].body);
     expect(body.title).toBe("Renamed");
     expect(body.created_by).toBeUndefined();
-    // max_attempts 1 → not multiple
     expect(body.allow_multiple_attempts).toBe(false);
   });
 

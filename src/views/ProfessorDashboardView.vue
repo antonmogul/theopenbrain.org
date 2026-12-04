@@ -933,7 +933,7 @@ onMounted(async () => {
               rows="2"
             ></textarea>
           </FormField>
-          <div class="grid-3">
+          <div class="grid-2">
             <FormField label="Time limit (min)">
               <input
                 v-model.number="assessmentForm.time_limit_minutes"
@@ -949,14 +949,21 @@ onMounted(async () => {
                 max="100"
               />
             </FormField>
-            <FormField label="Max attempts">
-              <input
-                v-model.number="assessmentForm.max_attempts"
-                type="number"
-                min="1"
-              />
-            </FormField>
           </div>
+          <!-- The database stores yes or no, not a number: the old "Max
+               attempts" box saved 1 as "once" and anything else as "any
+               number", without saying so (OPENBRAIN-73). -->
+          <label class="check-row">
+            <input
+              v-model="assessmentForm.allow_multiple_attempts"
+              type="checkbox"
+              data-testid="quiz-allow-retakes"
+            />
+            <span
+              >Students can take it more than once (otherwise their first score
+              stands)</span
+            >
+          </label>
           <div class="form-actions">
             <Button variant="ghost" size="sm" @click="closeAssessmentEditor"
               >Cancel</Button

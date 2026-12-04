@@ -141,3 +141,15 @@ export const QuizDeleteDialog = {
     await press("Delete");
   },
 };
+
+/**
+ * Assessments → New assessment (OPENBRAIN-73): attempts are a tick box, which
+ * is what the database stores. The old "Max attempts" number saved 1 as
+ * "once" and anything else as "any number", and was not enforced.
+ */
+export const QuizForm = {
+  play: async () => {
+    await press("Assessments");
+    await press("New assessment");
+  },
+};
