@@ -185,7 +185,7 @@ async function logOut() {
           role="menuitem"
           @click="logOut"
         >
-          Log out
+          Sign out
         </button>
       </div>
     </template>

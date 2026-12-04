@@ -212,7 +212,7 @@ export async function signInREST(email, password) {
             data.msg ||
             data.message ||
             data.error ||
-            "Login failed",
+            "We couldn't sign you in. Try again.",
         },
       };
     }
@@ -261,7 +261,7 @@ export async function signUpREST(email, password, metadata = {}) {
             data.msg ||
             data.message ||
             data.error ||
-            "Sign up failed",
+            "Your account wasn't created. Try again.",
         },
       };
     }
