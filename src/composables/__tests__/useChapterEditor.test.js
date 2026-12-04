@@ -6,7 +6,18 @@ import {
   useChapterEditor,
   blocksToPlainText,
   SaveConflict,
+  MoveStale,
 } from "@/composables/useChapterEditor";
+
+// What PostgREST answers for a function that isn't in the database: the
+// fakes below are the database before 20261204200000_atomic_chapter_moves
+// is pushed, unless a test adds the functions (withMoveFunctions).
+function notPushed() {
+  const err = new Error("API Error 404: Could not find the function");
+  err.status = 404;
+  err.response = '{"code":"PGRST202"}';
+  return err;
+}
 
 const stored = {
   content: {
@@ -108,6 +119,7 @@ function fakeTable(initial, media = []) {
     }
   };
   authedRequest.mockImplementation(async (path, init = {}) => {
+    if (path.startsWith("rpc/")) throw notPushed();
     if (path.startsWith("modules?")) return [{ id: "m1", status: "draft" }];
     if (path.startsWith("sections?")) return [{ id: "s1", order_index: 0 }];
     if (path.startsWith("animations?")) return media;
@@ -368,6 +380,7 @@ function fakeSections(initial, paragraphs = []) {
     }
   };
   authedRequest.mockImplementation(async (path, init = {}) => {
+    if (path.startsWith("rpc/")) throw notPushed();
     if (path.startsWith("modules?"))
       return [{ id: "m1", slug: "c", status: "draft" }];
     if (path.startsWith("animations?")) return [];
@@ -974,6 +987,7 @@ function versionedTable(initial) {
   const writes = [];
   let failWrite = () => false;
   authedRequest.mockImplementation(async (path, init = {}) => {
+    if (path.startsWith("rpc/")) throw notPushed();
     if (path.startsWith("modules?")) return [{ id: "m1", status: "published" }];
     if (path.startsWith("sections?")) return [{ id: "s1", order_index: 0 }];
     if (path.startsWith("animations?")) return [];
@@ -1150,5 +1164,243 @@ describe("a move that fails part-way (OPENBRAIN-67)", () => {
     await expect(ed.moveParagraph("a", 1)).rejects.toThrow(
       /Reload the page and check/
     );
+  });
+});
+
+// OPENBRAIN-71. The two move functions as the database runs them
+// (20261204200000_atomic_chapter_moves.sql; executed for real in
+// src/__tests__/atomicChapterMoves.sql.test.js): one call swaps two
+// neighbours or changes nothing, and refuses rows that are not the version
+// the caller holds. `key` is the column that groups neighbours.
+function moveFunction(rows, key, { fail = () => null } = {}) {
+  let clock = 0;
+  return (body) => {
+    const failure = fail(body);
+    if (failure) throw failure;
+    const a = rows.find((r) => r.id === body.p_id);
+    const b = rows.find((r) => r.id === body.p_other_id);
+    const between =
+      a &&
+      b &&
+      rows.some(
+        (r) =>
+          r[key] === a[key] &&
+          r.order_index > Math.min(a.order_index, b.order_index) &&
+          r.order_index < Math.max(a.order_index, b.order_index)
+      );
+    if (
+      !a ||
+      !b ||
+      a === b ||
+      a[key] !== b[key] ||
+      a.updated_at !== body.p_updated_at ||
+      b.updated_at !== body.p_other_updated_at ||
+      between
+    ) {
+      const err = new Error('API Error 400: {"code":"P0001"}');
+      err.status = 400;
+      err.response = '{"code":"P0001","message":"move_stale"}';
+      throw err;
+    }
+    const stamp = `moved-${++clock}`;
+    [a.order_index, b.order_index] = [b.order_index, a.order_index];
+    a.updated_at = b.updated_at = stamp;
+    return [a, b]
+      .sort((x, y) => x.order_index - y.order_index)
+      .map((r) => structuredClone(r));
+  };
+}
+
+// versionedTable with move_paragraph in the database.
+function withMoveFunctions(t, options) {
+  const move = moveFunction(t.rows, "section_id", options);
+  const serve = authedRequest.getMockImplementation();
+  const calls = [];
+  authedRequest.mockImplementation(async (path, init = {}) => {
+    if (path !== "rpc/move_paragraph") return serve(path, init);
+    calls.push(JSON.parse(init.body));
+    return move(calls.at(-1));
+  });
+  return { ...t, calls };
+}
+
+describe("a block move is one request (OPENBRAIN-71)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const three = () => [para("a", 0, "A"), para("b", 1, "B"), para("c", 2, "C")];
+
+  it("asks the database to swap the two neighbours, with the versions it holds", async () => {
+    const t = withMoveFunctions(versionedTable(three()));
+    const ed = useChapterEditor("s");
+    await ed.load();
+    await ed.moveParagraph("a", 1);
+
+    expect(t.calls).toEqual([
+      {
+        p_id: "a",
+        p_other_id: "b",
+        p_updated_at: "t0-0",
+        p_other_updated_at: "t0-1",
+      },
+    ]);
+    // Nothing was parked: the move is that one call.
+    expect(t.writes).toHaveLength(0);
+    expect(t.order()).toEqual(["b", "a", "c"]);
+    expect(ed.paragraphsBySection.value.get("s1").map((p) => p.id)).toEqual([
+      "b",
+      "a",
+      "c",
+    ]);
+    // The page holds the moved rows' new version, so the next save is not
+    // taken for a conflict.
+    await ed.saveBlocks("a", text("A, edited"));
+    expect(t.rows.find((r) => r.id === "a").content_text).toBe("A, edited");
+  });
+
+  it("undoes with one more request", async () => {
+    const t = withMoveFunctions(versionedTable(three()));
+    const ed = useChapterEditor("s");
+    await ed.load();
+    await ed.moveParagraph("c", -1);
+    expect(t.order()).toEqual(["a", "c", "b"]);
+    expect(await ed.undo()).toBe("Move up");
+    expect(t.order()).toEqual(["a", "b", "c"]);
+    expect(t.calls).toHaveLength(2);
+    expect(t.writes).toHaveLength(0);
+  });
+
+  it("falls back to the step-by-step move while the function isn't there, and asks only once", async () => {
+    const t = versionedTable(three());
+    const ed = useChapterEditor("s");
+    await ed.load();
+    await ed.moveParagraph("a", 1);
+    await ed.moveParagraph("a", 1);
+    expect(t.order()).toEqual(["b", "c", "a"]);
+    const asked = authedRequest.mock.calls.filter(([path]) =>
+      path.startsWith("rpc/")
+    );
+    expect(asked).toHaveLength(1);
+    await ed.undo();
+    expect(t.order()).toEqual(["b", "a", "c"]);
+  });
+
+  it("moves nothing when a neighbour was changed somewhere else, shows the stored order, and the next try works", async () => {
+    const t = withMoveFunctions(versionedTable(three()));
+    const ed = useChapterEditor("s");
+    await ed.load();
+    const other = useChapterEditor("s");
+    await other.load();
+    await other.saveBlocks("b", text("B, theirs"));
+    await other.moveParagraph("c", -1); // a c b
+
+    const failed = await ed.moveParagraph("a", 1).catch((e) => e);
+    expect(failed).toBeInstanceOf(MoveStale);
+    expect(failed.message).toMatch(/nothing was moved/);
+    expect(t.order()).toEqual(["a", "c", "b"]);
+    expect(ed.undoStack.value).toHaveLength(0);
+    // The page caught up: their order and their text.
+    const shown = ed.paragraphsBySection.value.get("s1");
+    expect(shown.map((p) => p.id)).toEqual(["a", "c", "b"]);
+    expect(shown[2].content_text).toBe("B, theirs");
+
+    await ed.moveParagraph("a", 1);
+    expect(t.order()).toEqual(["c", "a", "b"]);
+  });
+
+  it("keeps the open block's loaded text when it catches up, so its save still asks", async () => {
+    const t = withMoveFunctions(versionedTable(three()));
+    const ed = useChapterEditor("s");
+    await ed.load();
+    const other = useChapterEditor("s");
+    await other.load();
+    await other.saveBlocks("b", text("B, theirs"));
+
+    // "b" is open in the editor while its neighbour is moved.
+    ed.holdText("b");
+    await expect(ed.moveParagraph("a", 1)).rejects.toBeInstanceOf(MoveStale);
+    expect(
+      ed.paragraphs.value.find((p) => p.id === "b").content.blocks
+    ).toEqual(text("B"));
+    const saved = await ed.saveBlocks("b", text("B, mine")).catch((e) => e);
+    expect(saved).toBeInstanceOf(SaveConflict);
+    expect(t.rows.find((r) => r.id === "b").content_text).toBe("B, theirs");
+  });
+
+  it("reports any other failure as it is and writes nothing more", async () => {
+    const t = withMoveFunctions(versionedTable(three()), {
+      fail: () => new Error("API Error 500: offline"),
+    });
+    const ed = useChapterEditor("s");
+    await ed.load();
+    await expect(ed.moveParagraph("a", 1)).rejects.toThrow(/offline/);
+    expect(t.writes).toHaveLength(0);
+    expect(t.order()).toEqual(["a", "b", "c"]);
+    expect(ed.undoStack.value).toHaveLength(0);
+  });
+});
+
+describe("a section move is one request (OPENBRAIN-71)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  function sectionsWithMove() {
+    const t = fakeSections(
+      secSeed().map((sec, i) => ({ ...sec, updated_at: `t0-${i}` }))
+    );
+    const move = moveFunction(t.rows, "module_id");
+    const serve = authedRequest.getMockImplementation();
+    const calls = [];
+    const patches = [];
+    authedRequest.mockImplementation(async (path, init = {}) => {
+      if (init.method === "PATCH") patches.push(path);
+      if (path !== "rpc/move_section") return serve(path, init);
+      calls.push(JSON.parse(init.body));
+      return move(calls.at(-1));
+    });
+    return { ...t, calls, patches };
+  }
+
+  it("swaps two sections in one call, and undoes with one more", async () => {
+    const t = sectionsWithMove();
+    const ed = useChapterEditor("c");
+    await ed.load();
+    await ed.moveSection("measured", -1);
+    expect(t.calls).toEqual([
+      {
+        p_id: "measured",
+        p_other_id: "story",
+        p_updated_at: "t0-2",
+        p_other_updated_at: "t0-1",
+      },
+    ]);
+    expect(t.patches).toHaveLength(0);
+    expect(t.order()).toEqual(["introduction", "measured", "story"]);
+    expect(ed.sections.value.map((sec) => sec.id)).toEqual([
+      "introduction",
+      "measured",
+      "story",
+    ]);
+    await ed.undo();
+    expect(t.order()).toEqual(["introduction", "story", "measured"]);
+    expect(t.calls).toHaveLength(2);
+  });
+
+  it("moves nothing when the list changed somewhere else, and shows the stored list", async () => {
+    const t = sectionsWithMove();
+    const ed = useChapterEditor("c");
+    await ed.load();
+    // Renamed in another tab: the row is a newer version than this page's.
+    Object.assign(
+      t.rows.find((r) => r.id === "story"),
+      { title: "A history of attention", updated_at: "elsewhere" }
+    );
+    await expect(ed.moveSection("measured", -1)).rejects.toBeInstanceOf(
+      MoveStale
+    );
+    expect(t.order()).toEqual(["introduction", "story", "measured"]);
+    expect(ed.sections.value.find((sec) => sec.id === "story").title).toBe(
+      "A history of attention"
+    );
+    await ed.moveSection("measured", -1);
+    expect(t.order()).toEqual(["introduction", "measured", "story"]);
   });
 });

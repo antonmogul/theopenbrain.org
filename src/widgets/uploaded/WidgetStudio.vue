@@ -24,11 +24,20 @@ import ScaledFrame from "./ScaledFrame.vue";
 import { staticChecks, widgetSlug, MAX_WIDGET_BYTES } from "./widgetHost";
 import {
   UPLOAD_PREFIX,
+  deleteWarning,
   fetchUploadedWidget,
   useUploadedWidgets,
 } from "./useUploadedWidgets";
+import { askToConfirm } from "@/composables/useConfirm";
+import { notify } from "@/composables/useNotice";
 import { RAMPS, RAMP_NAMES } from "@/helper/chapterTheme";
 import { relativeShort as formatRelativeDate } from "@/utils/format";
+
+const props = defineProps({
+  // Where each widget is used (useWidgetUsage's map), so Delete can name the
+  // chapters. null while the dashboard doesn't know.
+  usage: { type: Object, default: null },
+});
 
 const KIT = "/widget-kit";
 const DEVICES = [
@@ -214,16 +223,33 @@ async function save(status) {
 }
 
 async function toggle(row) {
-  await setStatus(row.slug, row.status === "published" ? "draft" : "published");
+  const status = row.status === "published" ? "draft" : "published";
+  try {
+    await setStatus(row.slug, status);
+  } catch (err) {
+    console.error("WidgetStudio: status change failed", err);
+    notify(
+      status === "published"
+        ? `“${row.title}” wasn't published. Try again.`
+        : `“${row.title}” wasn't unpublished. Try again.`,
+      { error: true }
+    );
+  }
 }
 async function remove(row) {
-  if (
-    !window.confirm(
-      `Delete "${row.title}"? Chapters that use it will show it as unavailable.`
-    )
-  )
+  const confirmed = await askToConfirm({
+    title: `Delete “${row.title}”?`,
+    message: deleteWarning(props.usage, row.slug),
+    confirmLabel: "Delete widget",
+  });
+  if (!confirmed) return;
+  try {
+    await deleteWidget(row.slug);
+  } catch (err) {
+    console.error("WidgetStudio: delete failed", err);
+    notify(`“${row.title}” wasn't deleted. Try again.`, { error: true });
     return;
-  await deleteWidget(row.slug);
+  }
   if (draft.value?.slug === row.slug) close();
 }
 function passCount(row) {
@@ -693,6 +719,19 @@ function storybookLink(slug) {
 .ws-row-actions {
   display: flex;
   gap: 0.25rem;
+}
+/* On a phone the four actions take a line of their own and wrap: beside the
+   title they ran 90px off the right edge (OPENBRAIN-72). */
+@media (max-width: 700px) {
+  .ws-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0.5rem;
+  }
+  .ws-row-actions {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    margin-inline: -0.75rem;
+  }
 }
 
 @media (max-width: 1100px) {

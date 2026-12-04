@@ -2,9 +2,10 @@
  * Deck/Editor/DeckLecturesDialog — a deck's lectures (OPENBRAIN-58): dated
  * links to the deck's published slides, for students. The same lecture
  * given twice is two links. From the day of its first lecture the deck is
- * locked (OPENBRAIN-65); the dialog warns before a lecture dated today or
- * earlier is made. A held lecture is permanent: it has no Delete, and a
- * line under the list says why. The story creates and deletes in memory
+ * locked (OPENBRAIN-65). A new lecture's date starts at the next weekday,
+ * and one dated today or earlier is made only after a confirmation
+ * (OPENBRAIN-73: AsksBeforeLocking). A held lecture is permanent: it has no
+ * Delete, and a line under the list says why. The story creates and deletes in memory
  * (src/stories/lectureFixtures.js). The dialog teleports to <body>; the
  * story keeps a button that reopens it.
  */
@@ -98,9 +99,41 @@ export const DeckLocked = {
   render: render(SHARE_ROWS.pinned, undefined, "2026-12-03"),
 };
 
-/** Published, no lecture made yet. */
+/** Published, no lecture made yet. The date starts at the next weekday. */
 export const NoneYet = {
   render: render(SHARE_ROWS.pinned, { sessions: [] }),
+};
+
+// Type into a field the way a person would, so v-model hears it.
+const fill = (el, value) => {
+  el.value = value;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+};
+const settle = () => new Promise((done) => setTimeout(done, 50));
+const asksAbout = (day) => async () => {
+  await settle();
+  fill(document.querySelector("#lec-date"), day);
+  await settle();
+  document.querySelector('[data-testid="lec-create"]').click();
+  await settle();
+};
+
+/**
+ * The date was moved to today on a deck never taught: the dialog asks
+ * before it makes the lecture, because that locks the deck for good.
+ */
+export const AsksBeforeLocking = {
+  render: render(SHARE_ROWS.pinned, { sessions: [] }),
+  play: asksAbout(inDays(0)),
+};
+
+/**
+ * The same on a deck already locked: only the lecture is permanent, and
+ * the question says that.
+ */
+export const AsksBeforeAHeldLecture = {
+  render: render(SHARE_ROWS.pinned, undefined, "2026-12-03"),
+  play: asksAbout("2026-12-03"),
 };
 
 /** Not published: a lecture shows the published slides, so publish first. */

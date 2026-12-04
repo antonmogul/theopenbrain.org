@@ -3,6 +3,8 @@ import { RouterView, useRoute } from "vue-router";
 import NavDrawer from "./components/Navigation/NavDrawer.vue";
 import MenuAuth from "./components/Navigation/MenuAuth.vue";
 import FeedbackDialog from "./components/feedback/FeedbackDialog.vue";
+import ConfirmHost from "./components/dashboard/shared/ConfirmHost.vue";
+import NoticeHost from "./components/dashboard/shared/NoticeHost.vue";
 import { onBeforeUnmount, ref, watch } from "vue";
 import { watchDebounced } from "@vueuse/core";
 import { useGeneral } from "@/stores";
@@ -67,6 +69,9 @@ onBeforeUnmount(() => {
     <MenuAuth />
     <!-- "Send feedback", opened from anywhere (useFeedback) -->
     <FeedbackDialog />
+    <!-- The app's one confirm dialog and one notice (askToConfirm, notify) -->
+    <ConfirmHost />
+    <NoticeHost />
   </div>
 </template>
 
