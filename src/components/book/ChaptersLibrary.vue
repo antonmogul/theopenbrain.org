@@ -421,6 +421,17 @@ const stats = computed(() => {
   color: #fff;
 }
 
+/* On a touch screen the links in the band's notes and the foot are at least
+   32px to press (they were 26px, OPENBRAIN-74). Desktop is unchanged. */
+@media (pointer: coarse) {
+  .band__link,
+  .library-foot a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+  }
+}
+
 .chapters--embedded {
   min-height: 100%;
 }

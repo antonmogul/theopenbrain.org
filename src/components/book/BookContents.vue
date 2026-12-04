@@ -157,7 +157,10 @@ function statusLabel(p) {
   font-size: var(--ui-size-13);
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: rgb(var(--color-chapter));
+  /* The ramp's soft step: small text in the main step is 3.64:1 (fund) and
+     3.84:1 (move) on the dark surface. As NavDrawer and OpenerTocArt do
+     (OPENBRAIN-74). */
+  color: rgb(var(--color-chapter-soft));
 }
 .bc__part-num {
   color: rgb(255 255 255 / 0.55);
@@ -286,7 +289,8 @@ function statusLabel(p) {
   font-size: var(--ui-size-12);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgb(255 255 255 / 0.45);
+  /* 0.45 was 4.43:1 on the dark surface. */
+  color: rgb(255 255 255 / 0.55);
 }
 .sr-only {
   position: absolute;

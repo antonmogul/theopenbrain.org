@@ -118,6 +118,27 @@ describe("RAMP_HEX, the one ramp table", () => {
     );
   });
 
+  // OPENBRAIN-74: the book's contents name each part in its colour on the
+  // dark surface, in small type. The main step can't carry that (fund
+  // 3.64:1, move 3.84:1); the soft step does for every ramp.
+  it("names a part on the dark surface in the soft step, which reads at AA for every ramp", () => {
+    const dark = tokens.color.light["dark-surface"];
+    expect(contrastRatio(RAMP_HEX.fund.main, dark)).toBeLessThan(AA_TEXT);
+    expect(contrastRatio(RAMP_HEX.move.main, dark)).toBeLessThan(AA_TEXT);
+    for (const ramp of RAMPS)
+      expect(
+        contrastRatio(RAMP_HEX[ramp].soft, dark),
+        ramp
+      ).toBeGreaterThanOrEqual(AA_TEXT);
+    const css = read("src/components/book/BookContents.vue").replace(
+      /\/\*[\s\S]*?\*\//g,
+      ""
+    );
+    expect(css).toMatch(
+      /\.bc__part-head \{[^}]*color: rgb\(var\(--color-chapter-soft\)\);/
+    );
+  });
+
   it("is what the widget kit hands uploaded widgets, plate included", () => {
     for (const ramp of RAMPS) {
       const t = widgetTokens(ramp);
