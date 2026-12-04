@@ -38,6 +38,25 @@ export async function fetchUploadedWidget(slug) {
   return p;
 }
 
+/**
+ * What deleting an upload does to the book, for the confirmation (D11).
+ * `usage` is useWidgetUsage's map (widgetId → places), or null while it is
+ * not known: then the warning stays general.
+ */
+export function deleteWarning(usage, slug) {
+  const places = usage?.get?.(UPLOAD_PREFIX + slug);
+  if (!usage) return "Chapters that use it will show it as unavailable.";
+  const chapters = [...new Set((places || []).map((p) => p.chapter))];
+  if (!chapters.length) return "No chapter uses it. This can't be undone.";
+  const names =
+    chapters.length === 1
+      ? chapters[0]
+      : `${chapters.slice(0, -1).join(", ")} and ${chapters.at(-1)}`;
+  return `${names} ${
+    chapters.length === 1 ? "uses" : "use"
+  } it and will show it as unavailable. This can't be undone.`;
+}
+
 export function useUploadedWidgets() {
   const widgets = ref([]);
   const loading = ref(false);
