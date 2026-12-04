@@ -7,6 +7,7 @@
 import { ref, computed, watch, onMounted, defineAsyncComponent } from "vue";
 import { useAuth } from "@/composables/useAuth";
 import { useVersions } from "@/composables/useVersions";
+import { notify } from "@/composables/useNotice";
 import { useDashboardMedia } from "@/composables/useDashboardMedia";
 import { useDashboardUsers } from "@/composables/useDashboardUsers";
 import { useDashboardFeedback } from "@/composables/useDashboardFeedback";
@@ -150,30 +151,6 @@ const {
   deleteMedia,
   formatFileSize,
 } = useDashboardMedia();
-
-// ============ TOAST (result + Undo for live chapter edits) ============
-const toast = ref(null);
-let toastTimer = null;
-
-function showToast(message, { undo = null, error = false } = {}) {
-  clearTimeout(toastTimer);
-  toast.value = { message, undo, error };
-  toastTimer = setTimeout(() => (toast.value = null), undo ? 10000 : 6000);
-}
-
-async function runToastUndo() {
-  const undo = toast.value?.undo;
-  clearTimeout(toastTimer);
-  toast.value = null;
-  if (!undo) return;
-  try {
-    await undo();
-    showToast("Undone.");
-  } catch (err) {
-    console.error("Undo failed:", err);
-    showToast(`Couldn't undo: ${err.message}`, { error: true });
-  }
-}
 
 // ============ USERS SECTION ============
 // State (incl. userRoleBreakdown) + CRUD extracted to useDashboardUsers (#10).
@@ -378,14 +355,16 @@ async function confirmStatusChange() {
       }),
     });
     await fetchAllChapters();
-    showToast(
+    notify(
       change.to === "published"
         ? `Published ${change.chapter.title}. Readers can see it now.`
         : `${change.chapter.title} is a draft again. Only creators can see it.`
     );
   } catch (err) {
     console.error("Error changing chapter status:", err);
-    showToast(`Couldn't change the status: ${err.message}`, { error: true });
+    notify(`${change.chapter.title} wasn't changed. Try again.`, {
+      error: true,
+    });
   } finally {
     statusChanging.value = false;
     pendingStatusChange.value = null;
@@ -1318,33 +1297,6 @@ onMounted(() => {
         deleted: publish it again to bring it back.
       </template>
     </ConfirmDialog>
-
-    <!-- Result of a live chapter edit, with Undo where it applies. -->
-    <div
-      v-if="toast"
-      class="dash-toast"
-      :class="{ 'is-error': toast.error }"
-      role="status"
-      aria-live="polite"
-    >
-      <span>{{ toast.message }}</span>
-      <button
-        v-if="toast.undo"
-        type="button"
-        class="dash-toast-undo"
-        @click="runToastUndo"
-      >
-        Undo
-      </button>
-      <button
-        type="button"
-        class="dash-toast-close"
-        aria-label="Dismiss"
-        @click="toast = null"
-      >
-        &times;
-      </button>
-    </div>
   </DashboardShell>
 </template>
 
@@ -1468,51 +1420,6 @@ onMounted(() => {
 }
 .chapter-action:focus-visible {
   outline: 2px solid rgb(var(--color-accent));
-  outline-offset: 2px;
-}
-.dash-toast {
-  position: fixed;
-  left: 50%;
-  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
-  transform: translateX(-50%);
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  max-width: calc(100vw - 32px);
-  padding: 10px 12px 10px 16px;
-  border-radius: var(--radius-control);
-  background: rgb(var(--color-ink));
-  color: rgb(var(--color-bg));
-  font-family: var(--font-ui);
-  font-size: 0.875rem;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
-}
-.dash-toast.is-error {
-  background: rgb(var(--color-accent));
-  color: #fff;
-}
-.dash-toast-undo,
-.dash-toast-close {
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-.dash-toast-undo {
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.dash-toast-close {
-  font-size: 1.125rem;
-  line-height: 1;
-  opacity: 0.7;
-}
-.dash-toast-undo:focus-visible,
-.dash-toast-close:focus-visible {
-  outline: 2px solid currentColor;
   outline-offset: 2px;
 }
 /*
