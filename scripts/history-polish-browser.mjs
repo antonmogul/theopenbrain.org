@@ -167,16 +167,15 @@ try {
           .evaluate((e) => {
             const r = e.getBoundingClientRect(),
               mark = e.querySelector(".ve-play").getBoundingClientRect();
+            // The top left corner since OPENBRAIN-79 (it was the bottom right).
             return {
-              right: r.right - mark.right,
-              bottom: r.bottom - mark.bottom,
+              left: mark.left - r.left,
+              top: mark.top - r.top,
               shadow: getComputedStyle(e.querySelector(".ve-play")).boxShadow,
             };
           });
         if (mode === "after") {
-          assert(
-            Math.abs(measurements.play.right - measurements.play.bottom) < 1
-          );
+          assert(Math.abs(measurements.play.left - measurements.play.top) < 1);
           assert(measurements.play.shadow === "none");
         }
       }

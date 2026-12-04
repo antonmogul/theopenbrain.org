@@ -9,8 +9,8 @@
  * container, even if they get cropped, as long as no faces get cut off"):
  * it is cropped to the frame's 16:9 around `video.focus`, a focal point
  * like "50% 0%" (across, down), the centre without one. The play control is
- * the reader's one play mark (PlayMark), in the corner on a designer's
- * poster and in the middle of a plain card.
+ * the reader's one play mark (PlayMark), in the top left corner on a
+ * designer's poster and in the middle of a plain card.
  */
 import { computed, ref, watch } from "vue";
 import { youTubeEmbedUrl } from "@/editor/video.mjs";
@@ -175,15 +175,17 @@ function playLocal(el) {
 }
 /* Maura's History JPGs are clean photographs; only her reference sheet
    includes an icon. Draw exactly one control, in the thumbnail's corner,
-   and leave the photograph undimmed and clear of text. */
+   and leave the photograph undimmed and clear of text. The corner is the
+   top left (Maura, 2 Dec, OPENBRAIN-79: "can we move the play icon to the
+   top left corner? also on the thumbnail"; it was the bottom right). */
 .ve-poster--corner .ve-poster-image {
   opacity: 1;
 }
 .ve-poster--corner .ve-play,
 .ve-poster--chapter .ve-play {
   position: absolute;
-  bottom: 3cqi;
-  right: 3cqi;
+  top: 3cqi;
+  left: 3cqi;
 }
 .ve-poster--corner .ve-title,
 .ve-poster--corner .ve-note {
