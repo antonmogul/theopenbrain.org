@@ -38,7 +38,11 @@ beforeEach(() => {
     "fetch",
     vi.fn(async (url) => ({
       text: async () =>
-        readFileSync(path.resolve("public", url.replace(/^\//, "")), "utf8"),
+        readFileSync(
+          // The map's address carries its version (?v=, OPENBRAIN-79).
+          path.resolve("public", url.replace(/^\//, "").replace(/\?.*$/, "")),
+          "utf8"
+        ),
     }))
   );
 });
