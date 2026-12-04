@@ -1,9 +1,19 @@
 // OPENBRAIN-95: real reader covers, reversible scroll handoff and keyboard
 // ownership. Live chapter requests are read-only; drafts use Storybook doubles.
+// OPENBRAIN-79: the handoff is eased and runs from COVER_HOLD_Y to
+// COVER_REVEAL_Y (src/helper/coverHandoff.js), so every scroll here waits for
+// the drawn value to settle before it measures.
 // node scripts/cover-logo-browser.mjs --base http://localhost:5295 --stories http://localhost:4295 --out /absolute/evidence
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium, webkit } from "@playwright/test";
+import {
+  COVER_HOLD_Y,
+  COVER_REVEAL_Y,
+  barReveal,
+  coverProgress,
+  inkBlend,
+} from "../src/helper/coverHandoff.js";
 
 const flag = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -83,8 +93,11 @@ async function scroll(page, y) {
     (top) => window.scrollTo({ top, behavior: "instant" }),
     y
   );
-  await page.waitForTimeout(120);
+  // The drawn progress follows the scroll with a 0.14 s ease.
+  await page.waitForTimeout(1300);
 }
+// The scroll position at which the handoff has travelled `p` of its way.
+const yAt = (p) => COVER_HOLD_Y + p * (COVER_REVEAL_Y - COVER_HOLD_Y);
 
 try {
   for (const [name, url] of cases) {
@@ -120,15 +133,18 @@ try {
       await page.locator(".cover-logo-link").waitFor();
       await page.waitForTimeout(1200);
       const frames = [];
-      for (let y = 0; y <= 200; y += 20) {
+      for (let y = 0; y <= 400; y += 40) {
         await scroll(page, y);
         const current = await state(page);
         near(current.scrollY, y, "scroll position");
-        assert.equal(current.visible, y < 56, "one cover logo before handoff");
         assert.equal(
-          current.barOpacity,
-          y < 56 ? 0 : 1,
-          "one bar mark after handoff"
+          current.visible,
+          y < COVER_REVEAL_Y,
+          "one cover logo before handoff"
+        );
+        assert.ok(
+          Math.abs(current.barOpacity - barReveal(coverProgress(y))) < 0.01,
+          `the bar's ground arrives with the logo at ${y}px`
         );
         assert.equal(current.overflow, false, "no horizontal overflow");
         const file = `${engine}-${name}-${width}x${height}-${String(y).padStart(3, "0")}.png`;
@@ -142,35 +158,52 @@ try {
         width < 640 ? 60 : 90,
         "2023 height / phone height"
       );
+      // 40 and 80px: the logo rests. 120, 160, 200px: it travels.
+      near(frames[1].cover.height, frames[0].cover.height, "rests at 40px");
+      near(frames[2].cover.height, frames[0].cover.height, "rests at 80px");
       assert.ok(
-        frames[1].cover.height < frames[0].cover.height &&
-          frames[2].cover.height < frames[1].cover.height
+        frames[3].cover.height < frames[2].cover.height &&
+          frames[4].cover.height < frames[3].cover.height
       );
       assert.ok(
-        frames[1].wordmark < 1 && frames[2].wordmark < frames[1].wordmark
+        frames[3].wordmark < 1 && frames[4].wordmark < frames[3].wordmark
       );
       const coverInk = name === "history" ? [28, 28, 28] : [255, 255, 255];
       for (const frame of frames.slice(0, 3))
         assert.deepEqual(frame.ink, coverInk);
       const seam = [];
-      for (const y of [48, 55, 56, 55, 0]) {
+      // Where the ink is halfway to the bar's white.
+      const halfInk = Math.round(yAt(0.85));
+      near(inkBlend(coverProgress(halfInk)), 0.5, "half ink");
+      for (const y of [
+        halfInk,
+        COVER_REVEAL_Y - 1,
+        COVER_REVEAL_Y,
+        COVER_REVEAL_Y - 1,
+        0,
+      ]) {
         await scroll(page, y);
         const current = await state(page);
-        assert.equal(current.visible, y < 56, "reverse scroll ownership");
-        if (y === 48) {
+        assert.equal(
+          current.visible,
+          y < COVER_REVEAL_Y,
+          "reverse scroll ownership"
+        );
+        if (y === halfInk) {
           current.ink.forEach((channel, index) =>
             assert.ok(
-              Math.abs(channel - (coverInk[index] + 255) / 2) <= 1,
-              "cover ink is halfway to white at 48px"
+              Math.abs(channel - (coverInk[index] + 255) / 2) <= 2,
+              `cover ink is halfway to white at ${halfInk}px`
             )
           );
+          assert.equal(current.wordmark, 0, "no wordmark over the bar");
         }
         if (y > 0 && !seam.some((frame) => frame.scrollY === y)) {
           const file = `${engine}-${name}-${width}x${height}-seam-${y}.png`;
           await page.screenshot({ path: `${out}/${file}`, timeout: 20000 });
           seam.push({ ...current, file });
         }
-        if (y === 56) {
+        if (y === COVER_REVEAL_Y) {
           assert.deepEqual(current.ink, current.barInk, "same ink at handoff");
           near(current.endpoint.x, current.mark.x, "handoff x");
           near(current.endpoint.y, current.mark.y, "handoff y");
@@ -184,7 +217,7 @@ try {
         name === "attention" || name === "stress" ? "/chapters" : "/"
       );
       await link.focus();
-      await scroll(page, 56);
+      await scroll(page, COVER_REVEAL_Y);
       assert.equal(
         await page
           .locator(".reader-menu-btn")
@@ -218,7 +251,7 @@ try {
       }
       await scroll(page, 0);
       const resting = await state(page);
-      await scroll(page, 40);
+      await scroll(page, COVER_REVEAL_Y - 40);
       const reduced = await state(page);
       near(reduced.cover.height, resting.cover.height, "reduced motion height");
       near(reduced.cover.x, resting.cover.x, "reduced motion x");
@@ -232,7 +265,7 @@ try {
         path: `${out}/${engine}-${name}-${width}-reduced.png`,
         timeout: 20000,
       });
-      await scroll(page, 56);
+      await scroll(page, COVER_REVEAL_Y);
       assert.equal((await state(page)).visible, false);
       assert.deepEqual(errors, []);
       report.push({
