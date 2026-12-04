@@ -149,6 +149,7 @@ const label = computed(() =>
       transform: 'translate3d(var(--rail-visual-offset, 0px), 0, 0)',
     }"
     data-rail-part
+    :data-rail-screen="part.screen ? '' : undefined"
     :data-explore="part.explore ? part.id : undefined"
     role="group"
     :aria-labelledby="part.title ? titleId : undefined"

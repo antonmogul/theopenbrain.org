@@ -31,6 +31,16 @@
  * the two never disagree. Under reduced motion nothing pins and the track
  * is a plain scroller.
  *
+ * Holds (OPENBRAIN-79; Stuart, 2 Dec, on the Retina's colour-vision box:
+ * "as we scroll sideways, each of these 4 sections should hold for a
+ * second, making it more clear each is its own thing"). Where a part that
+ * is a screen of its own (a widget page) has come fully in, the track
+ * stands still for RAIL_HOLD of a screen of page scroll before it moves on.
+ * The holds are part of the arithmetic between the two scroll positions,
+ * so everything that maps one to the other (the drive, the page following
+ * the track, Previous / Next, a jump onto the track) agrees about them. A
+ * box of text and pictures (all of History's) has none.
+ *
  * "swipe", below it (phones, tablets). Nothing pins and the page's scroll
  * is never taken over (a pin on a phone is what makes the page judder):
  * the track is a native swipe with scroll snapping, a page at a time,
@@ -51,8 +61,10 @@
  *     data-rail-pinned    "1" while the page's scroll drives it
  *     data-rail-lead      px of page scroll before the track starts moving
  *     data-rail-top       px below the viewport top where the box pins
+ *     data-rail-holds     where the track stands still, "x:len x:len" px
  *   [data-rail-part]      one part (RailPart's root; an Explore part also
- *                         carries data-explore)
+ *                         carries data-explore, a screen part
+ *                         data-rail-screen)
  *   [data-rail-columns]   a part's text, flowed in columns as tall as the
  *                         track (fitRailColumns sizes it to its columns)
  *   [data-rail-figure]    a part's picture (fitRailFigures fits it into the
@@ -99,6 +111,8 @@ export const RAIL_MIN_HEIGHT_QUERY = "(min-height: 560px)";
 export const RAIL_LEAD = 0.2;
 /** How far Previous / Next move inside a part wider than the screen. */
 export const RAIL_PAGE = 0.8;
+/** Screens of page scroll the track stands still for at a screen part. */
+export const RAIL_HOLD = 0.4;
 
 const clamp = (value, lo, hi) => Math.min(hi, Math.max(lo, value));
 
@@ -207,19 +221,67 @@ export function boxIsRail(section, chapterSlug) {
   return enabled && !!railLayoutOf(section);
 }
 
+/**
+ * Where the track stands still: at each screen part's start, `len` px of
+ * page scroll. Starts at the track's beginning are left out (the lead-in
+ * already pauses there), as are repeats; sorted, clamped to the track.
+ * @param {number[]} starts the screen parts' starts on the track, px
+ * @param {number} len px of page scroll each hold takes
+ * @param {number} max the furthest the track scrolls, px
+ * @returns {[number, number][]} [x, len] pairs
+ */
+export function railHolds(starts, len, max) {
+  const end = Math.max(0, Number(max) || 0);
+  const hold = Math.max(0, Math.round(Number(len) || 0));
+  if (!hold || !end) return [];
+  const out = [];
+  for (const x of [...(starts || [])]
+    .map((x) => clamp(Math.round(Number(x) || 0), 0, end))
+    .sort((a, b) => a - b))
+    if (x > 1 && (!out.length || x - out[out.length - 1][0] > 2))
+      out.push([x, hold]);
+  return out;
+}
+
+/** "x:len x:len", as data-rail-holds carries them, and back. */
+export const railHoldsAttr = (holds) =>
+  (holds || []).map(([x, len]) => `${x}:${len}`).join(" ");
+export function parseRailHolds(text) {
+  return String(text || "")
+    .split(/\s+/)
+    .map((pair) => pair.split(":").map(Number))
+    .filter(
+      ([x, len]) => Number.isFinite(x) && Number.isFinite(len) && len > 0
+    );
+}
+
+const holdsTotal = (holds) =>
+  (holds || []).reduce((sum, [, len]) => sum + len, 0);
+
 /** The track position for a page scrolled `scrolled` px past the pin. */
-export function railXForScrolled(scrolled, { lead = 0, max = 0 } = {}) {
-  return clamp((Number(scrolled) || 0) - lead, 0, Math.max(0, max));
+export function railXForScrolled(
+  scrolled,
+  { lead = 0, max = 0, holds = [] } = {}
+) {
+  let s = (Number(scrolled) || 0) - lead;
+  for (const [x, len] of holds) {
+    if (s <= x) break;
+    s = s < x + len ? x : s - len;
+  }
+  return clamp(s, 0, Math.max(0, max));
 }
 
-/** Px past the pin the page is at when the track is at `x`. */
-export function railScrolledForX(x, { lead = 0, max = 0 } = {}) {
-  return lead + clamp(Number(x) || 0, 0, Math.max(0, max));
+/** Px past the pin the page is at when the track is at `x`: at a hold, its
+ *  start, so a jump there still has the whole hold ahead of it. */
+export function railScrolledForX(x, { lead = 0, max = 0, holds = [] } = {}) {
+  const at = clamp(Number(x) || 0, 0, Math.max(0, max));
+  return lead + at + holdsTotal(holds.filter(([hx]) => hx < at));
 }
 
-/** The pause spacer's height: lead-in, the track's travel, lead-out. */
-export function railRoom({ lead = 0, max = 0 } = {}) {
-  return max > 0 ? Math.round(2 * lead + max) : 0;
+/** The pause spacer's height: lead-in, the track's travel and its holds,
+ *  lead-out. */
+export function railRoom({ lead = 0, max = 0, holds = [] } = {}) {
+  return max > 0 ? Math.round(2 * lead + max + holdsTotal(holds)) : 0;
 }
 
 /**
@@ -386,6 +448,7 @@ export function railLandingY(el, win = globalThis.window) {
       : railScrolledForX(railXOf(el, scroller), {
           lead: num(scroller, "data-rail-lead"),
           max: railMax(scroller),
+          holds: parseRailHolds(scroller.getAttribute("data-rail-holds")),
         }))
   );
 }

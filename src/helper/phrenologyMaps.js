@@ -18,10 +18,18 @@ export const MAP_W = 750;
 export const MAP_H = 725;
 const SCALE = 2; // raster at 2x so the dotted outlines stay crisp on the skull
 
+/*
+ * Each URL carries the first ten hex digits of its file's sha256
+ * (OPENBRAIN-79). /publicAssets is served with a day's cache, so on 2 Dec
+ * Stuart's browser kept the map from before #289 (OPENBRAIN-108) while the
+ * new number anchors, which are bundled, had moved: areas 23 and 25 "still
+ * different on my end". A changed map is a new URL; phrenologyMaps.test.js
+ * fails until the version here matches the file.
+ */
 export const MAP_SRC = {
-  front: "/publicAssets/images/phrenology/regions-front.svg",
-  side: "/publicAssets/images/phrenology/regions-side.svg",
-  back: "/publicAssets/images/phrenology/regions-back.svg",
+  front: "/publicAssets/images/phrenology/regions-front.svg?v=f7cc8bc426",
+  side: "/publicAssets/images/phrenology/regions-side.svg?v=be52f71bb1",
+  back: "/publicAssets/images/phrenology/regions-back.svg?v=b400c175f6",
 };
 
 /** "OB2_W1_Front_33_L" → { n: 33, part: 1 }; "…_empty…" → null. */

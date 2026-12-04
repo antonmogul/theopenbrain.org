@@ -22,6 +22,10 @@ import {
   railStops,
   railWidowTrim,
   railXForScrolled,
+  railHolds,
+  railHoldsAttr,
+  parseRailHolds,
+  RAIL_HOLD,
   railXOf,
   revealInRail,
 } from "../exploreRail";
@@ -785,5 +789,57 @@ describe("fitRailFigures", () => {
     fitRailFigures(scroller);
     expect(prop(fig, "--rp-figure-w")).toBe("");
     expect(prop(part, "--rail-figures-w")).toBe("");
+  });
+});
+
+describe("holds at screen parts (OPENBRAIN-79)", () => {
+  // Stuart, 2 Dec, the colour-vision box: "each of these 4 sections should
+  // hold for a second as the user scrolls".
+  const holds = railHolds([0, 1800, 3600, 5400], 400, 6000);
+  const g = { lead: 200, max: 6000, holds };
+
+  it("stands still at each screen part's start, never at the track's start", () => {
+    expect(holds).toEqual([
+      [1800, 400],
+      [3600, 400],
+      [5400, 400],
+    ]);
+    expect(RAIL_HOLD).toBeGreaterThan(0);
+    expect(railHolds([5, 5, 7000], 0, 6000)).toEqual([]);
+    expect(railHolds([5, 5, 7000], 300, 6000)).toEqual([
+      [5, 300],
+      [6000, 300],
+    ]);
+  });
+
+  it("maps page scroll to the track with the holds in it", () => {
+    expect(railXForScrolled(200, g)).toBe(0);
+    expect(railXForScrolled(200 + 1800, g)).toBe(1800);
+    // The whole hold: the track does not move.
+    expect(railXForScrolled(200 + 1800 + 399, g)).toBe(1800);
+    expect(railXForScrolled(200 + 1800 + 400 + 10, g)).toBe(1810);
+    // Past two holds.
+    expect(railXForScrolled(200 + 3600 + 800 + 1, g)).toBe(3601);
+    expect(railXForScrolled(1e6, g)).toBe(6000);
+  });
+
+  it("maps a track position back to the start of its hold, round trip elsewhere", () => {
+    expect(railScrolledForX(1800, g)).toBe(200 + 1800);
+    expect(railScrolledForX(1810, g)).toBe(200 + 1810 + 400);
+    for (const x of [0, 900, 1800, 2500, 3600, 4000, 5400, 6000])
+      expect(railXForScrolled(railScrolledForX(x, g), g)).toBe(x);
+  });
+
+  it("makes the pause longer by the holds, and none for a box without them", () => {
+    expect(railRoom(g)).toBe(2 * 200 + 6000 + 3 * 400);
+    expect(railRoom({ lead: 200, max: 6000 })).toBe(6400);
+    expect(railXForScrolled(1000, { lead: 200, max: 6000 })).toBe(800);
+  });
+
+  it("carries the holds on the track as an attribute", () => {
+    expect(railHoldsAttr(holds)).toBe("1800:400 3600:400 5400:400");
+    expect(parseRailHolds(railHoldsAttr(holds))).toEqual(holds);
+    expect(parseRailHolds(null)).toEqual([]);
+    expect(parseRailHolds("x:1 2:0 3:")).toEqual([]);
   });
 });

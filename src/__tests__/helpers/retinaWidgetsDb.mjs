@@ -7,8 +7,14 @@ export const sql = readFileSync(`supabase/migrations/${migration}`, "utf8");
 // Historical replay tests compare the file as 066200 published it, before
 // the separate guarded phone-fit repair.
 // The file as 066210 left it, before the phone blocks of OPENBRAIN-71.
-export const atRailParts = (html) =>
+// The file before RetinaBox's document card (OPENBRAIN-79).
+export const atDocsCard = (html) =>
   html.replace(
+    /<!-- Open Brain book \(OPENBRAIN-79\):[\s\S]*?<\/script>\n(?=<\/head>)/,
+    ""
+  );
+export const atRailParts = (html) =>
+  atDocsCard(html).replace(
     /<style>\n\/\* Open Brain rail fit \(OPENBRAIN-103\)[\s\S]*?<\/style>\n(?=<\/head>)/,
     ""
   );

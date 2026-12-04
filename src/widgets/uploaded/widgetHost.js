@@ -3,13 +3,23 @@
  *
  * Stuart and Arjun build widgets in Claude as one self-contained .html file
  * (the Open Brain widget skill, public/widget-kit/). The book runs each one
- * in a sandboxed iframe (`sandbox="allow-scripts"`, no same-origin: it
- * cannot touch the reader's session or the page) from a srcdoc built here:
+ * in a sandboxed iframe (`sandbox="allow-scripts allow-popups
+ * allow-popups-to-escape-sandbox"`, no same-origin: it cannot touch the
+ * reader's session or the page) from a srcdoc built here:
  *
  *   - a Content-Security-Policy that allows only the kit's outside
  *     resources (cdnjs and jsDelivr scripts, Google Fonts) and no network
  *     calls, so a widget cannot phone home;
  *   - the book's tokens as --ob-* variables, in the chapter's colour;
+ *
+ * A link with target="_blank" opens in a new tab (OPENBRAIN-79: RetINaBox's
+ * "Open in new tab" and "View on GitHub" did nothing). The tab is not
+ * sandboxed, so GitHub and the browser's PDF viewer work in it; it is a
+ * page of its own origin, opened by a frame whose origin is opaque, so it
+ * reaches nothing of the book's. The widget still cannot navigate the
+ * reader's page (no allow-top-navigation), frame anything (frame-src
+ * 'none') or fetch (connect-src 'none'), and the browser's popup blocker
+ * still wants a click before window.open.
  *   - the bridge: window.OB for the widget, and messages back to the host
  *     with its size, horizontal overflow, errors and blocked requests,
  *     which the Studio's checks and the frame's auto-height read.

@@ -50,7 +50,7 @@ it("permits embedded narration in the inherited parent policy without widening o
   ]);
   expect(policy.match(/connect-src ([^;]+)/)[1]).not.toContain("data:");
   expect(read("src/widgets/uploaded/WidgetFrame.vue")).toContain(
-    'sandbox="allow-scripts"'
+    'sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"'
   );
   expect(read("src/widgets/uploaded/widgetHost.js")).toContain(
     "\"connect-src 'none'\""

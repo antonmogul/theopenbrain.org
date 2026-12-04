@@ -108,7 +108,10 @@ async function size(node) {
 }
 async function upload(page, frame, result, id) {
   await expect(frame).toBeVisible({ timeout: 20000 });
-  await expect(frame).toHaveAttribute("sandbox", "allow-scripts");
+  await expect(frame).toHaveAttribute(
+    "sandbox",
+    "allow-scripts allow-popups allow-popups-to-escape-sandbox"
+  );
   // Observe real bridge reports by source window, including opaque sandbox
   // origins. Do not accept a report from another upload with the same title.
   await expect

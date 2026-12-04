@@ -210,33 +210,39 @@ describe("ReaderTopBar accessibility", () => {
       await flushPromises();
     };
 
-    it("fades cover ink into the bar's white only over the last 16px", async () => {
+    it("fades cover ink into the bar's white only over the last 60px", async () => {
       const wrapper = mountBar({ hideOnCover: true, coverInk: "#1c1c1c" });
       const style = wrapper.get('[data-testid="cover-logo-link"]').element
         .style;
       expect(style.getPropertyValue("--cover-ink")).toBe("#1c1c1c");
-      await scrollTo(40);
+      await scrollTo(180);
       expect(style.getPropertyValue("--cover-ink-blend")).toBe("0%");
-      await scrollTo(48);
+      await scrollTo(210);
       expect(style.getPropertyValue("--cover-ink-blend")).toBe("50%");
-      await scrollTo(56);
+      await scrollTo(240);
       expect(style.getPropertyValue("--cover-ink-blend")).toBe("100%");
       usePreferences().reduceMotion.value = "on";
-      await scrollTo(48);
+      await scrollTo(210);
       expect(style.getPropertyValue("--cover-ink-blend")).toBe("0%");
       wrapper.unmount();
     });
 
-    it("scrubs one home logo into the bar at 56px and restores it on reverse scroll", async () => {
+    it("scrubs one home logo into the bar over 240px, eased, and restores it on reverse scroll", async () => {
       const wrapper = mountBar({ hideOnCover: true });
       const link = wrapper.get('[data-testid="cover-logo-link"]');
+      const progress = () =>
+        Number(link.element.style.getPropertyValue("--cover-progress"));
       expect(link.attributes("href")).toBe("/");
       expect(link.isVisible()).toBe(true);
-      await scrollTo(28);
-      expect(link.element.style.getPropertyValue("--cover-progress")).toBe(
-        "0.5"
-      );
+      // OPENBRAIN-79 (Maura): no longer one small scroll. Halfway is
+      // halfway, and the ends are gentle (eased in and out).
       await scrollTo(56);
+      expect(progress()).toBeGreaterThan(0);
+      expect(progress()).toBeLessThan(56 / 240);
+      expect(link.isVisible()).toBe(true);
+      await scrollTo(120);
+      expect(progress()).toBe(0.5);
+      await scrollTo(240);
       expect(link.isVisible()).toBe(false);
       expect(wrapper.get(".reader-top-bar").classes()).not.toContain(
         "is-cover"
@@ -255,8 +261,28 @@ describe("ReaderTopBar accessibility", () => {
       await flushPromises();
       expect(link.element.style.getPropertyValue("--cover-progress")).toBe("0");
       expect(link.isVisible()).toBe(true);
-      await scrollTo(56);
+      expect(
+        wrapper
+          .get(".reader-top-bar")
+          .element.style.getPropertyValue("--bar-reveal")
+      ).toBe("0");
+      await scrollTo(240);
       expect(link.isVisible()).toBe(false);
+      wrapper.unmount();
+    });
+
+    it("fades the bar's ground in under the landing logo over the last 40% of the travel", async () => {
+      const wrapper = mountBar({ hideOnCover: true });
+      const bar = wrapper.get(".reader-top-bar");
+      const reveal = () =>
+        Number(bar.element.style.getPropertyValue("--bar-reveal"));
+      await scrollTo(120);
+      expect(reveal()).toBe(0);
+      await scrollTo(192);
+      expect(reveal()).toBeCloseTo(0.5, 5);
+      expect(bar.classes()).toContain("is-cover");
+      await scrollTo(240);
+      expect(bar.classes()).not.toContain("is-cover");
       wrapper.unmount();
     });
 
@@ -264,7 +290,7 @@ describe("ReaderTopBar accessibility", () => {
       const wrapper = mountBar({ hideOnCover: true });
       const link = wrapper.get('[data-testid="cover-logo-link"]');
       link.element.focus();
-      await scrollTo(56);
+      await scrollTo(240);
       expect(document.activeElement).toBe(
         wrapper.get(".reader-menu-btn").element
       );
@@ -295,7 +321,7 @@ describe("ReaderTopBar accessibility", () => {
         css,
         ".reader-top-bar.is-cover:not(.is-held):not(:focus-within)"
       );
-      expect(hidden).toMatch(/opacity:\s*0/);
+      expect(hidden).toMatch(/opacity:\s*var\(--bar-reveal,\s*0\)/);
       expect(hidden).toMatch(/pointer-events:\s*none/);
       // Its controls stay focusable, and its box stays measurable.
       expect(hidden).not.toMatch(/visibility|display|transform/);

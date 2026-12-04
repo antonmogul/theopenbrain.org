@@ -15,7 +15,11 @@ const read = (path) => readFileSync(path, "utf8");
 const htmlIn = (text) =>
   text.slice(text.indexOf("$w$") + "$w$".length, text.lastIndexOf("$w$"));
 const sql = read("supabase/migrations/20261125099000_history_loewi_v7.sql");
-const file = read("src/widgets/uploads/loewi-vagusstoff.html");
+// As v8 left it: v9 (OPENBRAIN-79) adds one book rule after it.
+const file = read("src/widgets/uploads/loewi-vagusstoff.html").replace(
+  /\/\* v9 \(OPENBRAIN-79\)[^\n]*\n[^\n]*\n/,
+  ""
+);
 // What the row holds before this migration: v6, live since 24 Nov.
 const previous = htmlIn(
   read("supabase/migrations/20261124077500_history_loewi_v6.sql")

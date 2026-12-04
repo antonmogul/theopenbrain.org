@@ -38,7 +38,10 @@ beforeEach(() => {
     "fetch",
     vi.fn(async (url) => ({
       text: async () =>
-        readFileSync(path.resolve("public", url.replace(/^\//, "")), "utf8"),
+        readFileSync(
+          path.resolve("public", url.replace(/^\//, "").split("?")[0]),
+          "utf8"
+        ),
     }))
   );
 });

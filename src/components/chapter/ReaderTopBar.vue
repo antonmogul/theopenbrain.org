@@ -20,6 +20,14 @@ import { studyPartnerEnabled } from "@/helper/studyPartner";
  * enters it, so the keyboard reaches it from the cover too. It is hidden
  * with opacity alone: its box stays where it is, so nothing that measures
  * the bar moves.
+ *
+ * Maura, 2 Dec (OPENBRAIN-79): "one small scroll moves it straight from the
+ * logo to the nav bar; make it soft and fluid, and a bit later on the page".
+ * The cover logo now shrinks over COVER_REVEAL_Y (240px, not one bar's
+ * 56px), eased in and out, and the bar's ground fades in under it over the
+ * last part of that scroll (BAR_FADE_FROM), so the logo lands on a bar that
+ * is already there. All of it follows the scroll; with animations off the
+ * logo stays still and the bar swaps in at COVER_REVEAL_Y, as before.
  */
 import {
   ref,
@@ -57,9 +65,15 @@ const props = defineProps({
   coverInk: { type: String, default: "#fff" },
 });
 
-// How far the page scrolls before the bar shows on a cover: one bar.
-const COVER_REVEAL_Y = 56;
-const COVER_INK_FADE_Y = 40;
+// How far the page scrolls before the bar shows on a cover (OPENBRAIN-79:
+// a quarter of a laptop screen, so the logo has room to travel).
+const COVER_REVEAL_Y = 240;
+// The cover's ink turns to the bar's white over the last 60px.
+const COVER_INK_FADE_Y = 180;
+// The bar's ground fades in over the last 40% of the travel.
+const BAR_FADE_FROM = 0.6;
+// Ease in and out, so the logo starts and settles gently.
+const smoothstep = (p) => p * p * (3 - 2 * p);
 // The row stays this long after the pointer leaves, so a diagonal move
 // from TOOLS to an item does not drop it.
 const HOVER_LINGER_MS = 220;
@@ -147,17 +161,30 @@ const held = computed(() => toolsOpen.value || store.activeMenu);
 const coverLogoVisible = computed(
   () => props.hideOnCover && onCover.value && !held.value && !barHasFocus.value
 );
+// How far the reader has scrolled through the logo's travel, 0 to 1.
+const coverTravel = computed(() =>
+  animationsOn.value ? Math.min(1, coverScroll.value / COVER_REVEAL_Y) : 0
+);
+// The bar's opacity while it is still the cover's (is-cover).
+const barStyle = computed(() =>
+  props.hideOnCover
+    ? {
+        "--bar-reveal": Math.max(
+          0,
+          (coverTravel.value - BAR_FADE_FROM) / (1 - BAR_FADE_FROM)
+        ),
+      }
+    : undefined
+);
 const coverLogoStyle = computed(() => {
-  const progress = animationsOn.value
-    ? Math.min(1, coverScroll.value / COVER_REVEAL_Y)
-    : 0;
+  const travel = coverTravel.value;
   return {
-    "--cover-progress": progress,
+    "--cover-progress": Math.round(smoothstep(travel) * 1000) / 1000,
     "--cover-ink": props.coverInk,
     "--cover-ink-blend": `${
       Math.max(
         0,
-        (progress * COVER_REVEAL_Y - COVER_INK_FADE_Y) /
+        (travel * COVER_REVEAL_Y - COVER_INK_FADE_Y) /
           (COVER_REVEAL_Y - COVER_INK_FADE_Y)
       ) * 100
     }%`,
@@ -332,6 +359,7 @@ onBeforeUnmount(() => {
       'has-cover-logo': hideOnCover,
     }"
     :data-cover="onCover ? 'hidden' : undefined"
+    :style="barStyle"
     data-testid="reader-top-bar"
     @focusin="barHasFocus = true"
     @focusout="onBarFocusOut"
@@ -495,7 +523,8 @@ onBeforeUnmount(() => {
   --cover-start-x: 50px;
   --cover-start-y: 15px;
   position: fixed;
-  z-index: 45;
+  /* Over the bar, whose ground fades in under the logo as it lands. */
+  z-index: 46;
   left: calc(
     var(--cover-start-x) + (var(--cover-target-x) - var(--cover-start-x)) *
       var(--cover-progress)
@@ -566,7 +595,7 @@ onBeforeUnmount(() => {
    the bar keeps its box. Focus inside it (Tab from the top of the page)
    shows it, as does anything of its own that is open. */
 .reader-top-bar.is-cover:not(.is-held):not(:focus-within) {
-  opacity: 0;
+  opacity: var(--bar-reveal, 0);
   pointer-events: none;
 }
 
@@ -601,6 +630,11 @@ onBeforeUnmount(() => {
   --logo-h: 32px;
   --logo-stroke: 0.85px;
   --logo-brain-stroke: 1.25px;
+}
+/* While the cover's logo is travelling, it is the only mark: the bar's own
+   takes over in the frame the cover's lands. */
+.reader-top-bar.is-cover:not(.is-held):not(:focus-within) .menu-logo {
+  visibility: hidden;
 }
 
 .menu-close {

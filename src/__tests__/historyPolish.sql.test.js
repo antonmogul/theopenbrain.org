@@ -8,6 +8,7 @@ const require = createRequire(import.meta.url);
 const harness = process.env.HISTORY_SQL_HARNESS;
 const read = (p) => readFileSync(p, "utf8");
 const htmlIn = (s) => s.slice(s.indexOf("$w$") + 3, s.lastIndexOf("$w$"));
+const LATER_RULES = /\/\* v9 \(OPENBRAIN-79\)[^\n]*\n[^\n]*\n/;
 const uploads = [
   [
     "history-penfield-binder",
@@ -23,7 +24,8 @@ const uploads = [
   slug,
   before: htmlIn(read(`supabase/migrations/${before}.sql`)),
   sql: read(`supabase/migrations/${after}.sql`),
-  file: read(`src/widgets/uploads/${slug}.html`),
+  // Later versions add to the file: Loewi v9 (OPENBRAIN-79) one book rule.
+  file: read(`src/widgets/uploads/${slug}.html`).replace(LATER_RULES, ""),
 }));
 const card = read(
   "supabase/migrations/20261127100200_history_descartes_title_card.sql"

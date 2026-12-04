@@ -2,8 +2,9 @@
 /*
  * WidgetFrame — an uploaded widget running in the book (OPENBRAIN-105).
  *
- * A sandboxed iframe (scripts only: no same-origin, so the widget cannot
- * reach the reader's session, cookies or the page) whose document comes
+ * A sandboxed iframe (scripts, and new tabs for its links since
+ * OPENBRAIN-79; no same-origin, so the widget cannot reach the reader's
+ * session, cookies or the page) whose document comes
  * from widgetHost.buildWidgetDoc: the book's policy, tokens and bridge
  * around the author's HTML. The frame is as tall as the widget says it is,
  * and it reports what the bridge sees (size, overflow, errors, blocked
@@ -298,7 +299,7 @@ onBeforeUnmount(() => {
       ref="frame"
       class="widget-frame"
       :srcdoc="doc"
-      sandbox="allow-scripts"
+      sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
       :title="title"
       :loading="eager ? 'eager' : 'lazy'"
       referrerpolicy="no-referrer"

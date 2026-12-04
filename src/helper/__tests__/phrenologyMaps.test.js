@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import {
   MAP_FIT,
+  MAP_SRC,
   VIEW_MAP,
   decodeId,
   facultyInfoByNumber,
@@ -185,5 +187,18 @@ describe("phrenologyMaps", () => {
     const top = edge(MAP_FIT.side, topSrc, "y");
     expect(top).toBeGreaterThanOrEqual(49);
     expect(top).toBeLessThanOrEqual(54);
+  });
+});
+
+describe("map URLs follow their files (OPENBRAIN-79)", () => {
+  // /publicAssets is cached for a day: a map that changes under the same
+  // URL reaches a returning reader up to a day late, beside number
+  // anchors that are already new. The version is the file's own hash.
+  it.each(Object.entries(MAP_SRC))("%s carries its file's hash", (_, src) => {
+    const [file, query] = src.split("?");
+    const hash = createHash("sha256")
+      .update(readFileSync(`public${file}`))
+      .digest("hex");
+    expect(query).toBe(`v=${hash.slice(0, 10)}`);
   });
 });

@@ -184,6 +184,7 @@ const {
   reduced,
   room,
   lead,
+  holds,
   stickyTop,
   active,
   atStart,
@@ -254,6 +255,7 @@ const trackAttrs = computed(() =>
         "data-rail-mode": mode.value,
         "data-rail-pinned": pinned.value ? "1" : "0",
         "data-rail-lead": lead.value,
+        "data-rail-holds": holds.value || undefined,
         "data-rail-top": stickyTop.value,
       }
     : {}
@@ -1047,6 +1049,13 @@ onBeforeUnmount(() => arrival?.disconnect());
 .bx--screens.bx--rail :deep(.bx-rail-row > .rp:not(:first-child)) {
   padding-left: 0;
   border-left: 0;
+}
+/* The box's prose between its screens keeps the gutter every other box
+   has (Stuart, 2 Dec, the colour-vision box: "this text is too close to
+   the left side of the screen", OPENBRAIN-79). Only the screens are
+   full-bleed. */
+.bx--floating.bx--screens.bx--rail :deep(.bx-rail-row > .rp:not(.rp--screen)) {
+  padding-inline: clamp(1.5rem, 4vw, 4rem);
 }
 .bx--screens .bx-rail-nav {
   margin: 0 1.5rem;

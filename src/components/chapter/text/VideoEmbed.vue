@@ -10,7 +10,8 @@
  * it is cropped to the frame's 16:9 around `video.focus`, a focal point
  * like "50% 0%" (across, down), the centre without one. The play control is
  * the reader's one play mark (PlayMark), in the corner on a designer's
- * poster and in the middle of a plain card.
+ * poster (top left on History's, OPENBRAIN-79) and in the middle of a
+ * plain card.
  */
 import { computed, ref, watch } from "vue";
 import { youTubeEmbedUrl } from "@/editor/video.mjs";
@@ -179,7 +180,14 @@ function playLocal(el) {
 .ve-poster--corner .ve-poster-image {
   opacity: 1;
 }
-.ve-poster--corner .ve-play,
+/* Maura, 2 Dec (OPENBRAIN-79): History's corner control sits top left,
+   on the poster and on its gallery thumbnail alike. The Retina's chapter
+   posters keep theirs bottom right. */
+.ve-poster--corner .ve-play {
+  position: absolute;
+  top: 3cqi;
+  left: 3cqi;
+}
 .ve-poster--chapter .ve-play {
   position: absolute;
   bottom: 3cqi;

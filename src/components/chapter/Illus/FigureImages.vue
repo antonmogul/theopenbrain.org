@@ -832,7 +832,13 @@ onBeforeUnmount(() => {
             loading="lazy"
             draggable="false"
           />
-          <PlayMark v-if="img.youtube" class="figimg-thumbnail-video" />
+          <PlayMark
+            v-if="img.youtube"
+            class="figimg-thumbnail-video"
+            :class="{
+              'figimg-thumbnail-video--corner': img.posterPlay === 'corner',
+            }"
+          />
         </button>
       </div>
 
@@ -1267,6 +1273,14 @@ onBeforeUnmount(() => {
   position: absolute;
   right: 3px;
   bottom: 3px;
+}
+/* Where the poster has it (VideoEmbed): History's corner posters put the
+   mark top left (Maura, 2 Dec, OPENBRAIN-79), and so does the thumbnail. */
+.figimg-thumbnail-video--corner {
+  top: 3px;
+  left: 3px;
+  right: auto;
+  bottom: auto;
 }
 .figimg-player {
   position: absolute;

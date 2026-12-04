@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
 import VideoEmbed from "../VideoEmbed.vue";
@@ -45,6 +46,20 @@ describe("shared chapter video presentation", () => {
       "WgkAR-vrJpM?autoplay=1&rel=0&start=2"
     );
     w.unmount();
+  });
+  it("puts a corner poster's play mark top left, and a chapter poster's bottom right (OPENBRAIN-79)", () => {
+    const css = readFileSync(
+      "src/components/chapter/text/VideoEmbed.vue",
+      "utf8"
+    );
+    const rule = (sel) => {
+      const at = css.indexOf(`${sel} {`);
+      return at < 0 ? "" : css.slice(at, css.indexOf("}", at));
+    };
+    expect(rule(".ve-poster--corner .ve-play")).toMatch(/top:\s*3cqi/);
+    expect(rule(".ve-poster--corner .ve-play")).toMatch(/left:\s*3cqi/);
+    expect(rule(".ve-poster--chapter .ve-play")).toMatch(/bottom:\s*3cqi/);
+    expect(rule(".ve-poster--chapter .ve-play")).toMatch(/right:\s*3cqi/);
   });
   it("fills the frame with the poster, around its focal point, under the one play mark", async () => {
     const video = {

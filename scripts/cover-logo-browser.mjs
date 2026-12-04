@@ -42,6 +42,14 @@ const near = (actual, wanted, label) =>
     `${label}: ${actual} ≠ ${wanted}`
   );
 
+// OPENBRAIN-79 (Maura): the handoff is 240px of scroll, not one bar's
+// height; the ink turns from 180px and the bar fades in over the last 40%.
+const REVEAL = 240;
+const INK_FROM = 180;
+const BAR_FROM = REVEAL * 0.6;
+const barOpacityAt = (y) =>
+  y >= REVEAL ? 1 : Math.max(0, (y - BAR_FROM) / (REVEAL - BAR_FROM));
+
 async function state(page) {
   return page.evaluate(() => {
     // Normalize CSS color-mix()/rgb() into comparable rendered sRGB bytes.
@@ -96,9 +104,14 @@ try {
         hasTouch: width < 640,
         reducedMotion: "no-preference",
       });
-      await context.addInitScript(() =>
-        localStorage.setItem("ob.motionNotice", "1")
-      );
+      // Runs in every frame; a sandboxed widget frame has no localStorage.
+      await context.addInitScript(() => {
+        try {
+          localStorage.setItem("ob.motionNotice", "1");
+        } catch {
+          /* sandboxed upload frame */
+        }
+      });
       const page = await context.newPage();
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
@@ -120,16 +133,16 @@ try {
       await page.locator(".cover-logo-link").waitFor();
       await page.waitForTimeout(1200);
       const frames = [];
-      for (let y = 0; y <= 200; y += 20) {
+      for (let y = 0; y <= REVEAL + 40; y += 20) {
         await scroll(page, y);
         const current = await state(page);
         near(current.scrollY, y, "scroll position");
-        assert.equal(current.visible, y < 56, "one cover logo before handoff");
         assert.equal(
-          current.barOpacity,
-          y < 56 ? 0 : 1,
-          "one bar mark after handoff"
+          current.visible,
+          y < REVEAL,
+          "one cover logo before handoff"
         );
+        near(current.barOpacity, barOpacityAt(y), "bar fades in late");
         assert.equal(current.overflow, false, "no horizontal overflow");
         const file = `${engine}-${name}-${width}x${height}-${String(y).padStart(3, "0")}.png`;
         await page.screenshot({ path: `${out}/${file}`, timeout: 20000 });
@@ -153,15 +166,16 @@ try {
       for (const frame of frames.slice(0, 3))
         assert.deepEqual(frame.ink, coverInk);
       const seam = [];
-      for (const y of [48, 55, 56, 55, 0]) {
+      const half = (INK_FROM + REVEAL) / 2;
+      for (const y of [half, REVEAL - 1, REVEAL, REVEAL - 1, 0]) {
         await scroll(page, y);
         const current = await state(page);
-        assert.equal(current.visible, y < 56, "reverse scroll ownership");
-        if (y === 48) {
+        assert.equal(current.visible, y < REVEAL, "reverse scroll ownership");
+        if (y === half) {
           current.ink.forEach((channel, index) =>
             assert.ok(
               Math.abs(channel - (coverInk[index] + 255) / 2) <= 1,
-              "cover ink is halfway to white at 48px"
+              `cover ink is halfway to white at ${half}px`
             )
           );
         }
@@ -170,7 +184,7 @@ try {
           await page.screenshot({ path: `${out}/${file}`, timeout: 20000 });
           seam.push({ ...current, file });
         }
-        if (y === 56) {
+        if (y === REVEAL) {
           assert.deepEqual(current.ink, current.barInk, "same ink at handoff");
           near(current.endpoint.x, current.mark.x, "handoff x");
           near(current.endpoint.y, current.mark.y, "handoff y");
@@ -184,7 +198,7 @@ try {
         name === "attention" || name === "stress" ? "/chapters" : "/"
       );
       await link.focus();
-      await scroll(page, 56);
+      await scroll(page, REVEAL);
       assert.equal(
         await page
           .locator(".reader-menu-btn")
@@ -232,7 +246,7 @@ try {
         path: `${out}/${engine}-${name}-${width}-reduced.png`,
         timeout: 20000,
       });
-      await scroll(page, 56);
+      await scroll(page, REVEAL);
       assert.equal((await state(page)).visible, false);
       assert.deepEqual(errors, []);
       report.push({

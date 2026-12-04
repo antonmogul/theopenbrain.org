@@ -84,6 +84,11 @@ describe("FigureImages", () => {
     const thumbs = wrapper.findAll(".figimg-thumbnail-image");
     expect(thumbs[0].element.style.objectPosition).toBe("");
     expect(thumbs[1].element.style.objectPosition).toBe("50% 30%");
+    // Maura, 2 Dec (OPENBRAIN-79): the thumbnail's mark is where the
+    // poster's is, top left on a corner poster.
+    expect(wrapper.findAll(".figimg-thumbnail-video")[0].classes()).toContain(
+      "figimg-thumbnail-video--corner"
+    );
     await dots()[1].trigger("click");
     expect(wrapper.get(".ve-poster-image").element.style.objectPosition).toBe(
       "50% 30%"

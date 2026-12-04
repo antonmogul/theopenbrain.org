@@ -10,7 +10,9 @@
  * landing on a link in a later part), the page is scrolled to the matching
  * position at once (onTrackScroll), so the next wheel tick carries on from
  * there instead of snapping back. `expected` tells the two apart: it is
- * what drive last wrote. Under reduced motion nothing is pinned
+ * what drive last wrote. At each screen part (a widget page) the track
+ * holds still for a stretch of page scroll (`holds`, OPENBRAIN-79; the
+ * arithmetic is in helper/exploreRail.js). Under reduced motion nothing is pinned
  * (BreakoutBox's CSS already drops the pause) and the page does not drive
  * the track: it is a plain horizontal scroller with Previous and Next.
  *
@@ -32,11 +34,14 @@ import { computed, nextTick, onBeforeUnmount, ref, toValue, watch } from "vue";
 import { CARD_READ, CARD_SCREENS } from "@/helper/boxTitleCard";
 import { followBoxMotion } from "@/helper/boxCard.mjs";
 import {
+  RAIL_HOLD,
   RAIL_LEAD,
   clearRailColumns,
   fitRailColumns,
   fitRailFigures,
   railActivePart,
+  railHolds,
+  railHoldsAttr,
   railMax,
   railNextStop,
   railPageStops,
@@ -73,6 +78,8 @@ export function useExploreRail({
   const lead = ref(0);
   /** Px of the pin's scroll the title card takes, before the lead-in. */
   const intro = ref(0);
+  /** Where the track stands still, [x, px of page scroll] (railHolds). */
+  const holds = ref([]);
   const stickyTop = ref(0);
   const reduced = ref(false);
   const active = ref(0);
@@ -158,12 +165,20 @@ export function useExploreRail({
   /** The pause spacer's height in px (0: leave it to the box's CSS). */
   const room = computed(() => {
     if (!pinned.value) return 0;
-    if (!intro.value) return railRoom({ lead: lead.value, max: max.value });
-    return Math.round(intro.value + 2 * lead.value + max.value);
+    const room = railRoom({
+      lead: lead.value,
+      max: max.value,
+      holds: holds.value,
+    });
+    return intro.value ? Math.round(intro.value + room) : room;
   });
 
   const scrollY = () => window.scrollY || window.pageYOffset || 0;
-  const geometry = () => ({ lead: runIn.value, max: max.value });
+  const geometry = () => ({
+    lead: runIn.value,
+    max: max.value,
+    holds: holds.value,
+  });
   /** The page scrollY at which the box pins. */
   const pinY = () =>
     (pauseEl.value?.getBoundingClientRect().top || 0) +
@@ -206,7 +221,7 @@ export function useExploreRail({
       visual === null ||
       Math.abs(target - previous) > window.innerHeight * 0.75 ||
       target < 0 ||
-      target > runIn.value + max.value
+      target > railScrolledForX(max.value, geometry())
     )
       settle();
     else {
@@ -265,7 +280,8 @@ export function useExploreRail({
     scroller.dataset.railCardRead = String(Math.round(intro.value * CARD_READ));
     stickyTop.value = parseFloat(getComputedStyle(boxEl.value).top) || 0;
     // Each part's start at scrollLeft 0, whatever the track is at now.
-    starts = [...scroller.querySelectorAll("[data-rail-part]")].map((part) => {
+    const parts = [...scroller.querySelectorAll("[data-rail-part]")];
+    starts = parts.map((part) => {
       const pad = parseFloat(getComputedStyle(scroller).paddingLeft) || 0;
       const x =
         part.getBoundingClientRect().left -
@@ -275,6 +291,15 @@ export function useExploreRail({
         Number(scroller.dataset.railVisualOffset || 0);
       return Math.min(max.value, Math.max(0, Math.round(x)));
     });
+    // A screen part (a widget page) holds the track still once it is in.
+    holds.value =
+      how.value === "track" && !reduced.value
+        ? railHolds(
+            starts.filter((_, i) => parts[i].hasAttribute("data-rail-screen")),
+            (window.innerHeight || 0) * RAIL_HOLD,
+            max.value
+          )
+        : [];
     stops = swipe.value
       ? railPageStops(view, max.value)
       : railStops(starts, view, max.value);
@@ -426,6 +451,7 @@ export function useExploreRail({
     pauseEl.value?.style.removeProperty("--rail-progress");
     max.value = 0;
     intro.value = 0;
+    holds.value = [];
     expected = null;
     starts = [];
     stops = [0];
@@ -464,6 +490,8 @@ export function useExploreRail({
     // page scroll before the track moves, the card's stretch included.
     lead: runIn,
     intro,
+    /** data-rail-holds for the track (railHoldsAttr). */
+    holds: computed(() => railHoldsAttr(holds.value)),
     stickyTop,
     active,
     atStart,

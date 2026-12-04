@@ -360,6 +360,34 @@ html[data-ob-fit] .rb-tabs { flex-wrap: wrap; }
   html[data-ob-fit] .rb-bar { padding-right: 64px; }
 }
 </style>
+<!-- Open Brain book (OPENBRAIN-79): in the book the lesson plans and slides open in a new tab (the book's frame may not hold another frame, and browsers will not show a PDF inside a sandboxed one, so the viewer is a card with the link); and the canvases are drawn at least 2x, because the book shrinks the frame to fit its box and a 1x Signal Monitor came out soft. -->
+<style>
+html[data-ob-docs] .rb-frame { height: auto; min-height: 0; }
+html[data-ob-docs] .rb-frame .note { position: static; display: block; padding: 2rem 1.5rem; pointer-events: auto; font-size: .85rem; line-height: 1.5; color: var(--black); }
+html[data-ob-docs] .rb-frame .note a { display: inline-block; margin-top: .8rem; padding: .5rem 1rem; border-radius: 5px; background: var(--blue); color: #fff; font-size: .85rem; text-decoration: none; }
+html[data-ob-docs] .rb-frame .note a:focus-visible { outline: 2px solid var(--black); outline-offset: 2px; }
+html[data-ob-docs] .rb-dochint { display: none; }
+</style>
+<script>
+if (window.OB) (function () {
+  var d = Object.getOwnPropertyDescriptor(window, "devicePixelRatio") || Object.getOwnPropertyDescriptor(Window.prototype, "devicePixelRatio");
+  if (!d || !d.get) return;
+  try { Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: function () { return Math.max(2, d.get.call(window) || 1); } }); } catch (e) {}
+})();
+if (window.OB) document.addEventListener("DOMContentLoaded", function () {
+  document.documentElement.setAttribute("data-ob-docs", "");
+  [["lp-frame", "lp-new", "lesson plans"], ["sl-frame", "sl-new", "teaching slides"]].forEach(function (d) {
+    var box = document.getElementById(d[0]), src = document.getElementById(d[1]);
+    if (!box || !src) return;
+    box.dataset.mounted = "1"; // the widget's viewer never frames the PDF here
+    box.innerHTML = '<p class="note">The ' + d[2] + ' are a PDF. It opens in a new tab, where you can keep it beside the GUI.<br><a target="_blank" rel="noopener">Open the ' + d[2] + ' (PDF)</a></p>';
+    var a = box.querySelector("a");
+    var follow = function () { if (src.href) a.href = src.href; };
+    follow();
+    new MutationObserver(follow).observe(src, { attributes: true, attributeFilter: ["href"] });
+  });
+});
+</script>
 </head>
 <body style="margin:0;padding:16px;background:#fff">
 

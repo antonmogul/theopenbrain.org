@@ -827,7 +827,10 @@ try {
                 await expect(kicker).toHaveText(animation.config.kicker);
               else await expect(kicker).toHaveCount(0);
             }
-            await expect(frame).toHaveAttribute("sandbox", "allow-scripts");
+            await expect(frame).toHaveAttribute(
+              "sandbox",
+              "allow-scripts allow-popups allow-popups-to-escape-sandbox"
+            );
             await expect(frame).toBeVisible();
             // The committed copy ran: the frame has a drawn document, and the
             // reader's "isn't available yet" note is nowhere.

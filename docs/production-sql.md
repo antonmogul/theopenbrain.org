@@ -1,5 +1,14 @@
 # Production SQL: how migrations reach the database
 
+## Pending — OPENBRAIN-79
+
+Two content-only rewrites of uploads. Either order and either side of the deploy, but RetinaBox's Lesson plans and Teaching slides links only open once the host change (`allow-popups allow-popups-to-escape-sandbox` on `WidgetFrame`) is deployed; before that the card shows and its links do nothing, as today.
+
+| Migration                                  | State   | Notes                                                                                                                                                                                                                    |
+| ------------------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `20261205790100_history_loewi_v9.sql`      | Pending | Loewi v9: Maura's play buttons are discs again (6040783d). Guarded on v8's md5 `c73648c5a2b85c1f7e52a245ac55a7c8`; `historyLoewiV9.sql.test.js`.                                                                         |
+| `20261205790200_retina_retinabox_docs.sql` | Pending | RetinaBox: the Lesson plans and Teaching slides tabs become a card that opens the PDF in a new tab, and the Signal Monitor draws at 2x (490970d4, d7cfbe85). Guarded on the live md5; `retinaRetinaboxDocs.sql.test.js`. |
+
 ## Applied 2026-12-04 — OPENBRAIN-72
 
 Push before or after the deploy: either order works. Needs `20261203700000_quiz_answers_server_side.sql` (applied), and its self-check fails the push without it.
