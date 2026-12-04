@@ -4,9 +4,21 @@
  * to insert as an image block, or a Lottie / video / YouTube item to use as a
  * paragraph's figure. `types` limits what's offered. Emits `pick` with the
  * media row, or `remove` when editing an existing figure.
+ *
+ * The library holds every chapter's media, so the picker narrows it
+ * (OPENBRAIN-71): to this chapter first, when it is told which rows those
+ * are (`chapterIds`, or the chapter editor's provided "chapterMediaIds"),
+ * with "All chapters" one press away; by kind, when more than one is
+ * offered; and by a search over title, key and caption.
  */
-import { computed, ref, watch } from "vue";
-import { BaseModal, Button, SearchInput } from "@/components/dashboard/shared";
+import { computed, inject, ref, unref, watch } from "vue";
+import {
+  BaseModal,
+  Button,
+  FilterChips,
+  SearchInput,
+  SegmentedControl,
+} from "@/components/dashboard/shared";
 import { imageUrl } from "@/editor/media.mjs";
 import ImageUpload from "./ImageUpload.vue";
 import LottieUpload from "./LottieUpload.vue";
@@ -27,6 +39,12 @@ const props = defineProps({
   allowYoutube: { type: Boolean, default: false },
   /** Offer a Lottie upload for this chapter (OPENBRAIN-70 B4). */
   lottieUploadSlug: { type: String, default: null },
+  /**
+   * Ids of the rows that belong to the chapter being edited (a Set or an
+   * array). With it the picker opens on "This chapter". Without it, and
+   * outside the chapter editor, there is no such filter.
+   */
+  chapterIds: { type: [Array, Set], default: null },
 });
 const emit = defineEmits(["pick", "uploaded", "remove", "close", "youtube"]);
 
@@ -40,22 +58,118 @@ function addYoutube() {
   ytTitle.value = "";
 }
 
-const search = ref("");
-watch(
-  () => props.open,
-  (open) => open && (search.value = "")
+// ---- narrowing the library (OPENBRAIN-71) ----
+const KINDS = [
+  { value: "image", label: "Images", types: ["image"] },
+  { value: "animation", label: "Animations", types: ["lottie"] },
+  { value: "video", label: "Videos", types: ["video", "youtube"] },
+  { value: "widget", label: "Widgets", types: ["widget"] },
+];
+const KIND_NAMES = {
+  image: "Image",
+  lottie: "Animation",
+  video: "Video",
+  youtube: "YouTube video",
+  widget: "Widget",
+};
+const kindName = (m) => KIND_NAMES[m.media_type] || m.media_type;
+
+const providedIds = inject("chapterMediaIds", null);
+const chapterSet = computed(() => {
+  const ids = props.chapterIds ?? unref(providedIds);
+  return ids ? new Set(ids) : null;
+});
+// The current choice is always "here", wherever it came from.
+const inChapter = (m) =>
+  !!chapterSet.value?.has(m.id) || m.id === props.currentId;
+
+const offered = computed(() =>
+  props.media.filter((m) => props.types.includes(m.media_type))
+);
+const hasScope = computed(
+  () => !!chapterSet.value && offered.value.some(inChapter)
 );
 
-const items = computed(() => {
+const search = ref("");
+const scope = ref("all"); // "chapter" | "all"
+const kind = ref(""); // a KINDS value, or "" for every kind
+watch(
+  () => props.open,
+  (open) => {
+    if (!open) return;
+    search.value = "";
+    kind.value = "";
+    scope.value = hasScope.value ? "chapter" : "all";
+  },
+  { immediate: true }
+);
+
+const matches = (m, q) =>
+  !q ||
+  [
+    m.title,
+    m.animation_key,
+    m.config?.caption,
+    ...(Array.isArray(m.config?.images)
+      ? m.config.images.flatMap((frame) => [frame?.alt, frame?.caption])
+      : []),
+  ].some((text) => text && String(text).toLowerCase().includes(q));
+
+// What the search finds, before the two filters.
+const found = computed(() => {
   const q = search.value.trim().toLowerCase();
-  return props.media.filter(
-    (m) =>
-      props.types.includes(m.media_type) &&
-      (!q ||
-        (m.title || "").toLowerCase().includes(q) ||
-        (m.animation_key || "").toLowerCase().includes(q))
-  );
+  return offered.value.filter((m) => matches(m, q));
 });
+const scoped = computed(() =>
+  hasScope.value && scope.value === "chapter"
+    ? found.value.filter(inChapter)
+    : found.value
+);
+const ofKind = (list) => {
+  const types = KINDS.find((k) => k.value === kind.value)?.types;
+  return types ? list.filter((m) => types.includes(m.media_type)) : list;
+};
+const items = computed(() => ofKind(scoped.value));
+// What the same search and kind would find in the other chapters.
+const elsewhere = computed(() =>
+  hasScope.value && scope.value === "chapter"
+    ? ofKind(found.value).length - items.value.length
+    : 0
+);
+
+const scopeOptions = computed(() => [
+  {
+    value: "chapter",
+    label: `This chapter (${found.value.filter(inChapter).length})`,
+  },
+  { value: "all", label: `All chapters (${found.value.length})` },
+]);
+const kindOptions = computed(() => {
+  const kinds = KINDS.filter((k) =>
+    k.types.some((t) => props.types.includes(t))
+  );
+  if (kinds.length < 2) return [];
+  return [
+    { value: "", label: "All", count: scoped.value.length },
+    ...kinds.map((k) => ({
+      value: k.value,
+      label: k.label,
+      count: scoped.value.filter((m) => k.types.includes(m.media_type)).length,
+    })),
+  ];
+});
+const summary = computed(() => {
+  const n = items.value.length;
+  const narrowed = search.value.trim() || kind.value;
+  const where =
+    hasScope.value && scope.value === "chapter" ? " in this chapter" : "";
+  return `${n} ${n === 1 ? "item" : "items"}${narrowed ? " found" : ""}${where}`;
+});
+const elsewhereLabel = computed(() =>
+  elsewhere.value === 1
+    ? "Show 1 more from other chapters"
+    : `Show ${elsewhere.value} more from other chapters`
+);
 
 function thumb(m) {
   if (m.media_type === "image") return imageUrl(m.image_file_url);
@@ -121,28 +235,71 @@ function thumb(m) {
         That isn't a YouTube video link.
       </p>
     </section>
-    <SearchInput v-model="search" placeholder="Search by title…" />
-    <ul class="mp-grid">
+    <div class="mp-filters">
+      <SearchInput
+        v-model="search"
+        class="mp-search"
+        placeholder="Search by title or caption…"
+        aria-label="Search the library"
+      />
+      <SegmentedControl
+        v-if="hasScope"
+        v-model="scope"
+        :options="scopeOptions"
+        aria-label="Which chapters"
+      />
+      <FilterChips
+        v-if="kindOptions.length"
+        v-model="kind"
+        class="mp-kinds"
+        :options="kindOptions"
+        show-counts
+        role="group"
+        aria-label="Kind of media"
+      />
+    </div>
+    <p class="mp-summary" role="status">
+      {{ summary }}.
+      <button
+        v-if="elsewhere"
+        type="button"
+        class="mp-more"
+        @click="scope = 'all'"
+      >
+        {{ elsewhereLabel }}
+      </button>
+    </p>
+    <ul v-if="items.length" class="mp-grid">
       <li v-for="m in items" :key="m.id">
         <button
           type="button"
           class="mp-item"
           :class="{ 'is-current': m.id === currentId }"
+          :aria-current="m.id === currentId ? 'true' : undefined"
           @click="emit('pick', m)"
         >
           <span class="mp-thumb">
             <img v-if="thumb(m)" :src="thumb(m)" alt="" loading="lazy" />
-            <span v-else class="mp-type">{{ m.media_type }}</span>
+            <span v-else class="mp-type">{{ kindName(m) }}</span>
           </span>
           <span class="mp-title">{{ m.title || m.animation_key }}</span>
           <span class="mp-meta"
-            >{{ m.media_type
-            }}<template v-if="m.id === currentId"> · current</template></span
+            >{{ kindName(m)
+            }}<template v-if="m.id === currentId"> · current</template
+            ><template v-if="hasScope && scope === 'all' && inChapter(m)">
+              · this chapter</template
+            ></span
           >
         </button>
       </li>
     </ul>
-    <p v-if="!items.length" class="mp-empty">Nothing matches.</p>
+    <p v-else class="mp-empty">
+      {{
+        elsewhere
+          ? "Nothing in this chapter matches."
+          : "Nothing in the library matches."
+      }}
+    </p>
     <template #footer>
       <Button
         v-if="currentId"
@@ -194,9 +351,44 @@ function thumb(m) {
   text-transform: uppercase;
   color: rgb(var(--color-mute));
 }
+.mp-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+.mp-search {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.mp-kinds {
+  flex-basis: 100%;
+}
+.mp-summary {
+  margin: 10px 0 0;
+  font-family: var(--font-ui);
+  font-size: var(--ui-size-13);
+  color: rgb(var(--color-ink));
+}
+.mp-more {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgb(var(--color-ink));
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: rgb(var(--color-accent));
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.mp-more:focus-visible {
+  outline: 2px solid rgb(var(--color-accent));
+  outline-offset: 2px;
+}
 .mp-grid {
   list-style: none;
-  margin: 12px 0 0;
+  margin: 10px 0 0;
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
@@ -220,6 +412,10 @@ function thumb(m) {
 .mp-item:focus-visible {
   border-color: rgb(var(--color-accent) / 0.6);
   outline: none;
+}
+.mp-item:focus-visible {
+  outline: 2px solid rgb(var(--color-accent));
+  outline-offset: 1px;
 }
 .mp-item.is-current {
   border-color: rgb(var(--color-accent));

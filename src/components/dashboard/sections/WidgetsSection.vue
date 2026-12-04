@@ -208,8 +208,14 @@ const editHref = (p) =>
   font-size: var(--ui-size-14);
   color: rgb(var(--color-mute));
 }
+/* Magenta text is 3.8–4.2 : 1 on the dashboard's grounds; deepened with ink it
+   is over 7 : 1, as the filter chips and badges are (OPENBRAIN-72). */
 .ws-warn {
-  color: rgb(var(--color-accent));
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-ink))
+  );
 }
 .ws-tools {
   display: flex;
@@ -296,7 +302,14 @@ const editHref = (p) =>
   list-style: none;
 }
 .ws-places a {
-  color: rgb(var(--color-accent));
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-ink))
+  );
+  text-decoration: underline;
+  text-decoration-color: rgb(var(--color-accent));
+  text-underline-offset: 3px;
 }
 .ws-where,
 .ws-none {
@@ -317,5 +330,13 @@ const editHref = (p) =>
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: rgb(var(--color-ink));
+}
+/* Under a finger a card's links are 32px lines, not 26 (OPENBRAIN-72). */
+@media (pointer: coarse) {
+  .ws-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+  }
 }
 </style>

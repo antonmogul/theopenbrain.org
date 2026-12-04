@@ -30,6 +30,7 @@ function select(v) {
       type="button"
       class="chip"
       :class="{ on: isSelected(o.value) }"
+      :aria-pressed="isSelected(o.value)"
       @click="select(o.value)"
     >
       {{ o.label

@@ -157,3 +157,15 @@ export const LoadError = {
 export const SaveFailed = {
   args: { notice: "The quiz didn't save. Try again." },
 };
+
+/** A save that changed no row (OPENBRAIN-71): the editor stays open with what
+ *  was typed and says so beside its Save button. */
+export const NothingSaved = {
+  args: {
+    showQuizEditor: true,
+    editingQuiz: QUIZ,
+    quizForm: { ...quizForm(), questions: QUESTIONS },
+    notice:
+      "Nothing was saved: this quiz no longer exists, or your account isn't allowed to change it. Reload the page to see what is there.",
+  },
+};
