@@ -89,6 +89,12 @@ function dismiss() {
 .fg-dismiss:hover {
   background: rgb(var(--color-ink) / 0.06);
 }
+/* 27px tall under a finger (OPENBRAIN-74). */
+@media (pointer: coarse) {
+  .fg-dismiss {
+    min-height: 32px;
+  }
+}
 .fg-draft {
   margin: 0;
   font-family: var(--font-mono);

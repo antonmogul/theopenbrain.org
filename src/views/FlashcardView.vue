@@ -544,7 +544,7 @@ const formattedDuration = computed(() => {
 .keyboard-hints {
   text-align: center;
   font-size: 0.546875rem;
-  color: #9ca3af;
+  color: rgb(var(--color-mute));
 }
 
 .keyboard-hints kbd {

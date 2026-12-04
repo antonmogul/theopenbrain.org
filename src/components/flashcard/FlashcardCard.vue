@@ -205,24 +205,30 @@ defineEmits(["flip"]);
   font-size: var(--ui-size-10);
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  opacity: 0.55;
-  transition: opacity 0.2s;
+  transition: color 0.2s;
 }
 
 .flashcard-wrapper:focus-visible {
   outline: 2px solid rgb(var(--color-ink));
   outline-offset: 4px;
 }
-.flashcard-wrapper:hover .flip-hint {
-  opacity: 0.85;
-}
-
+/* The hint used to be dimmed with opacity, which took it to 3.5:1 and under
+   (OPENBRAIN-74). It rests on a colour that reads and goes to full ink on
+   hover. */
 .front .flip-hint {
   color: rgb(var(--color-mute));
 }
 
 .back .flip-hint {
   color: rgb(var(--color-paper) / 0.7);
+}
+
+.flashcard-wrapper:hover .front .flip-hint {
+  color: rgb(var(--color-ink));
+}
+
+.flashcard-wrapper:hover .back .flip-hint {
+  color: rgb(var(--color-paper));
 }
 
 /* Responsive */
