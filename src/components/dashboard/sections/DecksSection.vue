@@ -37,6 +37,7 @@ import {
 import SlidePreview from "@/components/deck/SlidePreview.vue";
 import NewDeckDialog from "@/components/deck/editor/NewDeckDialog.vue";
 import { deckHomeLabel, useDecks } from "@/composables/useDecks";
+import { notify as say } from "@/composables/useNotice";
 import { relativeShort } from "@/utils/format";
 
 const props = defineProps({
@@ -151,17 +152,9 @@ const editPath = (d) => `/dashboard/decks/${encodeURIComponent(d.slug)}`;
 const presentPath = (d) => `${editPath(d)}/present`;
 
 // ── feedback ─────────────────────────────────────────────────────────────
-// One polite status line for the section (copied, archived, …), and a
-// write error shown on the card it came from.
-const notice = ref("");
+// The app's notice for what went well (copied, archived, …), and a write
+// error shown on the card it came from.
 const cardError = ref({ id: null, message: "" });
-let noticeTimer;
-function say(message) {
-  clearTimeout(noticeTimer);
-  notice.value = message;
-  noticeTimer = setTimeout(() => (notice.value = ""), 6000);
-}
-onBeforeUnmount(() => clearTimeout(noticeTimer));
 
 const busyId = ref(null);
 // A write from a card: busy while it runs, its error on the card, and the
@@ -192,7 +185,7 @@ async function copyLink(row) {
     say(`Link to “${row.title}” copied.`);
   } catch {
     // No clipboard (an insecure origin, a refused permission): show it.
-    say(`Copy this link: ${url}`);
+    say(`Copy this link: ${url}`, { duration: 0 });
   }
 }
 
@@ -569,9 +562,6 @@ async function copyFunding() {
       </ul>
     </template>
 
-    <p class="sr-only" role="status" aria-live="polite">{{ notice }}</p>
-    <p v-if="notice" class="ds-notice" aria-hidden="true">{{ notice }}</p>
-
     <NewDeckDialog
       :open="newOpen"
       :taken-slugs="takenSlugs"
@@ -831,20 +821,5 @@ async function copyFunding() {
   font-family: var(--font-mono);
   font-size: var(--ui-size-13);
   color: rgb(var(--color-ink));
-}
-.ds-notice {
-  position: fixed;
-  left: 50%;
-  bottom: 24px;
-  z-index: 30;
-  max-width: min(560px, calc(100vw - 32px));
-  margin: 0;
-  padding: 10px 16px;
-  transform: translateX(-50%);
-  background: rgb(var(--color-ink));
-  color: rgb(var(--color-paper));
-  font-family: var(--font-ui);
-  font-size: var(--ui-size-14);
-  overflow-wrap: anywhere;
 }
 </style>
