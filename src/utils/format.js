@@ -9,6 +9,15 @@
  * string changes.
  */
 
+/**
+ * The one locale for every date the app writes: day first, month as a word
+ * ("5 Nov 2026", "5 Nov, 15:04"), whatever the reader's machine is set to.
+ * A date written by the machine's own locale reads as 11/5 on one computer
+ * and 5/11 on the next. src/__tests__/dayFirstDates.test.js fails on a date
+ * formatted any other way (OPENBRAIN-72, OPENBRAIN-74).
+ */
+export const DAY_FIRST = "en-GB";
+
 const MIN = 60000;
 const HOUR = 3600000;
 const DAY = 86400000;
@@ -31,7 +40,7 @@ export function relativeShort(dateString) {
   if (mins < 60) return `${mins}m ago`;
   if (hours < 24) return `${hours}h ago`;
   if (days < 7) return `${days}d ago`;
-  return date.toLocaleDateString("en-GB", {
+  return date.toLocaleDateString(DAY_FIRST, {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -53,7 +62,7 @@ export function relativeLong(dateString) {
   if (diff < HOUR) return `${Math.floor(diff / MIN)} min ago`;
   if (diff < DAY) return `${Math.floor(diff / HOUR)} hours ago`;
   if (diff < 2 * DAY) return "Yesterday";
-  return date.toLocaleDateString("en-GB", {
+  return date.toLocaleDateString(DAY_FIRST, {
     month: "short",
     day: "numeric",
     year: date.getFullYear() !== now.getFullYear() ? "numeric" : undefined,
@@ -61,32 +70,40 @@ export function relativeLong(dateString) {
 }
 
 /**
- * Chat-style timestamp: time-of-day if <24h, weekday if <7d, else "Mon 5".
+ * Chat-style timestamp: the time of day ("15:04") if under 24 hours, the
+ * weekday ("Mon") if under a week, else the date, day first ("5 Nov").
  * (ChatTab + AITutorSidebar's formatDate.)
  */
 export function chatTimestamp(dateString) {
   if (!dateString) return "";
   const date = new Date(dateString);
   const diff = Date.now() - date.getTime();
-  if (diff < DAY) {
-    return date.toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-    });
-  }
+  if (diff < DAY) return timeOfDay(date);
   if (diff < WEEK) {
-    return date.toLocaleDateString("en-US", { weekday: "short" });
+    return date.toLocaleDateString(DAY_FIRST, { weekday: "short" });
   }
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return date.toLocaleDateString(DAY_FIRST, { month: "short", day: "numeric" });
 }
 
 /**
- * Absolute short date: "Mon 5". Optionally with year. (FlashcardDeck;
- * CourseCard passes withYear=true.)
+ * The time of day, "15:04": the 24-hour clock the book's other date-times
+ * use. (AITutorChat's message times.)
+ */
+export function timeOfDay(dateString) {
+  if (!dateString) return "";
+  return new Date(dateString).toLocaleTimeString(DAY_FIRST, {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+/**
+ * Absolute short date, day first: "5 Nov". Optionally with the year, "5 Nov
+ * 2026". (FlashcardDeck; CourseCard passes withYear=true.)
  */
 export function shortDate(dateString, { withYear = false } = {}) {
   if (!dateString) return "";
-  return new Date(dateString).toLocaleDateString("en-US", {
+  return new Date(dateString).toLocaleDateString(DAY_FIRST, {
     month: "short",
     day: "numeric",
     ...(withYear ? { year: "numeric" } : {}),
@@ -94,15 +111,28 @@ export function shortDate(dateString, { withYear = false } = {}) {
 }
 
 /**
- * Absolute date + time: "Mon 5, 3:04 PM". (NotebookTab's formatDate.)
+ * Absolute date and time, day first: "5 Nov, 15:04". (NotebookTab's
+ * formatDate.)
  */
 export function dateTime(dateString) {
   if (!dateString) return "";
-  return new Date(dateString).toLocaleDateString("en-US", {
+  return new Date(dateString).toLocaleDateString(DAY_FIRST, {
     month: "short",
     day: "numeric",
-    hour: "numeric",
+    hour: "2-digit",
     minute: "2-digit",
+  });
+}
+
+/**
+ * Absolute date and time with the year, day first: "5 Nov 2026, 15:04".
+ * (The deck editor's "changed elsewhere" time.)
+ */
+export function dateTimeWithYear(dateString) {
+  if (!dateString) return "";
+  return new Date(dateString).toLocaleString(DAY_FIRST, {
+    dateStyle: "medium",
+    timeStyle: "short",
   });
 }
 

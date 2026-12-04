@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from "vue";
+import { shortDate } from "@/utils/format";
 
 const props = defineProps({
   continueReading: {
@@ -52,7 +53,9 @@ function formatRelativeTime(value) {
   if (diffHours < 24) return `${diffHours} hour${diffHours > 1 ? "s" : ""} ago`;
   if (diffDays < 7) return `${diffDays} day${diffDays > 1 ? "s" : ""} ago`;
 
-  return date.toLocaleDateString();
+  // Day first, the month as a word: the machine's own numeric date reads as
+  // 11/5 or 5/11 depending on the computer (OPENBRAIN-74).
+  return shortDate(date, { withYear: true });
 }
 
 const lastAccessed = computed(() =>
