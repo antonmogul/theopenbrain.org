@@ -111,8 +111,16 @@ describe("useProfessorAssessments", () => {
     expect(assessmentForm.value.passing_score).toBe(80);
   });
 
+  // A write answers with the row it wrote; every read answers empty.
+  const savesARow = () =>
+    authedRequest.mockImplementation((endpoint, options) =>
+      Promise.resolve(
+        ["POST", "PATCH"].includes(options?.method) ? [{ id: "q9" }] : []
+      )
+    );
+
   it("saveAssessment POSTs created_by, and one attempt unless the box is ticked", async () => {
-    authedRequest.mockResolvedValue([]);
+    savesARow();
     const { assessmentForm, openAssessmentEditor, saveAssessment } =
       useProfessorAssessments(profile, courses);
     openAssessmentEditor();
@@ -149,7 +157,7 @@ describe("useProfessorAssessments", () => {
   ])(
     "editing keeps the stored attempts setting (%s stays %s)",
     async (stored, sent) => {
-      authedRequest.mockResolvedValue([]);
+      savesARow();
       const { openAssessmentEditor, assessmentForm, saveAssessment } =
         useProfessorAssessments(profile, courses);
       openAssessmentEditor({
@@ -172,7 +180,7 @@ describe("useProfessorAssessments", () => {
   );
 
   it("saveAssessment PATCHes when editing (no created_by)", async () => {
-    authedRequest.mockResolvedValue([]);
+    savesARow();
     const { openAssessmentEditor, assessmentForm, saveAssessment } =
       useProfessorAssessments(profile, courses);
     openAssessmentEditor({
@@ -254,6 +262,80 @@ describe("useProfessorAssessments", () => {
       expect(assessmentForm.value.title).toBe("Quiz 1");
       expect(assessmentBusy.value).toBe(false);
       expect(alert).not.toHaveBeenCalled();
+    });
+  });
+
+  // The database answers 200 with no rows when its row rules filter a write
+  // out or the quiz is gone. That used to read as "saved" (D6, here).
+  describe("a save that changes no row (OPENBRAIN-74)", () => {
+    const edited = () => {
+      const api = useProfessorAssessments(profile, courses);
+      api.openAssessmentEditor({
+        id: "q9",
+        title: "Week 3 quiz",
+        course_id: "course-1",
+        allow_multiple_attempts: false,
+      });
+      api.assessmentForm.value.title = "Week 3 quiz, revised";
+      return api;
+    };
+
+    it("asks for the rows it changed", async () => {
+      savesARow();
+      const { saveAssessment, showAssessmentEditor, assessmentNotice } =
+        edited();
+
+      expect(await saveAssessment()).toBe(true);
+
+      const patch = authedRequest.mock.calls.find(
+        (c) => c[1]?.method === "PATCH"
+      );
+      expect(patch[1].headers.Prefer).toBe("return=representation");
+      expect(showAssessmentEditor.value).toBe(false);
+      expect(assessmentNotice.value).toBe("");
+    });
+
+    it("keeps the form open with what was typed, and says nothing was saved", async () => {
+      authedRequest.mockResolvedValue([]);
+      const {
+        saveAssessment,
+        showAssessmentEditor,
+        editingAssessment,
+        assessmentForm,
+        assessmentNotice,
+        assessmentBusy,
+      } = edited();
+
+      expect(await saveAssessment()).toBe(false);
+
+      expect(assessmentNotice.value).toBe(
+        "Nothing was saved: this quiz no longer exists, or it isn't yours to change. Reload the page to see what is there."
+      );
+      expect(showAssessmentEditor.value).toBe(true);
+      expect(editingAssessment.value.id).toBe("q9");
+      expect(assessmentForm.value.title).toBe("Week 3 quiz, revised");
+      expect(assessmentBusy.value).toBe(false);
+      // The list is not re-read: that would swap the editor for a spinner.
+      expect(
+        authedRequest.mock.calls.filter((c) => c[0].startsWith("courses?"))
+      ).toEqual([]);
+    });
+
+    it("a new quiz that comes back with no row was not created", async () => {
+      authedRequest.mockResolvedValue([]);
+      const api = useProfessorAssessments(profile, courses);
+      api.openAssessmentEditor();
+      api.assessmentForm.value.title = "Quiz 1";
+
+      expect(await api.saveAssessment()).toBe(false);
+
+      const post = authedRequest.mock.calls.find((c) => c[0] === "quizzes");
+      expect(post[1].headers.Prefer).toBe("return=representation");
+      expect(api.assessmentNotice.value).toBe(
+        "The quiz wasn't created. Try again."
+      );
+      expect(api.showAssessmentEditor.value).toBe(true);
+      expect(api.assessmentForm.value.title).toBe("Quiz 1");
     });
   });
 

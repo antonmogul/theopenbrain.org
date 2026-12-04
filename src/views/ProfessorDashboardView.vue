@@ -5,7 +5,14 @@
 // All CRUD + fetch logic preserved. Not built yet, so not shown (OPENBRAIN-67):
 // course type, welcome message, access codes, email invitations, and copying
 // another professor's course. Uses shared API client.
-import { ref, computed, watch, onMounted, defineAsyncComponent } from "vue";
+import {
+  ref,
+  computed,
+  watch,
+  nextTick,
+  onMounted,
+  defineAsyncComponent,
+} from "vue";
 import { useAuth } from "@/composables/useAuth";
 import { useRouter } from "vue-router";
 import { useDashboardSection } from "@/composables/useDashboardSection";
@@ -184,6 +191,15 @@ const {
   saveAssessment,
   deleteAssessment,
 } = useProfessorAssessments(profile, courses);
+
+// A notice must be seen: it sits above the quiz form, which is a screen away
+// from the Save button on a phone, so bring it into view (OPENBRAIN-74).
+const assessmentNoticeEl = ref(null);
+watch(assessmentNotice, async (text) => {
+  if (!text) return;
+  await nextTick();
+  assessmentNoticeEl.value?.scrollIntoView?.({ block: "nearest" });
+});
 
 // The quiz waiting for a yes in the delete dialog (OPENBRAIN-73).
 const deletingAssessment = ref(null);
@@ -877,6 +893,7 @@ onMounted(async () => {
 
       <p
         v-if="assessmentNotice"
+        ref="assessmentNoticeEl"
         class="section-notice"
         role="alert"
         data-testid="assessment-notice"
