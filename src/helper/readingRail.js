@@ -39,8 +39,15 @@ function figureName(number) {
 /**
  * The mark for the figure a trigger names, or null when it brings nothing
  * into the pane: no record (the Retina's blank "placeholder" trigger, which
- * only clears the pane), a full-screen figure (it draws in the text column)
- * or a section's entrance transition (scroll plays it over a blank spacer).
+ * only clears the pane) or a full-screen figure (it draws in the text
+ * column).
+ *
+ * A section's entrance (`isTransition`: scroll plays it in the pane over a
+ * blank spacer before the section's title) has a mark too. It had none, so
+ * the pane changed from the dragon to the eye with nothing on the line
+ * (Stuart, 2 Dec: "the arrow seems to be missing for this transition",
+ * OPENBRAIN-78). It is a "plain" mark named "Animation", and `name` says
+ * the scroll plays it, since no paragraph stands beside it.
  *
  * - `kind` is "figure" | "widget" | "video" | "plain" (the Retina's 2023
  *   figures, which have no label in the pane either);
@@ -51,7 +58,7 @@ function figureName(number) {
  * - `tip` is its name, for the tooltip; `name` the accessible name.
  */
 export function railMarkFor(record) {
-  if (!record || record.fullscreen || record.isTransition) return null;
+  if (!record || record.fullscreen) return null;
   const title = String(record.title || "").trim();
   const numbered =
     record.figureNumber !== undefined &&
@@ -59,7 +66,9 @@ export function railMarkFor(record) {
     record.figureNumber !== "";
   const video = !!(record.youtubeID || record.videoUrl);
   const widget = !!(record.widgetId || figureWidgetFor(record.id));
-  const interactive = video || widget;
+  // The scroll plays an entrance: nothing for the reader to operate, though
+  // the pane draws the Retina's two as figure widgets (TransitionFigure).
+  const interactive = !record.isTransition && (video || widget);
   const images = figureImages(record).length;
   const mark = (kind, what) => {
     let tip = `${what}${title ? `: ${title}` : ""}`;
@@ -71,9 +80,12 @@ export function railMarkFor(record) {
       kind,
       interactive,
       tip,
-      name: `${tip}, shown beside this paragraph`,
+      name: record.isTransition
+        ? `${tip}, played by the scroll`
+        : `${tip}, shown beside this paragraph`,
     };
   };
+  if (record.isTransition) return mark("plain", "Animation");
   if (numbered) return mark("figure", figureName(record.figureNumber));
   if (video) return mark("video", "Video");
   if (widget) return mark("widget", "Interactive");

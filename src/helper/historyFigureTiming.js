@@ -1,6 +1,7 @@
 import { figureImages } from "./figureCycle";
 import { READER_WIDE_QUERY } from "./readerLayout";
 import { FIGURE_HOLDS, normalizeFigureHold } from "./figureHold.mjs";
+import { FIGURE_TRANSITIONS } from "./figureTransitions";
 
 export { FIGURE_HOLDS, normalizeFigureHold };
 
@@ -57,6 +58,11 @@ export { FIGURE_HOLDS, normalizeFigureHold };
  *   and the next one never waits for a cover. The pane has nothing to
  *   change, so it must not empty and bring the same figure back.
  *
+ * - A figure that keeps its paragraph's window and is followed, a margin
+ *   below, by the next figure's paragraph (FIGURE_SEAM) stays until that
+ *   figure takes over (OPENBRAIN-78, seamTop): the pane changes once, and
+ *   the reading rail's ribbon ends on the next figure's mark.
+ *
  * figureEnd is called by ScrollTrigger on every refresh, so font, image and
  * viewport reflow is measured.
  */
@@ -74,6 +80,14 @@ export const PANE_COVERS = `${FIGURE_BANDS}, [data-chapter-opener]`;
 /** A figure that waits still shows for at least this share of a screen
  * before it leaves. */
 const WAIT_RESERVE = 0.25;
+
+/**
+ * The most that may lie between a figure's paragraph and the next figure's
+ * for the first to stay until the second takes over: the margin between two
+ * paragraphs (2rem), with room for a reader's larger text. Two lines of text
+ * would not fit in it, so nothing is read there with the wrong figure up.
+ */
+export const FIGURE_SEAM = 64;
 
 /** Section slugs a closing figure may hold beside (see above). */
 export const BACK_MATTER = ["references", "further-reading"];
@@ -218,6 +232,32 @@ export function sameFigureNeighbour(trigger, triggers, records, step) {
 }
 
 /**
+ * The top of the figure trigger that follows `trigger` across a seam: the
+ * next in reading order that neither wraps it nor is wrapped by it, in the
+ * same section, starting at most FIGURE_SEAM below its bottom (`rect` is the
+ * trigger's own). -Infinity when there is none.
+ *
+ * The Retina's cell-types figure left with its paragraph and the synaptic
+ * architecture figure came on with the next one, 32px of margin later: the
+ * pane emptied for those 32px, and on the rail the ribbon's foot and the
+ * next arrow stood 32px apart (Stuart, 2 Dec: "midline arrow box and little
+ * horizontal line are misaligned").
+ */
+function seamTop(trigger, triggers, rect) {
+  const at = triggers?.indexOf(trigger) ?? -1;
+  if (at < 0) return -Infinity;
+  for (let i = at + 1; i < triggers.length; i += 1) {
+    const other = triggers[i];
+    if (other.contains(trigger) || trigger.contains(other)) continue;
+    if (other.closest("section") !== trigger.closest("section"))
+      return -Infinity;
+    const gap = other.getBoundingClientRect().top - rect.bottom;
+    return gap >= 0 && gap <= FIGURE_SEAM ? rect.bottom + gap : -Infinity;
+  }
+  return -Infinity;
+}
+
+/**
  * How far past the reading line a figure's trigger must go before the pane
  * is clear for it, in pixels of scroll; 0 for most figures (OPENBRAIN-195).
  *
@@ -310,9 +350,15 @@ export function figureEnd(trigger, triggers, records, win = window) {
   // scroll position falls between them.
   const next = sameFigureNeighbour(trigger, triggers, records, 1);
   const handover = next ? next.getBoundingClientRect().top + 1 : -Infinity;
-  const carried = next
-    ? Math.max(rect.bottom, handover) + win.scrollY - win.innerHeight / 2
-    : fallback;
+  // …and one followed a margin below by another figure stays until that
+  // one's top (seamTop).
+  const seam = next ? -Infinity : seamTop(trigger, triggers, rect);
+  const carried =
+    next || seam > -Infinity
+      ? Math.max(rect.bottom, handover, seam) +
+        win.scrollY -
+        win.innerHeight / 2
+      : fallback;
   const record = figureRecordFor(trigger.id.replace(/^trigger/i, ""), records);
   const hold = resolveFigureHold(record, trigger.dataset?.figureHold);
   if (!hold) return carried;
@@ -362,6 +408,35 @@ export function figureEnd(trigger, triggers, records, win = window) {
     win.scrollY -
     win.innerHeight / 2
   );
+}
+
+/**
+ * When the pane lets a trigger's figure go: figureEnd, except for the
+ * entrance of a pane sequence (FIGURE_TRANSITIONS: the Lottie that draws
+ * the Retina's circuits before its centre-surround widget). The title
+ * between an entrance and the figure it leads into is part of the handoff,
+ * so the pane keeps the finished drawing until that figure's trigger takes
+ * over. One function for the pane's ScrollTrigger and the reading rail's
+ * ribbon (OPENBRAIN-78): the rail measured figureEnd alone, and its ribbon
+ * ended 83px before the pane changed.
+ */
+export function paneFigureEnd(trigger, triggers, records, win = window) {
+  const idOf = (el) =>
+    figureRecordFor(el.id.replace(/^trigger/i, ""), records)?.id;
+  const own = String(idOf(trigger) || "").toLowerCase();
+  const successor =
+    own &&
+    Object.keys(FIGURE_TRANSITIONS).find(
+      (next) => FIGURE_TRANSITIONS[next].toLowerCase() === own
+    );
+  const next =
+    successor &&
+    triggers.find(
+      (candidate) => candidate !== trigger && idOf(candidate) === successor
+    );
+  return next
+    ? next.getBoundingClientRect().top + win.scrollY - win.innerHeight / 2
+    : figureEnd(trigger, triggers, records, win);
 }
 
 /** The name this had while it was History's rule only. */

@@ -28,8 +28,16 @@
  * It measures the pane's own triggers and never decides what shows:
  * IllustrationsComp sets `.active` on a trigger while its figure is on, and
  * the last active trigger in reading order is the figure in the pane. A
- * figure's span is figureEnd's, the function the pane's ScrollTrigger ends
- * with, so the ribbon is as long as the figure stays.
+ * figure's span is paneFigureEnd's, the function the pane's ScrollTrigger
+ * ends with, so the ribbon is as long as the figure stays.
+ *
+ * A section's number sits on the line (SectionComp's `h2.TN`), and the line
+ * under it carries no ribbon (OPENBRAIN-78): a ribbon that ends at a
+ * section's end stops at the number's top, with no foot. The number comes
+ * in once per load (SectionCards), and until it did, the foot of the figure
+ * before stood there as a small cross on the line, then went under the
+ * number (Stuart, 3 Dec: "some weird cross that flickers and then
+ * disappears").
  */
 import {
   computed,
@@ -46,9 +54,9 @@ import { useMediaQuery } from "@/composables/useMediaQuery";
 import { READER_WIDE_QUERY } from "@/helper/readerLayout";
 import {
   FIGURE_BANDS,
-  figureEnd,
   figureRecordFor,
   figureWait,
+  paneFigureEnd,
 } from "@/helper/historyFigureTiming";
 import { jumpToElement } from "@/helper/readerJump";
 import {
@@ -75,7 +83,8 @@ const list = computed(() => props.records || animations.value);
  *  paragraph's top; `id` is the trigger's, which a figure shown twice shares; `key` is the
  *  mark's own). */
 const marks = ref([]);
-/** [top, bottom] of each full-width band, in the rail's own pixels. */
+/** [top, bottom] of each full-width band, and of each section's number on
+ *  the line, in the rail's own pixels: where the line carries no ribbon. */
 const bands = ref([]);
 /** The key of the mark whose figure is in the pane, or null. */
 const showing = ref(null);
@@ -154,10 +163,22 @@ function measure() {
     .filter((trigger) => /^trigger/i.test(trigger.id))
     .filter((trigger) => !trigger.closest("[data-breakout-box]"));
   if (triggers.length) askForRecords();
-  bands.value = [...scope.querySelectorAll(FIGURE_BANDS)].map((band) => {
-    const rect = band.getBoundingClientRect();
-    return [rect.top - origin, rect.bottom - origin];
-  });
+  bands.value = [
+    ...[...scope.querySelectorAll(FIGURE_BANDS)].map((band) => {
+      const rect = band.getBoundingClientRect();
+      return [rect.top - origin, rect.bottom - origin];
+    }),
+    // A section's number: its box about its centre, which its entrance
+    // (a scale) does not move, at its full size.
+    ...[...scope.querySelectorAll("section.reader-section > h2.TN")].map(
+      (number) => {
+        const rect = number.getBoundingClientRect();
+        const middle = (rect.top + rect.bottom) / 2 - origin;
+        const half = (number.offsetHeight || rect.height) / 2;
+        return [middle - half, middle + half];
+      }
+    ),
+  ];
   // The line is the text column's left edge and ends with it: a figure may
   // stay on past the column (the closing figure, beside what follows the
   // text), its ribbon does not.
@@ -172,7 +193,7 @@ function measure() {
     const rect = el.getBoundingClientRect();
     // A scroll position when the figure holds, else "bottom <half>": its
     // paragraph's window.
-    const end = figureEnd(el, triggers, list.value);
+    const end = paneFigureEnd(el, triggers, list.value);
     // Where the pane is clear for it: its paragraph's top, or further down
     // when a box above still covers the pane (figureWait). The mark is
     // drawn on that line, so it fills as it meets the reading point and
