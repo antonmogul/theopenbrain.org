@@ -394,10 +394,25 @@ defineExpose({ update, current });
 }
 
 /* The heading's entrance. `scale` and `translate` are their own properties,
-   so the number's place (a transform) is left alone; `backwards` holds the
-   start only until the entrance begins, and nothing after it ends. */
+   so the number's transform is left alone; `backwards` holds the start only
+   until the entrance begins, and nothing after it ends.
+
+   The number is a disc on the divider, put there by a transform (Tailwind's
+   translate). `scale` is applied outside `transform`, so it scales that
+   shift too: at 0.55 the number started 39px right of the line and slid on
+   to it. From 1024px it grows about where it stands (the origin is its
+   centre plus the shift); below, it has no transform and the centre is
+   right. And it comes in opaque: half-faded, the divider and the ribbon of
+   the figure before showed through it (OPENBRAIN-78; Stuart, 3 Dec: "some
+   weird cross that flickers and then disappears"). */
 .chapter-reader section.reader-section[data-section-enter="wait"] > h2 {
   opacity: 0;
+}
+@media (min-width: 1024px) {
+  .chapter-reader section.reader-section[data-section-enter] > h2.TN {
+    transform-origin: calc(50% + var(--tw-translate-x, 0px))
+      calc(50% + var(--tw-translate-y, 0px));
+  }
 }
 .chapter-reader section.reader-section[data-section-enter="in"] > h2.TN {
   animation: section-number-in 560ms cubic-bezier(0.3, 1.35, 0.5, 1) backwards;
@@ -410,7 +425,6 @@ defineExpose({ update, current });
 }
 @keyframes section-number-in {
   from {
-    opacity: 0;
     scale: 0.55;
   }
 }

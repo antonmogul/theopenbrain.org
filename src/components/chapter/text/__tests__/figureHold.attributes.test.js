@@ -165,6 +165,48 @@ describe("data-figure-hold on every figure trigger", () => {
     ).not.toHaveProperty("data-figure-hold");
   });
 
+  // A paragraph with no figure may carry room of its own (OPENBRAIN-78): on
+  // its wrapper, which index.css makes a block. It is not a trigger.
+  it("binds a figure-less paragraph's room on its wrapper, at every level", () => {
+    const plain = (id) => ({ ...text(id), room: 0.25 });
+    const wrapper = mountSection({
+      section: {
+        ...section,
+        paragraphs: [
+          plain("p0"),
+          text("p1"),
+          {
+            subSection: [
+              {
+                id: "h1",
+                title: "A subsection",
+                paragraphs: [
+                  plain("sp0"),
+                  {
+                    subSubSection: [{ id: "g1", paragraphs: [plain("ssp0")] }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      index: 0,
+      label: "1",
+    });
+    const roomy = wrapper.findAll("[data-figure-room]");
+    expect(roomy.map((el) => el.attributes("data-figure-room"))).toEqual([
+      "0.25",
+      "0.25",
+      "0.25",
+    ]);
+    for (const el of roomy) {
+      expect(el.classes()).not.toContain("animationTrigger");
+      expect(el.attributes("id") || "").toBe("");
+    }
+    expect(wrapper.findAll(".animationTrigger")).toHaveLength(0);
+  });
+
   it("leaves the attribute off a figure on Automatic, and off the text", () => {
     const wrapper = mountSection();
     expect(

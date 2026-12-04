@@ -12,6 +12,8 @@ import {
   figureWait,
   sameFigureNeighbour,
   historyFigureEnd,
+  paneFigureEnd,
+  FIGURE_SEAM,
   normalizeFigureHold,
   parseFigureHold,
   resolveFigureHold,
@@ -693,9 +695,17 @@ describe("one figure on several paragraphs is one stay (OPENBRAIN-76)", () => {
     // Abutting paragraphs overlap by that pixel too.
     expect(figureEnd(triggers[1], triggers, widgets, win)).toBe(5001);
   });
-  it("leaves the last paragraph of the run, and another figure's wait, alone", () => {
+  it("ends the run where the next figure takes over, a margin below (OPENBRAIN-78)", () => {
     const triggers = page();
-    expect(figureEnd(triggers[2], triggers, widgets, win)).toBe("bottom 400");
+    // The synaptic architecture paragraph starts 32px under the last
+    // cell-types paragraph: its top (1432) on the reading line, not the
+    // paragraph's bottom, so the pane does not empty for the margin.
+    expect(figureEnd(triggers[2], triggers, widgets, win)).toBe(
+      5000 + 1432 - 400
+    );
+  });
+  it("leaves the last figure of the section, and another figure's wait, alone", () => {
+    const triggers = page();
     expect(figureEnd(triggers[3], triggers, widgets, win)).toBe("bottom 400");
     // A different figure under a band still waits for it.
     document.querySelector(".fb-slot").getBoundingClientRect = () => ({
@@ -760,5 +770,95 @@ describe("sameFigureNeighbour", () => {
     expect(sameFigureNeighbour(triggers[1], triggers, list, 1)).toBeNull();
     expect(sameFigureNeighbour(triggers[0], triggers, list, -1)).toBeNull();
     expect(sameFigureNeighbour(triggers[0], undefined, list, 1)).toBeNull();
+  });
+});
+
+describe("a figure stays across a seam to the next figure (OPENBRAIN-78)", () => {
+  // Two Lotties, each with its paragraph: `a` at 300–340 and `b` below it.
+  // Reading line 400 and scrollY 200, so a boundary at Y ends at Y - 200.
+  function seam(gap, b = { id: "animationNext" }) {
+    const set = figures(lottie, b);
+    set.second.getBoundingClientRect = () => ({
+      top: 340 + gap,
+      bottom: 600 + gap,
+    });
+    return set;
+  }
+  it("ends at the next figure's top when only a margin lies between", () => {
+    const { first, triggers, list } = seam(32);
+    expect(figureEnd(first, triggers, list, viewport)).toBe(340 + 32 - 200);
+    const edge = seam(FIGURE_SEAM);
+    expect(figureEnd(edge.first, edge.triggers, edge.list, viewport)).toBe(
+      340 + FIGURE_SEAM - 200
+    );
+  });
+  it("keeps its paragraph's window when text lies between, or nothing does", () => {
+    const far = seam(FIGURE_SEAM + 1);
+    expect(figureEnd(far.first, far.triggers, far.list, viewport)).toBe(
+      "bottom 400"
+    );
+    // Abutting: the two windows already meet.
+    const none = seam(0);
+    expect(figureEnd(none.first, none.triggers, none.list, viewport)).toBe(
+      340 - 200
+    );
+    // The last figure: nothing follows.
+    expect(figureEnd(far.second, far.triggers, far.list, viewport)).toBe(
+      "bottom 400"
+    );
+  });
+  it("is not a seam across sections, or with a trigger it wraps", () => {
+    const { first, second, triggers, list } = seam(32);
+    const other = document.createElement("section");
+    document.body.appendChild(other);
+    other.appendChild(second);
+    expect(figureEnd(first, triggers, list, viewport)).toBe("bottom 400");
+    const nested = seam(32);
+    nested.first.appendChild(nested.second);
+    expect(
+      figureEnd(nested.first, nested.triggers, nested.list, viewport)
+    ).toBe("bottom 400");
+  });
+  it("leaves an authored hold and the reader below 1024px as they were", () => {
+    const held = seam(32);
+    held.first.dataset.figureHold = "next";
+    // The next figure's top, as a hold always ended.
+    expect(figureEnd(held.first, held.triggers, held.list, viewport)).toBe(
+      372 - 200
+    );
+    const { first, triggers, list } = seam(32);
+    expect(
+      figureEnd(first, triggers, list, {
+        ...viewport,
+        matchMedia: () => ({ matches: false }),
+      })
+    ).toBe("bottom 400");
+  });
+});
+
+describe("paneFigureEnd: the entrance of a pane sequence (OPENBRAIN-78)", () => {
+  // The Retina's circuits: the Lottie that draws them is the entrance to
+  // the centre-surround widget (FIGURE_TRANSITIONS), with a title between.
+  const circuits = { id: "animationRetinalCircuitsTransition", loop: false };
+  const widget = {
+    id: "widget-upload:retina-center-surround",
+    widgetId: "upload:retina-center-surround",
+  };
+  it("stays until the figure it leads into takes over", () => {
+    const { first, second, triggers, list } = figures(circuits, widget);
+    // `second` at 1100: its top on the reading line.
+    expect(paneFigureEnd(first, triggers, list, viewport)).toBe(900);
+    // The widget itself, and any other figure, end as figureEnd says.
+    expect(paneFigureEnd(second, triggers, list, viewport)).toBe(
+      figureEnd(second, triggers, list, viewport)
+    );
+  });
+  it("is figureEnd when the figure it leads into is not in this chapter", () => {
+    const { first, triggers, list } = figures(circuits);
+    expect(paneFigureEnd(first, triggers, list, viewport)).toBe("bottom 400");
+    const plain = figures(image);
+    expect(
+      paneFigureEnd(plain.first, plain.triggers, plain.list, viewport)
+    ).toBe(900);
   });
 });

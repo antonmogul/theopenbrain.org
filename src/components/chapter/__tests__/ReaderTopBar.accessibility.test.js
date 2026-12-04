@@ -210,39 +210,113 @@ describe("ReaderTopBar accessibility", () => {
       await flushPromises();
     };
 
-    it("fades cover ink into the bar's white only over the last 16px", async () => {
+    // The travel runs from COVER_HOLD_Y (80) to COVER_REVEAL_Y (320):
+    // progress 0.7 is at 248, 0.85 at 284 (helper/coverHandoff.js).
+    it("fades cover ink into the bar's white only over the last stretch", async () => {
       const wrapper = mountBar({ hideOnCover: true, coverInk: "#1c1c1c" });
       const style = wrapper.get('[data-testid="cover-logo-link"]').element
         .style;
       expect(style.getPropertyValue("--cover-ink")).toBe("#1c1c1c");
-      await scrollTo(40);
+      await scrollTo(248);
       expect(style.getPropertyValue("--cover-ink-blend")).toBe("0%");
-      await scrollTo(48);
+      await scrollTo(284);
       expect(style.getPropertyValue("--cover-ink-blend")).toBe("50%");
-      await scrollTo(56);
-      expect(style.getPropertyValue("--cover-ink-blend")).toBe("100%");
+      await scrollTo(319);
+      expect(
+        parseFloat(style.getPropertyValue("--cover-ink-blend"))
+      ).toBeGreaterThan(98);
       usePreferences().reduceMotion.value = "on";
-      await scrollTo(48);
+      await scrollTo(284);
       expect(style.getPropertyValue("--cover-ink-blend")).toBe("0%");
       wrapper.unmount();
     });
 
-    it("scrubs one home logo into the bar at 56px and restores it on reverse scroll", async () => {
+    it("rests the full logo, then scrubs it into the bar by 320px and restores it on reverse scroll", async () => {
       const wrapper = mountBar({ hideOnCover: true });
       const link = wrapper.get('[data-testid="cover-logo-link"]');
+      const progress = () =>
+        link.element.style.getPropertyValue("--cover-progress");
       expect(link.attributes("href")).toBe("/");
       expect(link.isVisible()).toBe(true);
-      await scrollTo(28);
-      expect(link.element.style.getPropertyValue("--cover-progress")).toBe(
-        "0.5"
-      );
-      await scrollTo(56);
+      // One small scroll no longer moves it (Maura, 2 Dec).
+      await scrollTo(60);
+      expect(progress()).toBe("0");
+      await scrollTo(200);
+      expect(progress()).toBe("0.5");
+      expect(wrapper.get(".reader-top-bar").classes()).toContain("is-cover");
+      await scrollTo(320);
       expect(link.isVisible()).toBe(false);
       expect(wrapper.get(".reader-top-bar").classes()).not.toContain(
         "is-cover"
       );
       await scrollTo(0);
       expect(link.isVisible()).toBe(true);
+      expect(progress()).toBe("0");
+      wrapper.unmount();
+    });
+
+    it("eases between two scroll positions instead of stepping", async () => {
+      const frames = [];
+      window.requestAnimationFrame = (fn) => frames.push(fn);
+      const wrapper = mountBar({ hideOnCover: true });
+      const link = wrapper.get('[data-testid="cover-logo-link"]');
+      const progress = () =>
+        Number(link.element.style.getPropertyValue("--cover-progress"));
+      const frame = async (time) => {
+        for (const fn of frames.splice(0)) fn(time);
+        await flushPromises();
+      };
+      window.scrollY = 320;
+      window.dispatchEvent(new Event("scroll"));
+      // One wheel notch later the logo has started, and has not arrived.
+      await frame(1000);
+      const first = progress();
+      expect(first).toBeGreaterThan(0);
+      expect(first).toBeLessThan(0.2);
+      expect(link.isVisible()).toBe(true);
+      await frame(1100);
+      expect(progress()).toBeGreaterThan(first);
+      expect(progress()).toBeLessThan(1);
+      for (let time = 1200; frames.length; time += 100) await frame(time);
+      expect(link.isVisible()).toBe(false);
+      wrapper.unmount();
+    });
+
+    it("does not ease a jump down the page", async () => {
+      const frames = [];
+      window.requestAnimationFrame = (fn) => frames.push(fn);
+      const wrapper = mountBar({ hideOnCover: true });
+      const link = wrapper.get('[data-testid="cover-logo-link"]');
+      window.scrollY = 5000;
+      window.dispatchEvent(new Event("scroll"));
+      for (const fn of frames.splice(0)) fn(1000);
+      await flushPromises();
+      expect(link.isVisible()).toBe(false);
+      expect(frames).toHaveLength(0);
+      wrapper.unmount();
+    });
+
+    it("brings the bar's ground in under the travelling logo, and its own mark only at the end", async () => {
+      const wrapper = mountBar({ hideOnCover: true });
+      const bar = wrapper.get(".reader-top-bar");
+      const reveal = () => bar.element.style.getPropertyValue("--bar-reveal");
+      expect(reveal()).toBe("0");
+      await scrollTo(200);
+      expect(reveal()).toBe("0");
+      expect(bar.classes()).not.toContain("is-arriving");
+      await scrollTo(284);
+      expect(reveal()).toBe("1");
+      expect(bar.classes()).toContain("is-arriving");
+      expect(bar.classes()).toContain("is-cover");
+      await scrollTo(320);
+      expect(reveal()).toBe("");
+      const css = source.slice(source.indexOf("<style"));
+      expect(
+        rule(
+          css,
+          ".reader-top-bar.is-cover:not(.is-held):not(:focus-within) .menu-logo"
+        )
+      ).toMatch(/visibility:\s*hidden/);
       wrapper.unmount();
     });
 
@@ -250,12 +324,20 @@ describe("ReaderTopBar accessibility", () => {
       const wrapper = mountBar({ hideOnCover: true, isAuthenticated: true });
       const link = wrapper.get('[data-testid="cover-logo-link"]');
       expect(link.attributes("href")).toBe("/chapters");
-      await scrollTo(28);
+      await scrollTo(200);
       usePreferences().reduceMotion.value = "on";
       await flushPromises();
       expect(link.element.style.getPropertyValue("--cover-progress")).toBe("0");
       expect(link.isVisible()).toBe(true);
-      await scrollTo(56);
+      await scrollTo(319);
+      expect(link.element.style.getPropertyValue("--cover-progress")).toBe("0");
+      expect(link.isVisible()).toBe(true);
+      expect(
+        wrapper
+          .get(".reader-top-bar")
+          .element.style.getPropertyValue("--bar-reveal")
+      ).toBe("0");
+      await scrollTo(320);
       expect(link.isVisible()).toBe(false);
       wrapper.unmount();
     });
@@ -264,7 +346,7 @@ describe("ReaderTopBar accessibility", () => {
       const wrapper = mountBar({ hideOnCover: true });
       const link = wrapper.get('[data-testid="cover-logo-link"]');
       link.element.focus();
-      await scrollTo(56);
+      await scrollTo(320);
       expect(document.activeElement).toBe(
         wrapper.get(".reader-menu-btn").element
       );
@@ -295,7 +377,8 @@ describe("ReaderTopBar accessibility", () => {
         css,
         ".reader-top-bar.is-cover:not(.is-held):not(:focus-within)"
       );
-      expect(hidden).toMatch(/opacity:\s*0/);
+      // 0 at the cover's top; the logo's travel brings it in.
+      expect(hidden).toMatch(/opacity:\s*var\(--bar-reveal,\s*0\)/);
       expect(hidden).toMatch(/pointer-events:\s*none/);
       // Its controls stay focusable, and its box stays measurable.
       expect(hidden).not.toMatch(/visibility|display|transform/);

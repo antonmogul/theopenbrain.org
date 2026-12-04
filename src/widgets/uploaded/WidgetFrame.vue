@@ -65,6 +65,8 @@ const props = defineProps({
   fitContent: { type: Boolean, default: false },
   /** Open an explanation once through a compatible widget's own controller. */
   initialExplanation: { type: Boolean, default: false },
+  /** The part of the drawing to start on, as a slug (initialSelectOf). */
+  select: { type: String, default: "" },
   part: { type: String, default: "" },
   eager: { type: Boolean, default: false },
   waitForArtwork: { type: Boolean, default: false },
@@ -111,6 +113,7 @@ const doc = computed(() =>
     reduceMotion: reduceMotion(),
     maxHeight: initialFit,
     initialExplanation: props.initialExplanation,
+    select: props.select,
     part: props.part,
     fitContent: props.fitContent,
     waitForArtwork: props.waitForArtwork,

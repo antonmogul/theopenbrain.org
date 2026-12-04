@@ -28,9 +28,9 @@ import { useMediaQuery } from "@/composables/useMediaQuery";
 import { READER_WIDE_QUERY } from "@/helper/readerLayout";
 import { figureWidgetFor } from "@/widgets/figures/registry";
 import {
-  figureEnd,
   figureRecordFor,
   figureStart,
+  paneFigureEnd,
 } from "@/helper/historyFigureTiming";
 import { figurePaneGround } from "@/helper/figurePane";
 import { wantsTintFade } from "@/helper/figureTint";
@@ -275,30 +275,10 @@ function setupTriggers() {
     // Its paragraph's window, or longer for a figure that holds (still
     // images, an author's "Stays"; OPENBRAIN-131). A function, so every
     // refresh re-measures it.
-    const end = () => {
-      // The title between an entrance and its successor is part of the
-      // handoff: retain the finished drawing until that figure takes over.
-      const pair = sequences.value.find(
-        (s) =>
-          s.transition.id.toLowerCase() ===
-          trigger.id.replace(/^trigger/i, "").toLowerCase()
-      );
-      const next =
-        pair &&
-        animationTriggers.find(
-          (candidate) =>
-            candidate !== trigger &&
-            figureRecordFor(
-              candidate.id.replace(/^trigger/i, ""),
-              animationList.value
-            )?.id === pair.successor.id
-        );
-      return next
-        ? next.getBoundingClientRect().top +
-            window.scrollY -
-            window.innerHeight / 2
-        : figureEnd(trigger, animationTriggers, animationList.value);
-    };
+    // The entrance of a pane sequence stays until the figure it leads into
+    // takes over (paneFigureEnd, shared with the reading rail's ribbon).
+    const end = () =>
+      paneFigureEnd(trigger, animationTriggers, animationList.value);
     const scrollTrigger = ScrollTrigger.create({
       id: "scrollTriggerAnimation",
       trigger,

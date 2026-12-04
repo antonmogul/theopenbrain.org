@@ -123,7 +123,7 @@
               },
             ]"
             :data-figure-hold="paragraph?.animation?.hold"
-            :data-figure-room="paragraph?.animation?.room"
+            :data-figure-room="paragraph?.animation?.room ?? paragraph?.room"
             v-if="
               paragraph?.type != 'breakVideo' &&
               paragraph.type != 'breakSection'

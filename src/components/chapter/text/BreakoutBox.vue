@@ -1032,6 +1032,9 @@ onBeforeUnmount(() => arrival?.disconnect());
 /* Full-screen parts already have their own heading and controls. Match
    the old full-width band instead of nesting it inside a prose frame. */
 .bx--floating.bx--rail.bx--screens {
+  /* What the track's gutter is in a box of prose: a part of prose here
+     takes it itself, below. */
+  --rail-prose-gutter: clamp(1.5rem, 4vw, 4rem);
   --rail-gutter: 0px;
   --rail-peek: 0px;
   --rail-gap: 0px;
@@ -1047,6 +1050,13 @@ onBeforeUnmount(() => arrival?.disconnect());
 .bx--screens.bx--rail :deep(.bx-rail-row > .rp:not(:first-child)) {
   padding-left: 0;
   border-left: 0;
+}
+/* A part of prose among the screens keeps the reading gutter they gave up:
+   its text began on the screen's very edge (Stuart, 2 Dec, the colour
+   vision box: "Text here is too close to the left edge of the screen";
+   OPENBRAIN-79). */
+.bx--screens.bx--rail :deep(.bx-rail-row > .rp:not(.rp--screen)) {
+  padding-inline: var(--rail-prose-gutter);
 }
 .bx--screens .bx-rail-nav {
   margin: 0 1.5rem;

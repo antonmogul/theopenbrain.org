@@ -179,6 +179,12 @@ const BRIDGE = `(function(){
     // Apply the host's first-view preference through the widget's own
     // controller, once. Later fit/theme reports never reopen dismissed info.
     if(window.__obInitialExplanation&&window.tobWidget&&typeof window.tobWidget.setInfo==="function")window.tobWidget.setInfo(true);
+    // The part the figure starts on (OPENBRAIN-78): pressed through the
+    // widget's own picker, once, and only while the reader has chosen none.
+    (function(){var w=window.tobWidget,want=window.__obSelect,p=w&&w.config&&w.config.picker;
+      if(!want||!p||p.mode!=="single"||typeof w.pick!=="function"||w.picked!==-1)return;
+      var slug=function(s){return String(s).toLowerCase().replace(/<[^>]+>/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")};
+      for(var i=0;i<p.items.length;i++)if(slug(p.items[i].label)===want){w.pick(i);return}})();
     report();
     function ready(){
       if(window.__obWaitForArtwork){
@@ -259,6 +265,7 @@ export function buildWidgetDoc(
     reduceMotion = false,
     maxHeight = null,
     initialExplanation = false,
+    select = "",
     fitContent = false,
     part = "",
     waitForArtwork = false,
@@ -279,7 +286,7 @@ export function buildWidgetDoc(
   const head =
     `<meta http-equiv="Content-Security-Policy" content="${escapeAttr(CSP)}">` +
     `<style>:root{${vars}}html,body{overflow-x:hidden}${HOST_STYLE}</style>` +
-    `<script>${motionChoice === "on" || motionChoice === "off" ? `window.__obMotion="${motionChoice}";` : ""}${fit ? `window.__obFit=${fit};` : ""}${fullScreen ? "window.__obFull=true;" : ""}${initialExplanation ? "window.__obInitialExplanation=true;" : ""}${waitForArtwork ? "window.__obWaitForArtwork=true;" : ""}${fitContent ? "window.__obFitContent=true;" : ""}${BRIDGE}</scr` +
+    `<script>${motionChoice === "on" || motionChoice === "off" ? `window.__obMotion="${motionChoice}";` : ""}${fit ? `window.__obFit=${fit};` : ""}${fullScreen ? "window.__obFull=true;" : ""}${initialExplanation ? "window.__obInitialExplanation=true;" : ""}${SELECT_SLUG.test(select) ? `window.__obSelect="${select}";` : ""}${waitForArtwork ? "window.__obWaitForArtwork=true;" : ""}${fitContent ? "window.__obFitContent=true;" : ""}${BRIDGE}</scr` +
     `ipt>`;
   let doc = answerMotionQueries(html, motionChoice);
   const attrs =
@@ -401,6 +408,34 @@ export const WIDGET_SCROLLABLE = Symbol("widgetScrollable");
 /** True inside the full-screen dialog (DemoModal → UploadedWidgetEmbed). */
 export const WIDGET_FULLSCREEN = Symbol("widgetFullScreen");
 export const WIDGET_PART = Symbol("widgetPart");
+/** The part of its drawing a widget starts on (figure → UploadedWidgetEmbed). */
+export const WIDGET_SELECT = Symbol("widgetSelect");
+
+/** What may be written into the widget's document as its starting part. */
+const SELECT_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+){0,7}$/;
+
+/**
+ * The part a figure starts on, as an uploaded widget's picker names it
+ * (OPENBRAIN-78). A 2023 figure record says which of its states it opens in
+ * with `set`, an index into `states`: the Retina's "Retinal cell types"
+ * beside the Bipolar and Horizontal sections are `set: 2` and `set: 1`.
+ * Those records now draw the uploaded cell-types widget, which had no way
+ * to hear it, so its buttons all started unpressed (Stuart, 2 Dec: "the
+ * bipolar cells button should be 'clicked' when we enter this section").
+ * The state's name, as a slug, is what the bridge matches against the
+ * picker's labels; "" when the record names none.
+ */
+export function initialSelectOf(record) {
+  const state = Number.isInteger(record?.set)
+    ? record.states?.[record.set]
+    : null;
+  if (typeof state !== "string") return "";
+  const slug = state
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  return SELECT_SLUG.test(slug) ? slug : "";
+}
 /** Fit nested controls as well as the document in a horizontal rail. */
 export const WIDGET_FIT_CONTENT = Symbol("widgetFitContent");
 

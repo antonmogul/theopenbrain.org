@@ -415,6 +415,12 @@ export function transformParagraph(p) {
   // only animationFull.
   if (p.animation_id && p.animation_key && !para.animationFull) {
     para.animation = figureFor(p);
+  } else {
+    // Reading room below a paragraph with no figure of its own
+    // (OPENBRAIN-78; figureHold.mjs): the same stored value, bound as
+    // data-figure-room by the paragraph's wrapper.
+    const room = normalizeFigureRoom(p.content?.animationFlags?.room);
+    if (room !== null) para.room = room;
   }
 
   return para;
