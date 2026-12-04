@@ -459,7 +459,7 @@ onBeforeUnmount(() => {
                     @click="close({ restoreFocus: false })"
                     >Settings</router-link
                   >
-                  <button type="button" @click="logOut">Log out</button>
+                  <button type="button" @click="logOut">Sign out</button>
                 </div>
               </div>
             </div>
@@ -482,7 +482,7 @@ onBeforeUnmount(() => {
                     type="button"
                     @click="authStore.setView('login')"
                   >
-                    Login
+                    Sign in
                   </button>
                   <button
                     class="auth-tab"
@@ -490,7 +490,7 @@ onBeforeUnmount(() => {
                     type="button"
                     @click="authStore.setView('register')"
                   >
-                    Sign Up
+                    Create account
                   </button>
                 </div>
 

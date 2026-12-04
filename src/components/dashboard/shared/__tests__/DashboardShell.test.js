@@ -49,8 +49,8 @@ describe("DashboardShell", () => {
     expect(email.classes()).toContain("rail-meta--email");
   });
 
-  it("hides the rail's Log out when showLogout is false", () => {
-    expect(mountShell().text()).toContain("Log out");
-    expect(mountShell({ showLogout: false }).text()).not.toContain("Log out");
+  it("hides the rail's Sign out when showLogout is false", () => {
+    expect(mountShell().text()).toContain("Sign out");
+    expect(mountShell({ showLogout: false }).text()).not.toContain("Sign out");
   });
 });
