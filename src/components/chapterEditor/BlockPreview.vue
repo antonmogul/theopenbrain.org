@@ -185,6 +185,20 @@ const plain = (html) => String(html || "").replace(/<[^>]*>/g, "");
   color: rgb(var(--color-accent));
   margin-left: 1px;
 }
+/* In the reader a citation number opens its reference. Here it is part of
+   the preview and opens nothing, so it must not show the hand or the
+   reader's hover, which the global `sup` and `.citation-ref` rules give it
+   (OPENBRAIN-74: 159 of them on one screen). The colour is restated because
+   the global hover turns the number white. */
+.bp-prose :deep(.citation-ref),
+.bp-prose :deep(sup),
+.bp-prose :deep(.citation-ref:hover),
+.bp-prose :deep(sup:hover) {
+  cursor: inherit;
+  background: none;
+  color: rgb(var(--color-accent));
+  text-decoration: none;
+}
 .bp-prose :deep(.figure-ref) {
   font-family: var(--font-mono);
   font-size: 0.8em;

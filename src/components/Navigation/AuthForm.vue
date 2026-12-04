@@ -562,6 +562,13 @@ async function handleForgot() {
   }
 }
 
+/* The panel is the dark ground. The mute grey its labels and prompts used
+   is made for paper and is 3.7:1 there; the grey of the fields' underline
+   is 9.6:1 (OPENBRAIN-74). */
+.af-panel .text-light {
+  color: rgb(181, 181, 181);
+}
+
 /* Scoped to .af-panel so the base `all: unset` can't bleed onto the drawer
    variant's inputs (which carry their own .af-drawer .auth-input rules). */
 .af-panel .auth-input {

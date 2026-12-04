@@ -216,6 +216,13 @@ function moveAuthor(i, dir) {
   color: rgb(var(--color-accent));
   border-color: rgb(var(--color-accent));
 }
+/* 28px under a finger (OPENBRAIN-74). */
+@media (pointer: coarse) {
+  .cd-author button {
+    width: 32px;
+    height: 32px;
+  }
+}
 .cd-actions {
   display: flex;
   justify-content: flex-end;

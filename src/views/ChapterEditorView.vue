@@ -2383,6 +2383,19 @@ onMounted(async () => {
 .ce-sec-tools .is-danger {
   color: rgb(var(--color-accent));
 }
+/* Under a finger every block and section tool is 32px, the "Stays" select
+   included (OPENBRAIN-74: 740 on one screen were 21 to 28px). Desktop is
+   unchanged. */
+@media (pointer: coarse) {
+  .ce-tools button,
+  .ce-sec-tools button {
+    min-width: 32px;
+    min-height: 32px;
+  }
+  .ce-tools .ce-hold select {
+    min-height: 32px;
+  }
+}
 .ce-rename {
   display: flex;
   flex-wrap: wrap;
