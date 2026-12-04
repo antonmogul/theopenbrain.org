@@ -153,14 +153,24 @@ function confirmDelete() {
               </option>
             </select>
           </FormField>
-          <FormField label="Visible to students">
+          <!-- Not a FormField: that is a <label> itself, and it stretched
+               the tick box across the column, far from its word. -->
+          <div class="quiz-visible">
+            <span id="quiz-visible-label" class="field-label-static"
+              >Visible to students</span
+            >
             <label class="check-row">
-              <input type="checkbox" v-model="quizForm.is_published" />
-              <span>{{
+              <input
+                v-model="quizForm.is_published"
+                type="checkbox"
+                aria-labelledby="quiz-visible-label"
+                aria-describedby="quiz-visible-state"
+              />
+              <span id="quiz-visible-state">{{
                 quizForm.is_published ? "Visible" : "Hidden (draft)"
               }}</span>
             </label>
-          </FormField>
+          </div>
         </div>
         <p
           v-if="quizForm.is_published && !quizForm.module_id"
@@ -465,6 +475,11 @@ function confirmDelete() {
 /* Must stay the first rule: CSS drops an @import that follows any other
    rule, which unstyled this section in production (OPENBRAIN-57). */
 @import "@/styles/dashboard-sections.css";
+
+/* The tick box and its word, level with the Chapter select beside them. */
+.quiz-visible .check-row {
+  min-height: 42px;
+}
 
 /* Quiz cards: title and status, then details, actions last. */
 .qz-grid {
