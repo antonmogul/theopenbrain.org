@@ -33,11 +33,12 @@ const VIEWS = [
 function formatDate(value) {
   const date = new Date(value);
   if (!value || Number.isNaN(date.getTime())) return "Date unavailable";
-  return date.toLocaleString("en-US", {
+  // Day first, 24-hour, like the review notes and the decks (OPENBRAIN-72).
+  return date.toLocaleString("en-GB", {
     year: "numeric",
     month: "short",
     day: "numeric",
-    hour: "numeric",
+    hour: "2-digit",
     minute: "2-digit",
     timeZone: "UTC",
     timeZoneName: "short",
