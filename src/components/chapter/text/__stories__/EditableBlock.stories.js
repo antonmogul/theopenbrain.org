@@ -54,6 +54,31 @@ export const HeadingCreator = {
   parameters: { auth: { role: "creator" } },
 };
 
+/**
+ * A title's link: the address is typed into a field under the block, as in
+ * the chapter editor (OPENBRAIN-74; it was a browser prompt). The story opens
+ * the editor, selects the title and presses Link.
+ */
+export const LinkField = {
+  ...HeadingCreator,
+  play: async ({ canvasElement }) => {
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    canvasElement.querySelector(".edit-indicator")?.click();
+    await wait(150); // the editor mounts and takes the focus
+    const text = canvasElement.querySelector(".ProseMirror");
+    if (!text) return;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    await wait(100); // the editor reads the selection
+    canvasElement
+      .querySelector('.editable-toolbar button[aria-label="Link"]')
+      ?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+  },
+};
+
 /** A creator facing an empty block — the layout must not collapse. */
 export const EmptyContent = {
   args: { isCreator: true, content: "" },
