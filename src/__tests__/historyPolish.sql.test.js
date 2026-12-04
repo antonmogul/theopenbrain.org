@@ -23,7 +23,12 @@ const uploads = [
   slug,
   before: htmlIn(read(`supabase/migrations/${before}.sql`)),
   sql: read(`supabase/migrations/${after}.sql`),
-  file: read(`src/widgets/uploads/${slug}.html`),
+  // The file as OPENBRAIN-100 shipped it: Loewi's v9 block (OPENBRAIN-79,
+  // historyLoewiV9.sql.test.js) came later.
+  file: read(`src/widgets/uploads/${slug}.html`).replace(
+    /\/\* v9 \(OPENBRAIN-79[\s\S]*?(?=<\/style>)/,
+    ""
+  ),
 }));
 const card = read(
   "supabase/migrations/20261127100200_history_descartes_title_card.sql"

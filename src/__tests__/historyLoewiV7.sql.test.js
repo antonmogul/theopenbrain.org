@@ -37,10 +37,13 @@ const rule = (selector) => {
 describe("Loewi v7 migration", () => {
   it("carries the current file and changes only the book block", () => {
     expect(payload).toBe(
-      file.replace(
-        "/* v8 (OPENBRAIN-100): a quieter caption; the timeline already spans the pane. */\nhtml[data-ob-book] .cap p{font-size:14px;line-height:1.4}",
-        "html[data-ob-book] .cap p{font-size:16px;line-height:1.4}"
-      )
+      file
+        .replace(
+          "/* v8 (OPENBRAIN-100): a quieter caption; the timeline already spans the pane. */\nhtml[data-ob-book] .cap p{font-size:14px;line-height:1.4}",
+          "html[data-ob-book] .cap p{font-size:16px;line-height:1.4}"
+        )
+        // v9 (OPENBRAIN-79) added the round play buttons at the block's end.
+        .replace(/\/\* v9 \(OPENBRAIN-79[\s\S]*?(?=<\/style>)/, "")
     );
     const outsideBook = (html) =>
       html.replace(/<!-- Open Brain book:[\s\S]*?(?=<div class="fig">)/, "");
