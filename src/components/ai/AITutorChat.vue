@@ -1,6 +1,7 @@
 <script setup>
 import { ref, watch, nextTick } from "vue";
 import { AI_TUTOR_AVAILABILITY } from "@/helper/aiTutorAvailability";
+import { timeOfDay } from "@/utils/format";
 
 const props = defineProps({
   available: {
@@ -58,15 +59,8 @@ function handleKeydown(e) {
   }
 }
 
-// Format timestamp
-function formatTime(dateString) {
-  if (!dateString) return "";
-  const date = new Date(dateString);
-  return date.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
+// A message's time, as the rest of the book writes times (utils/format).
+const formatTime = timeOfDay;
 
 // Filter out system messages for display
 function getVisibleMessages() {

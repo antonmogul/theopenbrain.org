@@ -64,6 +64,7 @@ import { cloneEntry, fieldId } from "@/data/decks/validate.js";
 import { slideSource, uploadedSlideEntry } from "@/data/decks/lecture.js";
 import { uploadDeckImage } from "@/services/api/storage";
 import { smartPunctuation } from "@/data/decks/text.js";
+import { dateTimeWithYear } from "@/utils/format";
 
 const props = defineProps({
   slug: { type: String, required: true },
@@ -646,7 +647,7 @@ const conflictTime = computed(() => {
   const date = new Date(at);
   return date.toDateString() === new Date().toDateString()
     ? clock(date)
-    : date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+    : dateTimeWithYear(date);
 });
 async function resolve(choice) {
   resolving.value = true;

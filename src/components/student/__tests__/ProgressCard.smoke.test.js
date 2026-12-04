@@ -60,10 +60,10 @@ describe("ProgressCard", () => {
     const hourAgo = new Date(Date.now() - 3600 * 1000).toISOString();
     expect(mountWith(hourAgo).get(".last-accessed").text()).toBe("1 hour ago");
 
-    const old = mountWith("2026-01-05T10:00:00.000Z");
-    expect(old.get(".last-accessed").text()).toBe(
-      new Date("2026-01-05T10:00:00.000Z").toLocaleDateString()
-    );
+    // Day first, the month as a word, on every machine (OPENBRAIN-74): it
+    // was the machine's own numeric date, 1/5/2026 here and 5/1/2026 there.
+    const old = mountWith("2026-01-05T12:00:00");
+    expect(old.get(".last-accessed").text()).toBe("5 Jan 2026");
 
     expect(mountWith("not a date").find(".last-accessed").exists()).toBe(false);
   });
