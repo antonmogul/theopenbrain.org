@@ -15,13 +15,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const STILL_USES_BROWSER_DIALOGS = [
-  // Chapter editor (E7: the link prompt, the hover-image alert)
-  "src/components/chapterEditor/ParagraphEditor.vue",
-  "src/components/chapter/text/EditableBlock.vue",
-  // The old TipTap editor (E11: dead code, leaving in a clean-up ticket)
+  // The old TipTap editor (E11: decided, it stays as it is until a clean-up
+  // ticket removes it). The last one (OPENBRAIN-74).
   "src/components/Editor/TipTapEditor.vue",
-  // Student study pages (the lab panel's Reset)
-  "src/components/chapter/demos/LabPanel.vue",
 ];
 
 // Tests and stories may stub the browser's own; the authors' original widget
@@ -95,8 +91,11 @@ describe("no browser dialogs", () => {
     ).toEqual([]);
   });
 
-  it("the list of files still to move names real files", () => {
-    for (const path of STILL_USES_BROWSER_DIALOGS)
+  // A file that has moved comes off the list, so the list only shrinks.
+  it("every file on the list still calls a browser dialog", () => {
+    for (const path of STILL_USES_BROWSER_DIALOGS) {
       expect(statSync(path).isFile(), path).toBe(true);
+      expect(offenders[path]?.length, path).toBeGreaterThan(0);
+    }
   });
 });

@@ -30,6 +30,25 @@ export const Default = {
 };
 
 /**
+ * Reset and Solution replace the student's code, so both ask first, in a row
+ * inside the panel (OPENBRAIN-74; Reset was a browser confirm). Focus is on
+ * "Keep my code".
+ */
+export const AskingBeforeReset = {
+  parameters: Default.parameters,
+  play: async ({ canvasElement }) => {
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    for (let i = 0; i < 20; i += 1) {
+      const reset = [...canvasElement.querySelectorAll("button")].find(
+        (b) => b.textContent.trim() === "Reset"
+      );
+      if (reset) return reset.click();
+      await wait(100); // the lab is still loading
+    }
+  },
+};
+
+/**
  * The lab does not exist. useCodeLabs logs the failure; the story smoke
  * expects that console error by this story's id (scripts/storybook-all-smoke.mjs).
  */

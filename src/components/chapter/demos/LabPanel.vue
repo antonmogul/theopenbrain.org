@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, nextTick, onMounted, useId } from "vue";
 import { useCodeLabs } from "@/composables/useCodeLabs";
 import CodeEditor from "@/components/lab/CodeEditor.vue";
 import CodeOutput from "@/components/lab/CodeOutput.vue";
@@ -43,19 +43,61 @@ async function handleRun() {
   }
 }
 
-function handleReset() {
-  if (confirm("Reset code to starter code? Your changes will be lost.")) {
-    resetCode();
-    showingSolution.value = false;
-  }
+// Reset and Solution both replace what the student has written, so both ask
+// first, in the lab page's words (LabView, OPENBRAIN-67). Reset was a browser
+// confirm; Solution did not ask at all (OPENBRAIN-74).
+//
+// The question is a row inside the panel, not the app's ConfirmDialog: this
+// panel lives in DemoModal, which sits above every other dialog and keeps
+// Tab inside itself, so a dialog opened from here would be behind it and out
+// of reach. `pending` is "reset" | "solution" | null.
+const QUESTIONS = {
+  reset: {
+    title: "Start again?",
+    message:
+      "Your code goes back to the starter code. What you have written is lost.",
+    confirmLabel: "Reset my code",
+  },
+  solution: {
+    title: "Show the solution?",
+    message: "The solution replaces what you have written.",
+    confirmLabel: "Show solution",
+  },
+};
+const pending = ref(null);
+const question = computed(() => QUESTIONS[pending.value] || null);
+const keepButton = ref(null);
+const askId = useId();
+let asker = null;
+
+// Focus goes to "Keep my code", the safe answer, and back to the button
+// that asked once the question is answered.
+function ask(kind, event) {
+  asker = event?.currentTarget || null;
+  pending.value = kind;
+  nextTick(() => keepButton.value?.focus());
+}
+function answered() {
+  pending.value = null;
+  const back = asker;
+  asker = null;
+  // "Solution" is disabled once the solution is showing: Reset is beside it.
+  nextTick(() => (back?.disabled ? null : back?.focus?.()));
 }
 
-function handleShowSolution() {
-  const solution = showSolution();
-  if (solution) {
-    showingSolution.value = true;
-    userCode.value = solution;
+function confirmPending() {
+  const kind = pending.value;
+  if (kind === "reset") {
+    resetCode();
+    showingSolution.value = false;
+  } else if (kind === "solution") {
+    const solution = showSolution();
+    if (solution) {
+      showingSolution.value = true;
+      userCode.value = solution;
+    }
   }
+  answered();
 }
 
 const failedTestCount = computed(() => {
@@ -97,17 +139,19 @@ const failedTestCount = computed(() => {
             Best: {{ bestScore }}%
           </span>
           <button
-            @click="handleReset"
+            type="button"
             :disabled="executing"
             class="action-btn secondary"
+            @click="ask('reset', $event)"
           >
             Reset
           </button>
           <button
             v-if="currentLab?.show_solution"
-            @click="handleShowSolution"
+            type="button"
             :disabled="executing || showingSolution"
             class="action-btn secondary"
+            @click="ask('solution', $event)"
           >
             Solution
           </button>
@@ -117,6 +161,35 @@ const failedTestCount = computed(() => {
             class="action-btn run"
           >
             {{ executing ? "Running..." : "Run" }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Reset and Solution ask first, here in the panel -->
+      <div
+        v-if="question"
+        class="lab-confirm"
+        role="alertdialog"
+        :aria-labelledby="`${askId}-title`"
+        :aria-describedby="`${askId}-text`"
+        data-testid="lab-confirm"
+        @keydown.esc.stop.prevent="answered"
+      >
+        <p class="lab-confirm-text">
+          <strong :id="`${askId}-title`">{{ question.title }}</strong>
+          <span :id="`${askId}-text`">{{ question.message }}</span>
+        </p>
+        <div class="lab-confirm-actions">
+          <button
+            ref="keepButton"
+            type="button"
+            class="action-btn secondary"
+            @click="answered"
+          >
+            Keep my code
+          </button>
+          <button type="button" class="action-btn warn" @click="confirmPending">
+            {{ question.confirmLabel }}
           </button>
         </div>
       </div>
@@ -339,6 +412,65 @@ const failedTestCount = computed(() => {
   margin-bottom: 0.625rem;
   font-size: 0.546875rem;
   color: #fbbf24;
+}
+
+/* The question Reset and Solution ask (OPENBRAIN-74), in the panel's own
+   amber. Its controls are full size: the rest of the panel's are not yet. */
+.lab-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  background: rgba(234, 179, 8, 0.1);
+  border: 1px solid rgba(234, 179, 8, 0.3);
+  border-radius: var(--radius-control);
+  padding: 10px 12px;
+  margin-bottom: 0.625rem;
+}
+
+.lab-confirm-text {
+  flex: 1 1 16rem;
+  margin: 0;
+  font-size: var(--ui-size-13);
+  line-height: 1.45;
+  color: #e5e7eb;
+}
+
+.lab-confirm-text strong {
+  margin-right: 0.4em;
+  color: white;
+  font-weight: 600;
+}
+
+.lab-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lab-confirm .action-btn {
+  min-height: 32px;
+  padding: 6px 12px;
+  font-size: var(--ui-size-13);
+}
+
+.lab-confirm .action-btn.secondary {
+  border: 1px solid #4b5563;
+}
+
+.action-btn.warn {
+  background: #fbbf24;
+  color: #111827;
+}
+
+.action-btn.warn:hover {
+  background: #fcd34d;
+}
+
+.lab-confirm .action-btn:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
 }
 
 /* Grid */
