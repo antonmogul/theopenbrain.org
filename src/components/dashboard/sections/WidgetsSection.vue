@@ -315,4 +315,12 @@ const editHref = (p) =>
   text-transform: uppercase;
   color: rgb(var(--color-ink));
 }
+/* Under a finger a card's links are 32px lines, not 26 (OPENBRAIN-72). */
+@media (pointer: coarse) {
+  .ws-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+  }
+}
 </style>

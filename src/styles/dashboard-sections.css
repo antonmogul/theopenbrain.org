@@ -343,6 +343,12 @@
 .wizard-step.clickable {
   cursor: pointer;
 }
+/* Under a finger a step is 32px to press; its number is 30. */
+@media (pointer: coarse) {
+  .wizard-step {
+    min-height: 32px;
+  }
+}
 .wizard-step-num {
   width: 30px;
   height: 30px;
