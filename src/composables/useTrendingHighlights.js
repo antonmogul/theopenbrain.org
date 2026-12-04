@@ -3,6 +3,30 @@ import { apiRequest as supabaseRest } from "@/services/api/client";
 import { jumpToId } from "@/helper/readerJump";
 import { useCrudResource } from "./useCrudResource";
 
+/**
+ * Where a trending passage is read: its chapter, at its paragraph. The
+ * reader lands a chapter URL's #hash on the element with that id
+ * (ChapterView's landOnHash, through readerJump), and a paragraph's id is
+ * its row id. Null when the row came without its chapter, so the caller
+ * shows the passage as text and not as a link that goes nowhere.
+ *
+ * Built from the module row, never a hard-coded number: the chapter number
+ * is display-only and the reader resolves by slug.
+ */
+export function trendingPassageRoute(item) {
+  const module = item?.paragraph?.section?.module;
+  if (!item?.paragraph_id || !module?.slug || module.order_index == null)
+    return null;
+  return {
+    path: `/chapter/${module.order_index}/${module.slug}`,
+    hash: `#${item.paragraph_id}`,
+  };
+}
+
+/** The chapter a trending passage is in, by name ("" when unknown). */
+export const trendingPassageChapter = (item) =>
+  item?.paragraph?.section?.module?.title || "";
+
 export function useTrendingHighlights(options = {}) {
   const { limit = 10 } = options;
 
@@ -23,6 +47,18 @@ export function useTrendingHighlights(options = {}) {
   async function fetchTrending() {
     await runFetch(
       `trending_highlights?select=*&order=highlight_count.desc&limit=${limit}`
+    );
+  }
+
+  // The same list with each passage's chapter, for a page outside the
+  // reader (the student dashboard), where a passage is a link to its place
+  // in the book (OPENBRAIN-74). `sections!section_id` names the
+  // relationship, as in fetchTrendingForModule below.
+  async function fetchTrendingWithChapters() {
+    await runFetch(
+      "trending_highlights?select=*," +
+        "paragraph:paragraphs(section:sections!section_id(module:modules(slug,order_index,title)))" +
+        `&order=highlight_count.desc&limit=${limit}`
     );
   }
 
@@ -92,6 +128,7 @@ export function useTrendingHighlights(options = {}) {
     loading,
     error,
     fetchTrending,
+    fetchTrendingWithChapters,
     fetchTrendingForSection,
     fetchTrendingForModule,
     scrollToHighlight,

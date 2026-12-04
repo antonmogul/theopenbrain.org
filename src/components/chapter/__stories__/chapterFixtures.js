@@ -115,6 +115,14 @@ export const notes = [
   },
 ];
 
+// Each passage with its chapter, as the student dashboard asks for it
+// (useTrendingHighlights.fetchTrendingWithChapters): the passage is then a
+// link to its place in the book.
+const trendingChapter = {
+  section: {
+    module: { slug: "the-retina", order_index: 2, title: "The Retina" },
+  },
+};
 export const trending = [
   {
     id: "trend-1",
@@ -123,6 +131,7 @@ export const trending = [
       "Rods support dim-light vision, while three cone classes sample different regions of the visible spectrum.",
     highlight_count: 18,
     last_highlighted_at: "2026-08-27T18:00:00.000Z",
+    paragraph: trendingChapter,
   },
   {
     id: "trend-2",
@@ -131,6 +140,16 @@ export const trending = [
       "Bipolar, amacrine, and ganglion cells organize photoreceptor signals into parallel channels.",
     highlight_count: 11,
     last_highlighted_at: "2026-08-27T15:00:00.000Z",
+    paragraph: trendingChapter,
+  },
+  {
+    id: "trend-3",
+    paragraph_id: "horizontal-cells-1",
+    selected_text:
+      "Horizontal cells pool photoreceptor signals to help form antagonistic surrounds.",
+    highlight_count: 1,
+    last_highlighted_at: "2026-08-20T09:00:00.000Z",
+    paragraph: trendingChapter,
   },
 ];
 
