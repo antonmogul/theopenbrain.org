@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { flushPromises } from "@vue/test-utils";
 import { mountSection } from "@/test/mountSection";
 import QuizzesSection from "@/components/dashboard/sections/QuizzesSection.vue";
 
@@ -144,5 +145,46 @@ describe("QuizzesSection (render smoke)", () => {
       "The quiz didn't save. Try again."
     );
     expect(w.text()).not.toMatch(/questions\s*min/);
+  });
+
+  // With the editor open the notice is by the Save button, once, not at the
+  // top of the page where a long form scrolls it away (OPENBRAIN-71, D6).
+  it("shows a notice once, beside the editor's Save button", () => {
+    const w = mountSection(QuizzesSection, {
+      ...base,
+      quizzes: [QUIZ],
+      editingQuiz: QUIZ,
+      showQuizEditor: true,
+      notice: "Nothing was saved: this quiz no longer exists.",
+    });
+    const alerts = w.findAll('[role="alert"]');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].text()).toContain("Nothing was saved");
+    const next = alerts[0].element.nextElementSibling;
+    expect(next.className).toContain("form-actions");
+    expect(next.textContent).toContain("Save changes");
+  });
+
+  it("brings a notice into view when one appears", async () => {
+    const w = mountSection(QuizzesSection, {
+      ...base,
+      quizzes: [QUIZ],
+      editingQuiz: QUIZ,
+      showQuizEditor: true,
+    });
+    const seen = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (options) {
+      seen.push([this.textContent.trim(), options]);
+    };
+    try {
+      await w.setProps({ notice: "The question wasn't deleted." });
+      await flushPromises();
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+    expect(seen).toEqual([
+      ["The question wasn't deleted.", { block: "nearest" }],
+    ]);
   });
 });

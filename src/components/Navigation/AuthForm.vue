@@ -21,6 +21,7 @@
 import { ref, watch } from "vue";
 import { useAuthStore } from "@/stores/auth";
 import { useAuth } from "@/composables/useAuth";
+import { MIN_PASSWORD, passwordProblem } from "@/utils/passwordRecovery";
 
 const props = defineProps({
   // Which form to render. Mirrors authStore.authView so parents stay in control.
@@ -78,7 +79,7 @@ async function handleLogin() {
   const { error } = await signIn(email.value, password.value);
   authStore.setLoading(false);
   if (error) {
-    authStore.setError(error.message || "Login failed");
+    authStore.setError(error.message || "We couldn't sign you in. Try again.");
     return;
   }
   emit("login-success");
@@ -89,19 +90,20 @@ async function handleRegister() {
     authStore.setError("Please fill in all fields");
     return;
   }
-  if (password.value !== confirmPassword.value) {
-    authStore.setError("Passwords do not match");
-    return;
-  }
-  if (password.value.length < 6) {
-    authStore.setError("Password must be at least 6 characters");
+  // One rule for a new password wherever it is typed (A5): sign-up took 6
+  // characters while Settings and the reset page asked for 8.
+  const problem = passwordProblem(password.value, confirmPassword.value);
+  if (problem) {
+    authStore.setError(problem);
     return;
   }
   authStore.setLoading(true);
   const { data, error } = await signUp(email.value, password.value);
   authStore.setLoading(false);
   if (error) {
-    authStore.setError(error.message || "Sign up failed");
+    authStore.setError(
+      error.message || "Your account wasn't created. Try again."
+    );
     return;
   }
   // Supabase returns a session straight away when email confirmation is off
@@ -164,7 +166,7 @@ async function handleForgot() {
         type="submit"
         :disabled="authStore.authLoading"
       >
-        {{ authStore.authLoading ? "…" : "Login" }}
+        {{ authStore.authLoading ? "…" : "Sign in" }}
       </button>
       <button
         class="auth-link"
@@ -194,7 +196,7 @@ async function handleForgot() {
         v-model="password"
         class="auth-input"
         type="password"
-        placeholder="Password (min 6 chars)"
+        :placeholder="`Password (at least ${MIN_PASSWORD} characters)`"
         aria-label="Password"
         autocomplete="new-password"
         :disabled="authStore.authLoading"
@@ -244,7 +246,7 @@ async function handleForgot() {
         type="button"
         @click="emit('set-view', 'login')"
       >
-        Back to login
+        Back to sign in
       </button>
     </form>
 
@@ -286,7 +288,7 @@ async function handleForgot() {
             id="af-password-1"
             v-model="password"
             type="password"
-            placeholder="Min 6 characters"
+            :placeholder="`At least ${MIN_PASSWORD} characters`"
             class="auth-input"
             :disabled="authStore.authLoading"
           />
@@ -327,7 +329,7 @@ async function handleForgot() {
           :disabled="authStore.authLoading"
           class="uppercase bg-white text-black border border-white font-mono px-6 py-2 hover:bg-violet hover:text-white hover:border-violet disabled:opacity-50 disabled:pointer-events-none"
         >
-          {{ authStore.authLoading ? "Creating account..." : "Create Account" }}
+          {{ authStore.authLoading ? "Creating account…" : "Create account" }}
         </button>
       </form>
 
@@ -336,9 +338,9 @@ async function handleForgot() {
           Already have an account?
           <button
             @click="emit('set-view', 'login')"
-            class="text-violet hover:underline"
+            class="af-link text-violet hover:underline"
           >
-            Login
+            Sign in
           </button>
         </p>
       </div>
@@ -398,7 +400,7 @@ async function handleForgot() {
           :disabled="authStore.authLoading"
           class="uppercase bg-white text-black border border-white font-mono px-6 py-2 hover:bg-violet hover:text-white hover:border-violet disabled:opacity-50 disabled:pointer-events-none"
         >
-          {{ authStore.authLoading ? "Logging in..." : "Login" }}
+          {{ authStore.authLoading ? "Signing in…" : "Sign in" }}
         </button>
       </form>
 
@@ -407,15 +409,15 @@ async function handleForgot() {
           Don't have an account?
           <button
             @click="emit('set-view', 'register')"
-            class="text-violet hover:underline"
+            class="af-link text-violet hover:underline"
           >
-            Register
+            Create account
           </button>
         </p>
         <p class="text-light">
           <button
             @click="emit('set-view', 'forgot')"
-            class="text-violet hover:underline"
+            class="af-link text-violet hover:underline"
           >
             Forgot password?
           </button>
@@ -471,9 +473,9 @@ async function handleForgot() {
           Back to
           <button
             @click="emit('set-view', 'login')"
-            class="text-violet hover:underline"
+            class="af-link text-violet hover:underline"
           >
-            Login
+            sign in
           </button>
         </p>
       </div>
@@ -552,6 +554,14 @@ async function handleForgot() {
 }
 
 /* ---- Panel variant (Tailwind dark/violet, copied from MenuAuth) ---- */
+/* Under a finger the panel's text buttons are 32px lines, not 26. */
+@media (pointer: coarse) {
+  .af-panel .af-link {
+    display: inline-block;
+    min-height: 32px;
+  }
+}
+
 /* Scoped to .af-panel so the base `all: unset` can't bleed onto the drawer
    variant's inputs (which carry their own .af-drawer .auth-input rules). */
 .af-panel .auth-input {

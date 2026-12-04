@@ -5,13 +5,19 @@
  * Citations and figure refs are chips; images, widgets and other structured
  * blocks are cards. Emits `save` with the new blocks (docToBlocks) or
  * `cancel`; Cmd/Ctrl+S saves, Esc cancels.
+ *
+ * A link's address is typed into a field that opens under the toolbar
+ * (OPENBRAIN-71; it was a browser prompt), from the Link button or
+ * Cmd/Ctrl+K. Toolbar buttons act on `click`, so the keyboard works them
+ * too; `mousedown` is only stopped from taking the selection out of the text.
  */
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, useId } from "vue";
 import { useEditor, EditorContent, VueNodeViewRenderer } from "@tiptap/vue-3";
 import { Selection } from "@tiptap/pm/state";
 import { chapterExtensions } from "@/editor/schema";
 import { blocksToDoc, docToBlocks } from "@/editor/blocks";
 import { chapterLockReason } from "@/editor/safety";
+import { normalizeLinkHref } from "@/editor/linkHref.mjs";
 import InlineChip from "./nodes/InlineChip.vue";
 import BlockCard from "./nodes/BlockCard.vue";
 
@@ -62,6 +68,7 @@ const editor = useEditor({
     dirty.value = true;
     serializationError.value = "";
   },
+  onSelectionUpdate: () => (note.value = ""),
   editorProps: {
     // The text box has no visible label; name it for screen readers.
     attributes: {
@@ -73,6 +80,11 @@ const editor = useEditor({
       if ((event.metaKey || event.ctrlKey) && event.key === "s") {
         event.preventDefault();
         save();
+        return true;
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        openLink();
         return true;
       }
       if (event.key === "Escape") {
@@ -148,12 +160,49 @@ const tools = [
 const isActive = (t) =>
   t.mark ? editor.value?.isActive(t.mark) : editor.value?.isActive(...t.node);
 
-function setLink() {
-  const prev = editor.value?.getAttributes("link")?.href || "";
-  const href = window.prompt("Link address (leave empty to remove)", prev);
-  if (href === null) return;
-  const chain = editor.value.chain().focus().extendMarkRange("link");
-  (href ? chain.setLink({ href }) : chain.unsetLink()).run();
+// What a toolbar button needs before it can act, said under the toolbar
+// (it was a browser alert). Cleared when the selection changes.
+const note = ref("");
+
+// ---- link field (OPENBRAIN-71) ----
+// { href, existing, error } while the field is open. The words to link stay
+// selected in the editor's state while the field has the focus.
+const linkForm = ref(null);
+const linkInput = ref(null);
+const linkId = useId();
+function openLink() {
+  const ed = editor.value;
+  if (!ed) return;
+  if (linkForm.value) return closeLink();
+  const existing = ed.getAttributes("link")?.href || "";
+  if (!existing && ed.state.selection.empty) {
+    note.value = "Select the words that should become a link.";
+    return;
+  }
+  note.value = "";
+  linkForm.value = { href: existing, existing: !!existing, error: "" };
+  nextTick(() => {
+    linkInput.value?.focus();
+    linkInput.value?.select();
+  });
+}
+function closeLink() {
+  linkForm.value = null;
+  editor.value?.commands.focus();
+}
+function applyLink() {
+  const { href, error } = normalizeLinkHref(linkForm.value.href);
+  if (error) {
+    linkForm.value.error = error;
+    linkInput.value?.focus();
+    return;
+  }
+  editor.value.chain().focus().extendMarkRange("link").setLink({ href }).run();
+  linkForm.value = null;
+}
+function removeLink() {
+  editor.value.chain().focus().extendMarkRange("link").unsetLink().run();
+  linkForm.value = null;
 }
 
 // A picture that appears when the reader hovers the selected words. The page
@@ -166,9 +215,10 @@ function hoverImage() {
   if (onHover) ed.chain().extendMarkRange("span").run();
   const { from, to } = ed.state.selection;
   if (from === to) {
-    window.alert("Select the words that should show a picture on hover.");
+    note.value = "Select the words that should show a picture on hover.";
     return;
   }
+  note.value = "";
   const range = { from, to };
   emit("hover-image", {
     current: onHover
@@ -205,16 +255,21 @@ defineExpose({ save });
         type="button"
         :title="t.title"
         :class="{ active: isActive(t) }"
+        :aria-pressed="isActive(t) ? 'true' : 'false'"
         :disabled="!!t.node && editor?.isActive('richBlock')"
-        @mousedown.prevent="t.cmd()"
+        @mousedown.prevent
+        @click="t.cmd()"
       >
         {{ t.label }}
       </button>
       <button
         type="button"
-        title="Link"
-        :class="{ active: editor?.isActive('link') }"
-        @mousedown.prevent="setLink"
+        title="Link (Cmd+K)"
+        :class="{ active: editor?.isActive('link') || !!linkForm }"
+        :aria-expanded="linkForm ? 'true' : 'false'"
+        :aria-controls="`${linkId}-form`"
+        @mousedown.prevent
+        @click="openLink"
       >
         Link
       </button>
@@ -223,13 +278,60 @@ defineExpose({ save });
         type="button"
         title="Show a picture when readers hover the selected words"
         :class="{ active: editor?.getAttributes('span')?.class === 'hoverImg' }"
-        @mousedown.prevent="hoverImage"
+        @mousedown.prevent
+        @click="hoverImage"
       >
         Hover image
       </button>
       <span class="pe-spacer" />
       <span class="pe-hint">Cmd+S to save · Esc to cancel</span>
     </div>
+
+    <form
+      v-if="linkForm && !lockReason"
+      :id="`${linkId}-form`"
+      class="pe-link"
+      novalidate
+      @submit.prevent="applyLink"
+      @keydown.esc.stop.prevent="closeLink"
+    >
+      <label :for="linkId">Link address</label>
+      <input
+        :id="linkId"
+        ref="linkInput"
+        v-model="linkForm.href"
+        type="text"
+        inputmode="url"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        placeholder="https://…"
+        :aria-invalid="linkForm.error ? 'true' : undefined"
+        :aria-describedby="linkForm.error ? `${linkId}-error` : undefined"
+        @input="linkForm.error = ''"
+      />
+      <button type="submit" class="pe-btn pe-btn--solid">
+        {{ linkForm.existing ? "Update link" : "Add link" }}
+      </button>
+      <button
+        v-if="linkForm.existing"
+        type="button"
+        class="pe-btn"
+        @click="removeLink"
+      >
+        Remove link
+      </button>
+      <button type="button" class="pe-btn" @click="closeLink">Cancel</button>
+      <p
+        v-if="linkForm.error"
+        :id="`${linkId}-error`"
+        class="pe-error pe-link-error"
+        role="alert"
+      >
+        {{ linkForm.error }}
+      </p>
+    </form>
+    <p v-if="note && !lockReason" class="pe-note" role="status">{{ note }}</p>
 
     <EditorContent v-if="!lockReason" :editor="editor" class="pe-content" />
 
@@ -295,6 +397,52 @@ defineExpose({ save });
   background: rgb(var(--color-accent) / 0.1);
   color: rgb(var(--color-accent));
 }
+.pe-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgb(var(--color-line));
+  background: rgb(var(--color-bg));
+}
+.pe-link label {
+  font-family: var(--font-mono);
+  font-size: var(--ui-size-11);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgb(var(--color-ink));
+}
+.pe-link input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid rgb(var(--color-line));
+  border-radius: 4px;
+  background: rgb(var(--color-paper));
+  color: rgb(var(--color-ink));
+  font-family: var(--font-ui);
+  font-size: var(--ui-size-14);
+}
+.pe-link input[aria-invalid="true"] {
+  border-color: rgb(var(--color-accent));
+}
+.pe-link input:focus-visible {
+  outline: 2px solid rgb(var(--color-accent));
+  outline-offset: 1px;
+}
+.pe-link-error {
+  flex-basis: 100%;
+}
+.pe-note {
+  margin: 0;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgb(var(--color-line));
+  background: rgb(var(--color-bg));
+  color: rgb(var(--color-ink));
+  font-family: var(--font-ui);
+  font-size: var(--ui-size-13);
+}
 .pe-spacer {
   flex: 1;
 }
@@ -327,6 +475,13 @@ defineExpose({ save });
   padding-left: 1rem;
   border-left: 3px solid rgb(var(--color-line));
   font-style: italic;
+}
+/* A link is shown as one while editing, so the author sees what the link
+   field did; the reader styles its own. */
+.pe-content :deep(.ProseMirror a) {
+  text-decoration: underline;
+  text-decoration-color: rgb(var(--color-accent));
+  text-underline-offset: 2px;
 }
 .pe-content :deep(.hoverImg) {
   border-bottom: 1px dotted rgb(var(--color-mute));

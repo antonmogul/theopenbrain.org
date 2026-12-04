@@ -352,6 +352,8 @@ Citations use [^1] or [1] notation."
 /* Tabs */
 .import-tabs {
   display: flex;
+  /* Four tabs are 30px wider than a 390px screen: they wrap (OPENBRAIN-72). */
+  flex-wrap: wrap;
   gap: 0;
   border-bottom: 1px solid rgb(var(--color-line));
   margin-bottom: 1.5rem;
@@ -373,8 +375,10 @@ Citations use [^1] or [1] notation."
   color: rgb(var(--color-ink));
 }
 
+/* The current tab's words are ink: violet on the page was 4.13 : 1. The
+   violet stays as the line under it. */
 .import-tab.active {
-  color: rgb(151, 71, 255);
+  color: rgb(var(--color-ink));
   border-bottom-color: rgb(151, 71, 255);
 }
 
@@ -399,7 +403,7 @@ Citations use [^1] or [1] notation."
 }
 
 .paste-textarea::placeholder {
-  color: rgb(var(--color-mute) / 0.6);
+  color: rgb(var(--color-mute));
 }
 
 .parse-btn {
@@ -438,7 +442,7 @@ Citations use [^1] or [1] notation."
   border-radius: var(--radius-control);
   cursor: pointer;
   transition: all 0.2s;
-  color: rgb(var(--color-mute) / 0.6);
+  color: rgb(var(--color-mute));
 }
 
 .upload-zone:hover {
@@ -457,7 +461,7 @@ Citations use [^1] or [1] notation."
 .upload-hint {
   font-family: "IBM Plex Mono", monospace;
   font-size: var(--ui-size-12);
-  color: rgb(var(--color-mute) / 0.6);
+  color: rgb(var(--color-mute));
   margin: 0;
 }
 
@@ -473,21 +477,23 @@ Citations use [^1] or [1] notation."
   font-size: var(--ui-size-13);
 }
 
+/* The words are the hue deepened with ink: on its own pale ground the green
+   was 2.8 : 1 and the violet 3.7 : 1 (OPENBRAIN-72). */
 .import-status.success {
   background: rgba(34, 197, 94, 0.08);
-  color: #16a34a;
+  color: color-mix(in srgb, #16a34a 50%, rgb(var(--color-ink)));
   border: 1px solid rgba(34, 197, 94, 0.2);
 }
 
 .import-status.error {
   background: rgba(239, 68, 68, 0.08);
-  color: #dc2626;
+  color: color-mix(in srgb, #dc2626 60%, rgb(var(--color-ink)));
   border: 1px solid rgba(239, 68, 68, 0.2);
 }
 
 .import-status.parsing {
   background: rgba(151, 71, 255, 0.08);
-  color: rgb(151, 71, 255);
+  color: color-mix(in srgb, rgb(151, 71, 255) 55%, rgb(var(--color-ink)));
   border: 1px solid rgba(151, 71, 255, 0.2);
 }
 

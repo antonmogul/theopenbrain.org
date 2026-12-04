@@ -18,6 +18,24 @@ const media = [
     animation_key: "animationLatteralOrganization",
   },
   { id: "vid-1", title: "Glaucoma", media_type: "video" },
+  {
+    id: "img-2",
+    title: "Cortisol over a day",
+    media_type: "image",
+    image_file_url: "GABAergic",
+    config: { caption: "Stress hormones peak after waking" },
+  },
+  {
+    id: "anim-2",
+    title: "HPA axis",
+    media_type: "lottie",
+    animation_key: "animationHpaAxis",
+  },
+  {
+    id: "yt-1",
+    title: "A retina dissection",
+    media_type: "youtube", // no id: a story must not ask YouTube for a still
+  },
 ];
 
 export default {
@@ -34,5 +52,19 @@ export const Figure = {
     types: ["lottie", "video", "youtube"],
     title: "Choose this paragraph's figure",
     currentId: "anim-1",
+  },
+};
+
+/**
+ * In the chapter editor the picker knows which rows are the chapter's
+ * (OPENBRAIN-71): it opens on those, with the whole library one press away,
+ * and filters by kind when more than one is offered.
+ */
+export const ThisChapter = {
+  args: {
+    types: ["image", "lottie", "video", "youtube"],
+    title: "Choose this paragraph's figure",
+    currentId: "anim-1",
+    chapterIds: ["img-1", "anim-1"],
   },
 };

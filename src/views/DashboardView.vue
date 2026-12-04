@@ -679,7 +679,7 @@ onMounted(() => {
   <div v-else-if="!isAuthenticated" class="screen">
     <ErrorState
       title="Access denied"
-      message="Please log in to access your dashboard."
+      message="Sign in to open your dashboard."
       retry-label="Go home"
       @retry="router.push('/')"
     />
@@ -861,32 +861,43 @@ onMounted(() => {
 
         <!-- D. Quiz performance -->
         <div>
-          <h3 class="card-title">Quiz performance</h3>
+          <h3 id="quiz-performance-title" class="card-title">
+            Quiz performance
+          </h3>
           <EmptyState
             v-if="quizzes.length === 0"
             title="No quizzes created yet"
           />
           <BaseCard v-else padding="none" class="mt-3">
-            <table class="data-tbl">
-              <thead>
-                <tr>
-                  <th>Quiz name</th>
-                  <th>Questions</th>
-                  <th>Attempts</th>
-                  <th>Avg score</th>
-                  <th>Pass rate</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="q in quizzes" :key="q.id">
-                  <td class="cell-strong">{{ q.title }}</td>
-                  <td>{{ q.questionCount }}</td>
-                  <td>{{ q.attemptCount }}</td>
-                  <td>{{ attemptPercent(q.avgScore, q.attemptCount) }}</td>
-                  <td>{{ attemptPercent(q.passRate, q.attemptCount) }}</td>
-                </tr>
-              </tbody>
-            </table>
+            <!-- Five columns are wider than a phone: the table scrolls inside
+                 its card (reachable by keyboard), the page does not. -->
+            <div
+              class="data-tbl-scroll"
+              role="region"
+              aria-labelledby="quiz-performance-title"
+              tabindex="0"
+            >
+              <table class="data-tbl">
+                <thead>
+                  <tr>
+                    <th>Quiz name</th>
+                    <th>Questions</th>
+                    <th>Attempts</th>
+                    <th>Avg score</th>
+                    <th>Pass rate</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="q in quizzes" :key="q.id">
+                    <td class="cell-strong">{{ q.title }}</td>
+                    <td>{{ q.questionCount }}</td>
+                    <td>{{ q.attemptCount }}</td>
+                    <td>{{ attemptPercent(q.avgScore, q.attemptCount) }}</td>
+                    <td>{{ attemptPercent(q.passRate, q.attemptCount) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </BaseCard>
         </div>
 
@@ -1292,8 +1303,9 @@ onMounted(() => {
       </template>
       <template v-else>
         <strong>{{ pendingStatusChange?.chapter.title }}</strong> leaves the
-        library straight away. Readers who open its link get "not found"; only
-        creators can still read it.
+        library straight away, and its quizzes close with it. Readers who open
+        its link see “not found”; only creators can still read it. Nothing is
+        deleted: publish it again to bring it back.
       </template>
     </ConfirmDialog>
   </DashboardShell>

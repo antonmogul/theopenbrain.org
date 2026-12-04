@@ -2,6 +2,17 @@ import { ref } from "vue";
 import { authedRequest as supabaseRest } from "@/services/api/client";
 import { couldntLoad } from "@/composables/withAsyncState";
 
+// Every write asks for the rows it changed. The database's row rules filter
+// a write they don't allow down to no rows and still answer 200, as does a
+// write to a row that has been deleted, so "no error" is not "saved"
+// (OPENBRAIN-71, D6).
+const ROWS_BACK = { Prefer: "return=representation" };
+const changedARow = (rows) => Array.isArray(rows) && rows.length > 0;
+const nothingSaved = (what) =>
+  `Nothing was saved: this ${what} no longer exists, or your account isn't allowed to change it. Reload the page to see what is there.`;
+const nothingDeleted = (what) =>
+  `The ${what} wasn't deleted: it is already gone, or your account isn't allowed to delete it.`;
+
 /**
  * Creator-dashboard "Quizzes" section: quiz list + per-quiz stats, the quiz
  * editor (with module/section binding and settings), and the nested question
@@ -13,6 +24,37 @@ import { couldntLoad } from "@/composables/withAsyncState";
  *
  * @param {import('vue').Ref} profile - the authenticated user's profile ref
  */
+/**
+ * Delete a quiz with its questions, its students' attempts and their answers
+ * in one step (OPENBRAIN-72, D5): `delete_quiz` does it in one transaction
+ * (20261204210000_delete_quiz.sql).
+ *
+ * Until that migration is pushed the function is not there and PostgREST
+ * answers 404. Only then: delete the quizzes row alone, still one request,
+ * which the foreign keys cascade to the rest or refuse whole. Any other
+ * failure is a failure. DELETE this fallback once the migration is live.
+ *
+ * @returns {Promise<{ questions?: number, attempts?: number } | null>} what
+ *   went with it; null when the quiz was already gone.
+ */
+export async function deleteQuizWhole(quizId, request = supabaseRest) {
+  try {
+    // null (or nothing) back: the quiz was already gone, so nothing was deleted.
+    const done = await request("rpc/delete_quiz", {
+      method: "POST",
+      body: JSON.stringify({ p_quiz_id: quizId }),
+    });
+    return done && !(Array.isArray(done) && done.length === 0) ? done : null;
+  } catch (err) {
+    if (err?.status !== 404) throw err;
+  }
+  const rows = await request(`quizzes?id=eq.${quizId}`, {
+    method: "DELETE",
+    headers: ROWS_BACK,
+  });
+  return changedARow(rows) ? {} : null;
+}
+
 export function useDashboardQuizzes(profile) {
   // ---- state ----
   const quizzes = ref([]);
@@ -177,18 +219,27 @@ export function useDashboardQuizzes(profile) {
         is_published: !!quizForm.value.is_published,
       };
 
+      let rows;
       if (editingQuiz.value) {
-        await supabaseRest(`quizzes?id=eq.${editingQuiz.value.id}`, {
+        rows = await supabaseRest(`quizzes?id=eq.${editingQuiz.value.id}`, {
           method: "PATCH",
+          headers: ROWS_BACK,
           body: JSON.stringify(quizData),
         });
       } else {
         quizData.created_by = profile.value?.id;
-        await supabaseRest("quizzes", {
+        rows = await supabaseRest("quizzes", {
           method: "POST",
-          headers: { Prefer: "return=representation" },
+          headers: ROWS_BACK,
           body: JSON.stringify(quizData),
         });
+      }
+      // The editor stays open with what was typed.
+      if (!changedARow(rows)) {
+        quizNotice.value = editingQuiz.value
+          ? nothingSaved("quiz")
+          : "The quiz wasn't created. Try again.";
+        return;
       }
 
       closeQuizEditor();
@@ -199,27 +250,25 @@ export function useDashboardQuizzes(profile) {
     }
   }
 
-  // The section asks first (ConfirmDialog); this only deletes.
+  // The section asks first (ConfirmDialog); this only deletes. One request,
+  // so a quiz is deleted whole or not at all (D5): no more "quiz with no
+  // questions" when a step in the middle failed.
   async function deleteQuiz(quizId) {
     quizNotice.value = "";
     try {
-      // Delete questions first
-      await supabaseRest(`quiz_questions?quiz_id=eq.${quizId}`, {
-        method: "DELETE",
-      });
-      // Delete attempts
-      await supabaseRest(`quiz_attempts?quiz_id=eq.${quizId}`, {
-        method: "DELETE",
-      });
-      // Delete quiz
-      await supabaseRest(`quizzes?id=eq.${quizId}`, {
-        method: "DELETE",
-      });
+      // One request: delete_quiz, or while it isn't pushed, the quiz row
+      // itself, whose questions, attempts and answers go with it through the
+      // foreign keys' ON DELETE CASCADE. Nothing back means nothing was
+      // deleted (gone already, or refused).
+      const result = await deleteQuizWhole(quizId);
+      if (!result) quizNotice.value = nothingDeleted("quiz");
       await fetchQuizzes();
     } catch (err) {
       console.error("Error deleting quiz:", err);
       quizNotice.value =
-        "The quiz wasn't fully deleted. Reload the page and check it before trying again.";
+        err?.status === 403
+          ? "You don't have permission to delete this quiz."
+          : "The quiz wasn't deleted. Nothing was changed. Try again.";
       await fetchQuizzes().catch(() => {});
     }
   }
@@ -273,16 +322,29 @@ export function useDashboardQuizzes(profile) {
           : quizForm.value.questions.length,
       };
 
+      let rows;
       if (editingQuestion.value) {
-        await supabaseRest(`quiz_questions?id=eq.${editingQuestion.value.id}`, {
-          method: "PATCH",
-          body: JSON.stringify(questionData),
-        });
+        rows = await supabaseRest(
+          `quiz_questions?id=eq.${editingQuestion.value.id}`,
+          {
+            method: "PATCH",
+            headers: ROWS_BACK,
+            body: JSON.stringify(questionData),
+          }
+        );
       } else {
-        await supabaseRest("quiz_questions", {
+        rows = await supabaseRest("quiz_questions", {
           method: "POST",
+          headers: ROWS_BACK,
           body: JSON.stringify(questionData),
         });
+      }
+      // The question's form stays open with what was typed.
+      if (!changedARow(rows)) {
+        quizNotice.value = editingQuestion.value
+          ? nothingSaved("question")
+          : "The question wasn't added. Try again.";
+        return;
       }
 
       closeQuestionEditor();
@@ -296,10 +358,15 @@ export function useDashboardQuizzes(profile) {
   async function deleteQuestion(questionId) {
     quizNotice.value = "";
     try {
-      await supabaseRest(`quiz_questions?id=eq.${questionId}`, {
+      const rows = await supabaseRest(`quiz_questions?id=eq.${questionId}`, {
         method: "DELETE",
+        headers: ROWS_BACK,
       });
       await fetchQuizQuestions(editingQuiz.value.id);
+      // After the list is fresh, so a failed reload's message isn't lost
+      // under this one and this one isn't lost under it.
+      if (!changedARow(rows) && !quizNotice.value)
+        quizNotice.value = nothingDeleted("question");
     } catch (err) {
       console.error("Error deleting question:", err);
       quizNotice.value = "The question wasn't deleted. Try again.";
