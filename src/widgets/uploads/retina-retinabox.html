@@ -360,6 +360,25 @@ html[data-ob-fit] .rb-tabs { flex-wrap: wrap; }
   html[data-ob-fit] .rb-bar { padding-right: 64px; }
 }
 </style>
+<!-- Open Brain book (OPENBRAIN-79): the book's frame shows no PDF on the page, so the two document tabs say so at once and their buttons open through the book (OB.open); the header logo is not a link inside the book it names. -->
+<style>
+html[data-ob-links] .rb-frame { height: auto; min-height: 0; }
+html[data-ob-links] .rb-frame .note { position: static; padding: 2.5rem 1.5rem; font-size: .85rem; color: var(--black); }
+html[data-ob-links] .rb-ob { cursor: default; }
+</style>
+<script>
+if (window.OB && typeof window.OB.open === "function") document.addEventListener("DOMContentLoaded", function () {
+  document.documentElement.setAttribute("data-ob-links", "");
+  [["lp-frame", "lesson plans"], ["sl-frame", "teaching slides"]].forEach(function (d) {
+    var box = document.getElementById(d[0]), note = box && box.querySelector(".note");
+    if (!note) return;
+    box.dataset.mounted = "1";
+    note.textContent = "The " + d[1] + " are a PDF, which this page cannot show inside the book. \u201cOpen in new tab\u201d opens it beside the book.";
+  });
+  var logo = document.querySelector("a.rb-ob");
+  if (logo) logo.removeAttribute("href");
+});
+</script>
 </head>
 <body style="margin:0;padding:16px;background:#fff">
 

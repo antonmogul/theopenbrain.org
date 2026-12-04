@@ -29,6 +29,22 @@
  * `escape` message (a sandboxed frame keeps its key presses), which the frame
  * hands to the page so the dialog closes.
  *
+ * Links (OPENBRAIN-79). The sandbox has no `allow-popups`, so a link in a
+ * widget did nothing at all (Stuart, 2 Dec: RetINaBox's "Open in new tab"
+ * and "View on GitHub"). The bridge now hands a pressed `<a href="https://…">`
+ * (or `OB.open(url)`) to the host as an `open` message, and the host opens
+ * it in a new tab itself (WidgetFrame): https only, only on the reader's own
+ * press, `noopener` and `noreferrer`. The sandbox and the policy above stay
+ * as they were; a widget still cannot frame a page or a PDF.
+ *
+ * Canvases in a shrunk frame (OPENBRAIN-79). A frame that must fit its box
+ * is drawn with a CSS scale (WidgetFrame, fitScale). A canvas is a bitmap,
+ * so one drawn at the screen's own pixel ratio was resampled by that scale
+ * and its text came out soft on an ordinary monitor (RetINaBox's Signal
+ * Monitor at 0.95). The host tells the frame its scale (`scale` message);
+ * while it is under 1 the frame's `devicePixelRatio` reads at least 2, and a
+ * `resize` event lets a widget that sizes its canvas by it draw again.
+ *
  * Imports only plain ESM helpers (no @/ alias, extensions spelled out):
  * scripts/timeline/capture-widget-thumbs.mjs loads this file straight into
  * Node to build the same srcdoc the reader does.
@@ -97,7 +113,13 @@ const BRIDGE = `(function(){
   var dev=function(){return window.__obMotion==="on"?false:!!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches)};
   var rm=document.documentElement.hasAttribute("data-ob-reduce-motion")||dev();
   var subs=[],fits=[];
-  window.OB={reducedMotion:rm,maxHeight:window.__obFit||null,fullScreen:!!window.__obFull,
+  // A frame the host draws smaller resamples every canvas in it: while it
+  // does, report a pixel ratio of at least 2 so a canvas is drawn with
+  // pixels to spare (the host sends its scale; see the "scale" message).
+  var hostScale=1,dprOf=(Object.getOwnPropertyDescriptor(window,"devicePixelRatio")||Object.getOwnPropertyDescriptor(Object.getPrototypeOf(window),"devicePixelRatio")||{}).get;
+  if(dprOf)try{Object.defineProperty(window,"devicePixelRatio",{configurable:true,get:function(){var r=dprOf.call(window)||1;return hostScale<1?Math.max(r,2):r}})}catch(e){}
+  window.OB={reducedMotion:rm,maxHeight:window.__obFit||null,fullScreen:!!window.__obFull,scale:1,
+    open:function(url){post({type:"open",url:String(url)})},
     onTheme:function(fn){subs.push(fn);try{fn(window.OB.theme||{reduceMotion:rm})}catch(e){}},
     onFit:function(fn){fits.push(fn);try{fn(window.OB.maxHeight)}catch(e){}},
     resize:function(){report()},theme:null};
@@ -133,12 +155,20 @@ const BRIDGE = `(function(){
   window.addEventListener("unhandledrejection",function(e){post({type:"error",message:String(e.reason&&e.reason.message||e.reason)})});
   var ce=console.error;console.error=function(){post({type:"error",message:[].slice.call(arguments).join(" ").slice(0,300)});return ce.apply(console,arguments)};
   document.addEventListener("securitypolicyviolation",function(e){post({type:"blocked",url:e.blockedURI,directive:e.violatedDirective})});
+  // A link out of the widget: the sandbox opens nothing, so the host does.
+  // Only a full https address the author wrote; "#part" links stay in the frame.
+  document.addEventListener("click",function(e){
+    var a=e.target&&e.target.closest&&e.target.closest("a[href]");
+    if(!a||e.defaultPrevented||e.button||(a.getAttribute("href")||"").slice(0,8).toLowerCase()!=="https://")return;
+    e.preventDefault();post({type:"open",url:a.href});});
   // Full screen: Escape pressed inside the frame never reaches the page, so
   // the dialog would not close. Pass it on, unless the widget used it itself
   // (preventDefault) to close something of its own.
   if(window.__obFull)window.addEventListener("keydown",function(e){if(e.key==="Escape"&&!e.defaultPrevented)post({type:"escape"})});
   window.addEventListener("message",function(e){var m=e.data;if(!m||!m.__ob)return;
     if(m.type==="fit"){fit(m.maxHeight);report();return}
+    if(m.type==="scale"){var sc=Number(m.scale);sc=sc>0&&sc<1?sc:1;var was=hostScale<1;hostScale=sc;window.OB.scale=sc;
+      if(was!==(sc<1))window.dispatchEvent(new Event("resize"));return}
     if(m.type!=="theme")return;
     var s=document.documentElement.style;for(var k in m.tokens)s.setProperty(k,m.tokens[k]);
     if(m.reduceMotion)document.documentElement.setAttribute("data-ob-reduce-motion","");
@@ -301,6 +331,30 @@ export const WIDGET_PANE_GROUND = Symbol("widget-pane-ground");
 export function fitMessage(maxHeight) {
   const h = Number(maxHeight);
   return { __ob: 1, type: "fit", maxHeight: h > 0 ? Math.round(h) : null };
+}
+
+/** The message the host sends the frame with the scale it is drawn at. */
+export function scaleMessage(scale) {
+  const s = Number(scale);
+  return { __ob: 1, type: "scale", scale: s > 0 && s < 1 ? s : 1 };
+}
+
+/**
+ * The address the host may open for a widget's link, or null: a full https
+ * address with no credentials in it. Everything else is refused (other
+ * schemes, a relative address, which would be one of the book's own pages).
+ */
+export function widgetLinkTarget(url) {
+  if (typeof url !== "string" || !url || url.length > 2048) return null;
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password)
+    return null;
+  return parsed.href;
 }
 
 /** The frame's floor and ceiling, whatever a widget reports. */
