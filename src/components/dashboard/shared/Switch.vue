@@ -44,6 +44,15 @@ function toggle(checked) {
   background: rgb(var(--color-accent));
 }
 
+/* Under a finger the 24px track answers to presses 6px above and below it. */
+@media (pointer: coarse) {
+  .switch::after {
+    content: "";
+    position: absolute;
+    inset: -6px 0;
+  }
+}
+
 .switch:disabled {
   opacity: 0.5;
   cursor: not-allowed;

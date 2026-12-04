@@ -1,9 +1,10 @@
 <script setup>
-import { computed } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useAuthStore } from "@/stores/auth";
 import { useAuth } from "@/composables/useAuth";
 import AuthForm from "@/components/Navigation/AuthForm.vue";
+import { useDialogFocus } from "@/composables/useDialogFocus.js";
 const router = useRouter();
 const authStore = useAuthStore();
 const { signOut, isAuthenticated, user, userRole } = useAuth();
@@ -17,9 +18,32 @@ const closeAuth = () => {
   authStore.closeAuth();
 };
 
+// The panel is a dialog (OPENBRAIN-72). It had no Close button and did not
+// hear Escape: the only way out was a click on the page behind it, and on a
+// phone the panel covers the whole page, so there was none. Focus goes to
+// the first field when it opens and back to what opened it when it closes.
+const panel = ref(null);
+const closeButton = ref(null);
+useDialogFocus(
+  () => authStore.activeAuth,
+  () => panel.value?.querySelector("input:not([disabled])") || closeButton.value
+);
+function onKeydown(event) {
+  if (event.key === "Escape" && !event.defaultPrevented) closeAuth();
+}
+watch(
+  () => authStore.activeAuth,
+  (open) =>
+    open
+      ? document.addEventListener("keydown", onKeydown)
+      : document.removeEventListener("keydown", onKeydown),
+  { immediate: true }
+);
+onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
+
 // Preserve MenuAuth's original post-login behavior: success note then close.
 const onAuthLogin = () => {
-  authStore.setSuccess("Logged in successfully");
+  authStore.setSuccess("You are signed in.");
   setTimeout(() => {
     authStore.closeAuth();
   }, 1500);
@@ -47,7 +71,7 @@ const handleLogout = async () => {
   if (error) {
     authStore.setError(error.message);
   } else {
-    authStore.setSuccess("Logged out successfully");
+    authStore.setSuccess("You are signed out.");
   }
 };
 
@@ -55,11 +79,11 @@ const viewTitle = computed(() => {
   if (isAuthenticated.value) return "Account";
   switch (authStore.authView) {
     case "login":
-      return "Login";
+      return "Sign in";
     case "forgot":
-      return "Reset Password";
+      return "Reset password";
     default:
-      return "Register";
+      return "Create account";
   }
 });
 </script>
@@ -75,10 +99,14 @@ const viewTitle = computed(() => {
 
     <!-- Auth Panel -->
     <!-- Closed = zero width, so it must also leave the tab order and the
-         accessibility tree (its Log out / Dashboard buttons were reachable
+         accessibility tree (its Sign out / Dashboard buttons were reachable
          while invisible), and drop its border (the 1px line down the left
          edge of every page) — OPENBRAIN-56. -->
     <div
+      ref="panel"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="auth-panel-title"
       class="fixed h-screen bg-dark text-white overflow-y-scroll overflow-x-hidden overscroll-contain scrollbar top-0 left-0 z-[56] text-medium duration-300"
       :class="[
         authStore.activeAuth
@@ -88,14 +116,23 @@ const viewTitle = computed(() => {
       :inert="!authStore.activeAuth"
       :aria-hidden="authStore.activeAuth ? undefined : 'true'"
     >
+      <button
+        ref="closeButton"
+        type="button"
+        class="auth-close"
+        aria-label="Close"
+        @click="closeAuth()"
+      >
+        <span aria-hidden="true">&times;</span>
+      </button>
       <div class="px-8 xl:px-24 pt-12 pb-56 w-full max-w-[800px]">
         <div class="font-sans">
-          <h2 class="text-white">{{ viewTitle }}</h2>
+          <h2 id="auth-panel-title" class="text-white">{{ viewTitle }}</h2>
 
           <!-- Authenticated View -->
           <section v-if="isAuthenticated" class="pb-8">
             <p class="text-base pb-4">
-              Logged in as:
+              Signed in as:
               <span class="text-violet">{{ user?.email }}</span>
             </p>
             <p v-if="userRole" class="text-base pb-6">
@@ -123,7 +160,7 @@ const viewTitle = computed(() => {
                 :disabled="authStore.authLoading"
                 class="uppercase bg-transparent text-white border border-light font-mono px-6 py-2 hover:bg-white hover:text-black hover:border-white disabled:opacity-50 disabled:pointer-events-none"
               >
-                {{ authStore.authLoading ? "..." : "Log Out" }}
+                {{ authStore.authLoading ? "..." : "Sign out" }}
               </button>
             </div>
           </section>
@@ -143,6 +180,31 @@ const viewTitle = computed(() => {
 </template>
 
 <style scoped>
+/* Close: the panel's top right corner, 44px to press. */
+.auth-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-size: var(--ui-size-20);
+  line-height: 1;
+  cursor: pointer;
+}
+.auth-close:hover {
+  color: rgb(var(--color-accent));
+}
+.auth-close:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
+
 section {
   display: block;
   padding-bottom: 2.5rem;

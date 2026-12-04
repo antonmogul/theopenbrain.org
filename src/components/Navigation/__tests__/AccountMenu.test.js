@@ -71,7 +71,7 @@ describe("AccountMenu (OPENBRAIN-90)", () => {
       "Chapters",
       "Settings",
       "Send feedback",
-      "Log out",
+      "Sign out",
     ]);
     expect(w.find("a[href='/student']").exists()).toBe(true);
     w.unmount();

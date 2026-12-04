@@ -14,6 +14,7 @@ import { useQuizzes } from "@/composables/useQuizzes";
 import { useFlashcards } from "@/composables/useFlashcards";
 import { useStudentStore } from "@/stores/student";
 import { useHomeRoute } from "@/composables/useHomeRoute";
+import { useDashboardSection } from "@/composables/useDashboardSection";
 import { relativeShort as formatRelativeDate } from "@/utils/format";
 
 // Shared library
@@ -86,8 +87,20 @@ const {
   fetchDueCardsCount,
 } = useFlashcards();
 
-// UI State
-const activeSection = ref("dashboard");
+// The current section, kept in the address bar as ?section= (OPENBRAIN-73):
+// Back, Forward and a reload land where you were, as on the creator
+// dashboard.
+const activeSection = useDashboardSection([
+  "dashboard",
+  "chapters",
+  "courses",
+  "quizzes",
+  "flashcards",
+  "highlights",
+  "notes",
+  "progress",
+  "settings",
+]);
 const recentHighlights = ref([]);
 const recentNotes = ref([]);
 
