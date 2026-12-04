@@ -15,11 +15,13 @@ import { studyPartnerEnabled } from "@/helper/studyPartner";
  * and home icons'; the Tools row opens out of TOOLS from right to left, an
  * item after the next, and folds back the same way.
  *
- * On the chapter's cover the bar is not shown (`hideOnCover`): it appears
- * once the reader has scrolled past COVER_REVEAL_Y, and at once when focus
- * enters it, so the keyboard reaches it from the cover too. It is hidden
- * with opacity alone: its box stays where it is, so nothing that measures
- * the bar moves.
+ * On the chapter's cover the bar is not shown (`hideOnCover`): the full
+ * logo stands there, and as the reader scrolls it travels into the bar's
+ * mark while the bar fades in under it (helper/coverHandoff.js; eased, so a
+ * wheel notch glides, OPENBRAIN-79). The bar is there at COVER_REVEAL_Y, and
+ * at once when focus enters it, so the keyboard reaches it from the cover
+ * too. It is hidden with opacity alone: its box stays where it is, so
+ * nothing that measures the bar moves.
  */
 import {
   ref,
@@ -37,6 +39,15 @@ import CloseIcon from "@/icons/custom/CloseIcon.vue";
 import ReaderHelp from "./ReaderHelp.vue";
 import ReaderSearch from "./ReaderSearch.vue";
 import ReaderListen from "./ReaderListen.vue";
+import {
+  COVER_REVEAL_Y,
+  barReveal,
+  coverJump,
+  coverProgress,
+  easeToward,
+  inkBlend,
+  wordmarkFade,
+} from "@/helper/coverHandoff";
 
 const props = defineProps({
   isAuthenticated: {
@@ -57,9 +68,6 @@ const props = defineProps({
   coverInk: { type: String, default: "#fff" },
 });
 
-// How far the page scrolls before the bar shows on a cover: one bar.
-const COVER_REVEAL_Y = 56;
-const COVER_INK_FADE_Y = 40;
 // The row stays this long after the pointer leaves, so a diagonal move
 // from TOOLS to an item does not drop it.
 const HOVER_LINGER_MS = 220;
@@ -73,11 +81,11 @@ const {
 
 /* ── The cover ── */
 // Known at setup, so a chapter opened at its cover never paints the bar.
-const atCover = () =>
-  props.hideOnCover &&
-  (window.scrollY || window.pageYOffset || 0) < COVER_REVEAL_Y;
-const onCover = ref(atCover());
-const coverScroll = ref(window.scrollY || 0);
+const pageY = () => Math.max(0, window.scrollY || window.pageYOffset || 0);
+const coverScroll = ref(pageY());
+// How far the logo is drawn on its way into the bar (0 at rest, 1 there).
+// It follows the scroll's own answer with a short ease.
+const coverShown = ref(coverProgress(coverScroll.value));
 const coverLink = ref(null);
 const menuButton = ref(null);
 const barHasFocus = ref(false);
@@ -90,10 +98,27 @@ function measureLogoTarget() {
   if (rect?.height) logoTarget.value = rect;
 }
 let coverFrame = 0;
-function measureCover() {
+let coverTime = 0;
+function measureCover(time) {
   coverFrame = 0;
-  coverScroll.value = Math.max(0, window.scrollY || 0);
-  onCover.value = atCover();
+  const y = pageY();
+  const target = coverProgress(y);
+  // A jump (a link, the timeline, a restored position) is not a scroll.
+  const jumped = coverJump(y - coverScroll.value, window.innerHeight);
+  coverScroll.value = y;
+  if (!props.hideOnCover || jumped || !animationsOn.value) {
+    coverShown.value = target;
+    coverTime = 0;
+    return;
+  }
+  coverShown.value = easeToward(
+    coverShown.value,
+    target,
+    coverTime && time ? (time - coverTime) / 1000 : 0
+  );
+  coverTime = time || 0;
+  if (coverShown.value === target) coverTime = 0;
+  else coverFrame = requestAnimationFrame(measureCover);
 }
 function onScroll() {
   if (!coverFrame) coverFrame = requestAnimationFrame(measureCover);
@@ -144,28 +169,34 @@ const toolsOpen = computed(
 );
 // The bar is shown on the cover while something of its own is open.
 const held = computed(() => toolsOpen.value || store.activeMenu);
+// The cover has the top of the page until the logo has arrived in the bar
+// (with animations off nothing travels: until the page is past the reveal).
+const onCover = computed(
+  () =>
+    props.hideOnCover &&
+    (animationsOn.value
+      ? coverShown.value < 1
+      : coverScroll.value < COVER_REVEAL_Y)
+);
+const coverTravel = computed(() => (animationsOn.value ? coverShown.value : 0));
 const coverLogoVisible = computed(
   () => props.hideOnCover && onCover.value && !held.value && !barHasFocus.value
 );
-const coverLogoStyle = computed(() => {
-  const progress = animationsOn.value
-    ? Math.min(1, coverScroll.value / COVER_REVEAL_Y)
-    : 0;
-  return {
-    "--cover-progress": progress,
-    "--cover-ink": props.coverInk,
-    "--cover-ink-blend": `${
-      Math.max(
-        0,
-        (progress * COVER_REVEAL_Y - COVER_INK_FADE_Y) /
-          (COVER_REVEAL_Y - COVER_INK_FADE_Y)
-      ) * 100
-    }%`,
-    "--cover-target-x": `${logoTarget.value.x}px`,
-    "--cover-target-y": `${logoTarget.value.y}px`,
-    "--cover-target-h": `${logoTarget.value.height}px`,
-  };
-});
+const round = (value) => Math.round(value * 1000) / 1000;
+const coverLogoStyle = computed(() => ({
+  "--cover-progress": round(coverTravel.value),
+  "--cover-words": round(wordmarkFade(coverTravel.value)),
+  "--cover-ink": props.coverInk,
+  "--cover-ink-blend": `${round(inkBlend(coverTravel.value) * 100)}%`,
+  "--cover-target-x": `${logoTarget.value.x}px`,
+  "--cover-target-y": `${logoTarget.value.y}px`,
+  "--cover-target-h": `${logoTarget.value.height}px`,
+}));
+// The bar's ground arrives under the travelling logo; from half way it
+// answers the pointer.
+const barArrival = computed(() =>
+  onCover.value ? round(barReveal(coverTravel.value)) : 1
+);
 // Keep keyboard focus on navigation when a focused cover link hands over.
 watch(coverLogoVisible, (visible) => {
   if (!visible && document.activeElement === coverLink.value)
@@ -328,9 +359,11 @@ onBeforeUnmount(() => {
     class="reader-top-bar"
     :class="{
       'is-cover': onCover,
+      'is-arriving': onCover && barArrival >= 0.5,
       'is-held': held,
       'has-cover-logo': hideOnCover,
     }"
+    :style="onCover ? { '--bar-reveal': barArrival } : undefined"
     :data-cover="onCover ? 'hidden' : undefined"
     data-testid="reader-top-bar"
     @focusin="barHasFocus = true"
@@ -495,7 +528,8 @@ onBeforeUnmount(() => {
   --cover-start-x: 50px;
   --cover-start-y: 15px;
   position: fixed;
-  z-index: 45;
+  /* Over the bar, whose ground fades in under the travelling logo. */
+  z-index: 46;
   left: calc(
     var(--cover-start-x) + (var(--cover-target-x) - var(--cover-start-x)) *
       var(--cover-progress)
@@ -505,7 +539,8 @@ onBeforeUnmount(() => {
       var(--cover-progress)
   );
   color: var(--cover-ink);
-  /* Keep the cover's ink through 40px, then reach the bar's white at 56px.
+  /* Keep the cover's ink until the bar's ground is mostly there, then reach
+     the bar's white as the logo lands (inkBlend, helper/coverHandoff.js).
      One artwork changes ink, so the mark never doubles during the fade. */
   color: color-mix(in srgb, var(--cover-ink), white var(--cover-ink-blend));
   border-radius: var(--radius-control);
@@ -519,7 +554,7 @@ onBeforeUnmount(() => {
     var(--cover-start-h) + (var(--cover-target-h) - var(--cover-start-h)) *
       var(--cover-progress)
   );
-  --logo-wordmark-opacity: calc(1 - var(--cover-progress));
+  --logo-wordmark-opacity: var(--cover-words, 1);
   /* At rest the original artwork's 1.5-unit stroke; at the endpoint the
      bar's icon weight, including its extra brain outline. */
   --logo-stroke: calc(
@@ -535,8 +570,10 @@ onBeforeUnmount(() => {
     --cover-start-x: 20px;
   }
 }
-/* One frame, one mark: the cover and bar swap together. An opacity tween
-   on the whole bar would leave the newly arrived mark briefly invisible. */
+/* One frame, one mark: the bar's own mark is not drawn while the cover's
+   logo is on its way to it, and the two swap together when it lands. The
+   bar's opacity is the handoff's (--bar-reveal), never a timed tween, which
+   would leave the newly arrived mark briefly invisible. */
 .reader-top-bar.has-cover-logo {
   transition: none;
 }
@@ -562,12 +599,16 @@ onBeforeUnmount(() => {
   transition: opacity 0.2s ease;
 }
 
-/* On the cover: not shown, and not in the pointer's way. Opacity only, so
+/* On the cover: not shown, and not in the pointer's way, until the logo's
+   travel brings it in (--bar-reveal, 0 at the cover's top). Opacity only, so
    the bar keeps its box. Focus inside it (Tab from the top of the page)
    shows it, as does anything of its own that is open. */
 .reader-top-bar.is-cover:not(.is-held):not(:focus-within) {
-  opacity: 0;
+  opacity: var(--bar-reveal, 0);
   pointer-events: none;
+}
+.reader-top-bar.is-cover.is-arriving:not(.is-held):not(:focus-within) {
+  pointer-events: auto;
 }
 
 .bar-row {
@@ -601,6 +642,10 @@ onBeforeUnmount(() => {
   --logo-h: 32px;
   --logo-stroke: 0.85px;
   --logo-brain-stroke: 1.25px;
+}
+/* Not drawn while the cover's logo is on its way to it (see above). */
+.reader-top-bar.is-cover:not(.is-held):not(:focus-within) .menu-logo {
+  visibility: hidden;
 }
 
 .menu-close {
