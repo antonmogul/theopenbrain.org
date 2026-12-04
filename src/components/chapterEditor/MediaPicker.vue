@@ -386,6 +386,12 @@ function thumb(m) {
   outline: 2px solid rgb(var(--color-accent));
   outline-offset: 2px;
 }
+/* A 20px line of text under a finger (OPENBRAIN-74). */
+@media (pointer: coarse) {
+  .mp-more {
+    min-height: 32px;
+  }
+}
 .mp-grid {
   list-style: none;
   margin: 10px 0 0;

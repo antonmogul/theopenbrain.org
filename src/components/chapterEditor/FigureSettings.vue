@@ -278,6 +278,13 @@ function save() {
   opacity: 0.35;
   cursor: default;
 }
+/* 28px under a finger (OPENBRAIN-74). */
+@media (pointer: coarse) {
+  .fs-tools button {
+    width: 32px;
+    height: 32px;
+  }
+}
 .fs-tools button.is-danger:hover:not(:disabled) {
   color: rgb(var(--color-accent));
   border-color: rgb(var(--color-accent));

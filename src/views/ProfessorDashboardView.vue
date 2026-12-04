@@ -1262,7 +1262,13 @@ onMounted(async () => {
   font-size: 0.6875rem;
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  color: rgb(var(--color-accent));
+  /* As in styles/dashboard-sections.css: the professor's amber alone is
+     2:1 on white at this size (OPENBRAIN-74). */
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-ink))
+  );
 }
 
 .meta-row {

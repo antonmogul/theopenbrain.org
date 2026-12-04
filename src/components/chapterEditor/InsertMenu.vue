@@ -178,6 +178,15 @@ onBeforeUnmount(close);
   outline: 2px solid rgb(var(--color-accent));
   outline-offset: 2px;
 }
+/* Under a finger the 22px plus answers to presses 5px around it; the circle
+   keeps its size between the blocks (OPENBRAIN-74). */
+@media (pointer: coarse) {
+  .im-plus::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
+}
 .im-menu {
   position: absolute;
   top: 24px;
