@@ -2,6 +2,13 @@ import { ref } from "vue";
 import { authedRequest as supabaseRest } from "@/services/api/client";
 import { couldntLoad } from "@/composables/withAsyncState";
 
+// Every write asks for the rows it changed. The database's row rules filter
+// a write they don't allow down to no rows and still answer 200, as does a
+// write to a row that has been deleted, so "no error" is not "saved"
+// (OPENBRAIN-74, the creator's quiz editor's D6 here).
+const ROWS_BACK = { Prefer: "return=representation" };
+const changedARow = (rows) => Array.isArray(rows) && rows.length > 0;
+
 /**
  * Professor-dashboard "Assessments" section: quizzes attached to the professor's
  * courses (with per-quiz attempt/score/question stats), the inline assessment
@@ -169,18 +176,31 @@ export function useProfessorAssessments(profile, courses) {
           assessmentForm.value.allow_multiple_attempts === true,
       };
 
+      let rows;
       if (editingAssessment.value) {
-        await supabaseRest(`quizzes?id=eq.${editingAssessment.value.id}`, {
-          method: "PATCH",
-          body: JSON.stringify(assessmentData),
-        });
+        rows = await supabaseRest(
+          `quizzes?id=eq.${editingAssessment.value.id}`,
+          {
+            method: "PATCH",
+            headers: ROWS_BACK,
+            body: JSON.stringify(assessmentData),
+          }
+        );
       } else {
         assessmentData.created_by = profile.value?.id;
-        await supabaseRest("quizzes", {
+        rows = await supabaseRest("quizzes", {
           method: "POST",
-          headers: { Prefer: "return=representation" },
+          headers: ROWS_BACK,
           body: JSON.stringify(assessmentData),
         });
+      }
+      // No row back: nothing was written. The form stays open with what was
+      // typed, and the list is left alone so the quiz can be saved again.
+      if (!changedARow(rows)) {
+        assessmentNotice.value = editingAssessment.value
+          ? "Nothing was saved: this quiz no longer exists, or it isn't yours to change. Reload the page to see what is there."
+          : "The quiz wasn't created. Try again.";
+        return false;
       }
 
       closeAssessmentEditor();
@@ -220,10 +240,10 @@ export function useProfessorAssessments(profile, courses) {
     try {
       const rows = await supabaseRest(`quizzes?id=eq.${id}`, {
         method: "DELETE",
-        headers: { Prefer: "return=representation" },
+        headers: ROWS_BACK,
       });
       // No row back: the database let nothing be deleted.
-      if (Array.isArray(rows) && rows.length === 0) {
+      if (!changedARow(rows)) {
         assessmentNotice.value =
           "That quiz is already gone, or it isn't yours to delete.";
         await fetchAssessments();
