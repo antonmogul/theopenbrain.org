@@ -1,6 +1,8 @@
 import { ref } from "vue";
 import { authedRequest as supabaseRest } from "@/services/api/client";
 import { withAsyncState } from "@/composables/withAsyncState";
+import { askToConfirm } from "@/composables/useConfirm";
+import { notify } from "@/composables/useNotice";
 
 /**
  * Creator-dashboard "Versions" section: content_versions data + CRUD.
@@ -72,7 +74,7 @@ export function useVersions(profile) {
       await fetchVersions();
     } catch (err) {
       console.error("Error creating version:", err);
-      alert("Failed to create version: " + err.message);
+      notify("The version wasn't created. Try again.", { error: true });
     }
   }
 
@@ -91,7 +93,9 @@ export function useVersions(profile) {
       await fetchVersions();
     } catch (err) {
       console.error("Error updating version:", err);
-      alert("Failed to update version: " + err.message);
+      notify("The version's status didn't change. Try again.", {
+        error: true,
+      });
     }
   }
 
@@ -101,12 +105,22 @@ export function useVersions(profile) {
     // another way.
     const version = versions.value.find((v) => v.id === versionId);
     if (version?.moduleCount > 0) {
-      alert(
-        `Version ${version.version_number} still has ${version.moduleCount} chapter(s). Move or delete them first.`
+      notify(
+        `Version ${version.version_number} still has ${version.moduleCount} ${
+          version.moduleCount === 1 ? "chapter" : "chapters"
+        }. Move or delete them first.`,
+        { error: true }
       );
       return;
     }
-    if (!confirm("Are you sure you want to delete this version?")) return;
+    const confirmed = await askToConfirm({
+      title: version
+        ? `Delete version ${version.version_number}?`
+        : "Delete this version?",
+      message: "It has no chapters. This can't be undone.",
+      confirmLabel: "Delete version",
+    });
+    if (!confirmed) return;
 
     try {
       await supabaseRest(`content_versions?id=eq.${versionId}`, {
@@ -115,7 +129,7 @@ export function useVersions(profile) {
       await fetchVersions();
     } catch (err) {
       console.error("Error deleting version:", err);
-      alert("Failed to delete version: " + err.message);
+      notify("The version wasn't deleted. Try again.", { error: true });
     }
   }
 
