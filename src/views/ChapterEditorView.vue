@@ -142,7 +142,12 @@ async function attempt(fn, done) {
 const editDirty = ref(false);
 const detailsDirty = ref(false);
 const pendingDiscard = ref(null);
-watch(editingId, () => (editDirty.value = false));
+watch(editingId, (id) => {
+  editDirty.value = false;
+  // A move that finds the chapter changed somewhere else re-reads the
+  // section; the open block keeps the text it was opened with (OPENBRAIN-71).
+  ed.holdText(id);
+});
 const hasUnsaved = computed(
   () => (!!editingId.value && editDirty.value) || detailsDirty.value
 );
@@ -1280,10 +1285,11 @@ onMounted(async () => {
                     Edit
                   </button>
                   <!--
-                    A move is a park-then-assign (useChapterEditor PARK): a
-                    second one started mid-flight reads the same stale order
-                    and collides on the park slots (409, or a wrong order),
-                    so the arrows wait for the save, as the section ones do.
+                    A move is conditional on the two rows' versions (one
+                    database call; a park-then-assign until that function is
+                    pushed), so a second one started mid-flight would hold
+                    stale versions: the arrows wait for the save, as the
+                    section ones do.
                   -->
                   <button
                     type="button"
