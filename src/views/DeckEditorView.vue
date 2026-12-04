@@ -12,7 +12,7 @@
  * autosaves to the private working copy a second later. Publish copies the
  * working copy into the snapshot funders see. This view wires the parts
  * together and adds what is page-level: the header and its save state, the
- * dialogs, a local toast, the keyboard shortcuts (bound on the editor root,
+ * dialogs, its notices, the keyboard shortcuts (bound on the editor root,
  * never window) and saving before the route is left.
  */
 import {
@@ -23,7 +23,6 @@ import {
   onMounted,
   provide,
   ref,
-  shallowRef,
   toRef,
   watch,
 } from "vue";
@@ -51,6 +50,7 @@ import {
 } from "@/components/deck/editor/fieldPaths.js";
 import { IconError, IconWarn } from "@/components/deck/editor/editorIcons.js";
 import { askToConfirm } from "@/composables/useConfirm.js";
+import { notify } from "@/composables/useNotice.js";
 import { useDeckEditor } from "@/composables/useDeckEditor";
 import {
   DECK_LOCKED_MESSAGE,
@@ -218,15 +218,20 @@ const publishBlocked = computed(() => {
 });
 
 // ── toast ────────────────────────────────────────────────────────────────
-// One message at a time, with an optional action (Undo, Copy link). A
-// shallowRef: an Undo action compares the deck's arrays by identity, which a
-// deep reactive proxy would break.
-const toast = shallowRef(null);
-let toastTimer;
+// One message at a time, with an optional action (Undo, Copy link), in the
+// app's own notice (useNotice, drawn by NoticeHost in App.vue); the editor
+// used to draw a toast of its own (OPENBRAIN-72).
+let dismissToast = () => {};
+let toastAt = null;
 function showToast(message, { action = null, error = false } = {}) {
-  clearTimeout(toastTimer);
-  toast.value = { message, action, error };
-  toastTimer = setTimeout(() => (toast.value = null), action ? 10000 : 6000);
+  toastAt = action?.at || null;
+  dismissToast = notify(message, {
+    error,
+    action: action && {
+      label: action.label,
+      run: () => stillAt(action.at) && action.run(),
+    },
+  });
 }
 // An Undo in a toast undoes the change the toast is about, and nothing
 // else. Every edit replaces `entries` or `title` with a new value, so the
@@ -240,14 +245,10 @@ function undoAction() {
 const stillAt = (at) =>
   !at || (entries.value === at.entries && title.value === at.title);
 watch([entries, title], () => {
-  if (!stillAt(toast.value?.action?.at)) toast.value = null;
+  if (!stillAt(toastAt)) dismissToast();
 });
-function runToastAction() {
-  const action = toast.value?.action;
-  toast.value = null;
-  if (action && stillAt(action.at)) action.run();
-}
-onBeforeUnmount(() => clearTimeout(toastTimer));
+// A message about this deck does not follow the creator out of the editor.
+onBeforeUnmount(() => dismissToast());
 
 async function copyText(text, done) {
   try {
@@ -1161,32 +1162,6 @@ if (inject(matchedRouteKey, null)?.value)
         >
       </template>
     </BaseModal>
-
-    <!-- The toast: read out through a live region that is always there;
-         its buttons stay reachable in the visible toast. -->
-    <p class="sr-only" role="status" aria-live="polite">
-      {{ toast?.message || "" }}
-    </p>
-    <div v-if="toast" class="de-toast" :class="{ 'is-error': toast.error }">
-      <IconError v-if="toast.error" class="de-toast-icon" />
-      <span aria-hidden="true">{{ toast.message }}</span>
-      <button
-        v-if="toast.action"
-        type="button"
-        class="de-toast-action"
-        @click="runToastAction"
-      >
-        {{ toast.action.label }}
-      </button>
-      <button
-        type="button"
-        class="de-toast-close"
-        aria-label="Dismiss"
-        @click="toast = null"
-      >
-        &times;
-      </button>
-    </div>
   </div>
 </template>
 
@@ -1389,12 +1364,6 @@ if (inject(matchedRouteKey, null)?.value)
   outline: 2px solid rgb(var(--color-accent));
   outline-offset: 2px;
 }
-/* The toast is always ink: its ring is the toast's own text colour, which
-   shows whatever the theme and accent. */
-.de-toast button:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
-}
 
 .de-banner {
   display: flex;
@@ -1562,52 +1531,5 @@ if (inject(matchedRouteKey, null)?.value)
    [data-jump-target]:focus in index.css. */
 .de-dialog-text:focus {
   outline: none;
-}
-
-/* ── toast ──────────────────────────────────────────────────────────────── */
-.de-toast {
-  position: fixed;
-  left: 50%;
-  bottom: 24px;
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  max-width: min(560px, calc(100vw - 32px));
-  padding: 10px 12px 10px 16px;
-  transform: translateX(-50%);
-  background: rgb(var(--color-ink));
-  color: rgb(var(--color-paper));
-  font-size: var(--ui-size-14);
-  box-shadow: 0 8px 24px rgb(var(--color-ink) / 0.2);
-}
-/* An error keeps the ink toast (paper on ink reads at any accent) and is
-   marked by an accent edge and an icon, not by colour alone. */
-.de-toast.is-error {
-  border-left: 4px solid rgb(var(--color-accent));
-}
-.de-toast-icon {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  color: rgb(var(--color-accent));
-}
-.de-toast button {
-  border: 0;
-  background: none;
-  color: inherit;
-  cursor: pointer;
-}
-.de-toast-action {
-  font-family: var(--font-mono);
-  font-size: var(--ui-size-11);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.de-toast-close {
-  font-size: var(--ui-size-18);
-  line-height: 1;
 }
 </style>
