@@ -9,7 +9,10 @@ import { ref, computed, watch, onMounted, defineAsyncComponent } from "vue";
 import { useAuth } from "@/composables/useAuth";
 import { useRoute, useRouter } from "vue-router";
 import { useProfessorDashboardStats } from "@/composables/useProfessorDashboardStats";
-import { useProfessorCourses } from "@/composables/useProfessorCourses";
+import {
+  courseDeleteWarning,
+  useProfessorCourses,
+} from "@/composables/useProfessorCourses";
 import { useProfessorLibrary } from "@/composables/useProfessorLibrary";
 import { useProfessorStudents } from "@/composables/useProfessorStudents";
 import { useProfessorAssessments } from "@/composables/useProfessorAssessments";
@@ -28,6 +31,7 @@ import {
   LoadingState,
   ErrorState,
   BaseModal,
+  ConfirmDialog,
   Button,
   SearchInput,
   SegmentedControl,
@@ -79,6 +83,9 @@ const {
   courses,
   coursesLoading,
   coursesError,
+  courseNotice,
+  courseDone,
+  courseBusy,
   showCourseEditor,
   editingCourse,
   courseForm,
@@ -89,6 +96,16 @@ const {
   deleteCourse,
   duplicateCourse,
 } = useProfessorCourses(profile);
+
+// The course waiting for a yes in the delete dialog (OPENBRAIN-73). The
+// dialog says what goes with the course; deleteCourse() does it in one step.
+const deletingCourse = ref(null);
+async function confirmDeleteCourse() {
+  const course = deletingCourse.value;
+  if (!course || courseBusy.value) return;
+  await deleteCourse(course);
+  deletingCourse.value = null;
+}
 
 // ============ CONTENT LIBRARY STATE ============
 // State + module fetch/selection extracted to useProfessorLibrary (#12).
@@ -385,6 +402,24 @@ onMounted(() => {
         </template>
       </SectionHeader>
 
+      <!-- One plain line where a browser box used to be (OPENBRAIN-73). -->
+      <p
+        v-if="courseNotice"
+        class="section-notice"
+        role="alert"
+        data-testid="course-notice"
+      >
+        {{ courseNotice }}
+      </p>
+      <p
+        v-else-if="courseDone"
+        class="section-notice is-done"
+        role="status"
+        data-testid="course-done"
+      >
+        {{ courseDone }}
+      </p>
+
       <LoadingState v-if="coursesLoading" message="Loading courses…" />
       <ErrorState
         v-else-if="coursesError"
@@ -441,9 +476,13 @@ onMounted(() => {
             <Button variant="ghost" size="sm" @click="closeCourseEditor"
               >Cancel</Button
             >
-            <Button variant="solid" size="sm" @click="saveCourse">{{
-              editingCourse ? "Save changes" : "Create course"
-            }}</Button>
+            <Button
+              variant="solid"
+              size="sm"
+              :loading="courseBusy"
+              @click="saveCourse"
+              >{{ editingCourse ? "Save changes" : "Create course" }}</Button
+            >
           </div>
         </div>
       </BaseCard>
@@ -483,7 +522,11 @@ onMounted(() => {
               @click="openCourseEditor(course)"
               >Edit</Button
             >
-            <Button variant="outline" size="sm" @click="duplicateCourse(course)"
+            <Button
+              variant="outline"
+              size="sm"
+              :disabled="courseBusy"
+              @click="duplicateCourse(course)"
               >Duplicate</Button
             >
             <Button
@@ -492,12 +535,28 @@ onMounted(() => {
               @click="openInviteModal(course.id)"
               >Invite</Button
             >
-            <Button variant="danger" size="sm" @click="deleteCourse(course.id)"
+            <Button
+              variant="danger"
+              size="sm"
+              :aria-label="`Delete ${course.title}`"
+              @click="deletingCourse = course"
               >Delete</Button
             >
           </div>
         </BaseCard>
       </div>
+
+      <ConfirmDialog
+        :model-value="!!deletingCourse"
+        :title="`Delete “${deletingCourse?.title || 'this course'}”?`"
+        confirm-label="Delete course"
+        variant="danger"
+        :loading="courseBusy"
+        @confirm="confirmDeleteCourse"
+        @cancel="deletingCourse = null"
+      >
+        {{ courseDeleteWarning(deletingCourse) }}
+      </ConfirmDialog>
     </section>
 
     <!-- CONTENT LIBRARY -->
@@ -1088,6 +1147,26 @@ onMounted(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+/* A failed save or delete, or what was just done: one plain line where a
+   browser box used to be (OPENBRAIN-73). The same rule as .section-notice in
+   styles/dashboard-sections.css, which this page does not import whole
+   because its layout classes share names with this page's own. */
+.section-notice {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid rgb(var(--color-warn) / 0.5);
+  border-radius: var(--radius-control);
+  background: rgb(var(--color-warn) / 0.08);
+  color: rgb(var(--color-ink));
+  font-family: var(--font-ui);
+  font-size: var(--ui-size-13);
+  line-height: 1.4;
+}
+.section-notice.is-done {
+  border-color: rgb(var(--color-complete) / 0.5);
+  background: rgb(var(--color-complete) / 0.08);
 }
 
 /* Rail footer (overrides default back-link to add Sign out) */

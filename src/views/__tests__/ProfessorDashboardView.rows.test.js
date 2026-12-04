@@ -115,6 +115,89 @@ describe("professor dashboard", () => {
     expect(wrapper.text()).not.toContain("Email invitation");
   });
 
+  describe("deleting a course (OPENBRAIN-73)", () => {
+    const pressed = (label) =>
+      wrapper.findAll("button").find((b) => b.text() === label);
+    const writes = () => authedRequest.mock.calls.filter(([, o]) => o?.method);
+
+    beforeEach(() => {
+      authedRequest.mockImplementation(async (endpoint, options) => {
+        if (endpoint === "rpc/delete_course")
+          return { course_id: MINE.id, title: MINE.title, students: 2 };
+        if (options?.method) return [];
+        if (endpoint.startsWith("courses?")) return [MINE];
+        if (endpoint.startsWith("course_enrollments?"))
+          return [{ id: "e1" }, { id: "e2" }];
+        return [];
+      });
+    });
+
+    it("asks in the dashboard's own dialog, and says who and what goes with it", async () => {
+      const confirm = vi.spyOn(window, "confirm");
+      await open("courses");
+      await pressed("Delete").trigger("click");
+      await flushPromises();
+      expect(confirm).not.toHaveBeenCalled();
+      const dialog = wrapper.get('[role="dialog"]');
+      expect(dialog.text()).toContain("Delete “Vision, from eye to cortex”?");
+      expect(dialog.text()).toContain(
+        "Its 2 students will be removed from it."
+      );
+      expect(dialog.text()).toContain("This can't be undone.");
+      // Nothing is deleted by asking.
+      expect(writes()).toHaveLength(0);
+    });
+
+    it("deletes nothing on Cancel", async () => {
+      await open("courses");
+      await pressed("Delete").trigger("click");
+      await flushPromises();
+      await pressed("Cancel").trigger("click");
+      await flushPromises();
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+      expect(writes()).toHaveLength(0);
+    });
+
+    it("deletes in one request on Delete course, closes, and says what happened", async () => {
+      await open("courses");
+      await pressed("Delete").trigger("click");
+      await flushPromises();
+      await pressed("Delete course").trigger("click");
+      await flushPromises();
+      expect(writes().map(([endpoint]) => endpoint)).toEqual([
+        "rpc/delete_course",
+      ]);
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+      expect(wrapper.get('[data-testid="course-done"]').text()).toBe(
+        "“Vision, from eye to cortex” was deleted: 2 students removed."
+      );
+    });
+
+    it("says in plain words when the delete fails, with no raw reply", async () => {
+      authedRequest.mockImplementation(async (endpoint, options) => {
+        if (options?.method)
+          throw Object.assign(new Error('API Error 500: {"message":"x"}'), {
+            status: 500,
+            response: '{"message":"x"}',
+          });
+        if (endpoint.startsWith("courses?")) return [MINE];
+        return [];
+      });
+      await open("courses");
+      await pressed("Delete").trigger("click");
+      await flushPromises();
+      await pressed("Delete course").trigger("click");
+      await flushPromises();
+      const notice = wrapper.get('[data-testid="course-notice"]');
+      expect(notice.attributes("role")).toBe("alert");
+      expect(notice.text()).toBe(
+        "The course wasn't deleted. Nothing was removed. Try again."
+      );
+      expect(wrapper.text()).not.toMatch(/API Error|500/);
+      expect(wrapper.text()).toContain("Vision, from eye to cortex");
+    });
+  });
+
   it("names its bare selects for screen readers", async () => {
     await open("students");
     expect(

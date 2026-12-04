@@ -17,7 +17,6 @@ import { describe, expect, it } from "vitest";
 const STILL_USES_BROWSER_DIALOGS = [
   // Professor dashboard (P5: courses, assessments, the library)
   "src/composables/useProfessorAssessments.js",
-  "src/composables/useProfessorCourses.js",
   "src/composables/useProfessorLibrary.js",
   // Chapter editor (E7: the link prompt, the hover-image alert)
   "src/components/chapterEditor/ParagraphEditor.vue",
