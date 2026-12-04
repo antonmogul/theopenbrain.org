@@ -36,8 +36,29 @@ export class SaveConflict extends Error {
   }
 }
 
+/**
+ * A move that the database refused because the two rows are not as this page
+ * holds them (OPENBRAIN-71): one was changed, moved or deleted somewhere
+ * else. Nothing was written, and the page now shows the stored order.
+ */
+export class MoveStale extends Error {
+  constructor(what = "part of the chapter") {
+    super(
+      `This ${what} was changed somewhere else, so nothing was moved. It now shows the latest order: check it and try again.`
+    );
+    this.name = "MoveStale";
+  }
+}
+
 const sameBlocks = (a, b) =>
   JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
+
+// PostgREST's answers for a function that isn't there (the migration is not
+// pushed yet) and for the function's own refusal.
+const isMissingFunction = (err) =>
+  err?.status === 404 || /PGRST20[25]/.test(String(err?.response || ""));
+const isStaleMove = (err) =>
+  /move_stale/.test(String(err?.response || err?.message || ""));
 
 export function useChapterEditor(slug) {
   const module = ref(null);
@@ -394,6 +415,117 @@ export function useChapterEditor(slug) {
     });
   }
 
+  // ---- atomic moves (OPENBRAIN-71) ----
+  // One database function swaps two neighbours in one transaction
+  // (20261204200000_atomic_chapter_moves.sql), so a move can't stop half way
+  // on a live chapter. Until that migration is pushed the function answers
+  // 404 and the move falls back to the requests above, which put the order
+  // back when a step fails. The answer is remembered for this page.
+  let atomicMoves = true;
+
+  /**
+   * Swap two neighbours through `rpc/<fn>`. Returns the two rows as stored
+   * now, or null when the function isn't there. `refresh` re-reads what the
+   * page shows when the database says it is out of date.
+   */
+  async function swapAtomically(fn, a, b, refresh, what) {
+    if (!atomicMoves) return null;
+    try {
+      const rows = await authedRequest(`rpc/${fn}`, {
+        method: "POST",
+        body: JSON.stringify({
+          p_id: a.id,
+          p_other_id: b.id,
+          p_updated_at: a.updated_at ?? null,
+          p_other_updated_at: b.updated_at ?? null,
+        }),
+      });
+      if (!Array.isArray(rows) || rows.length !== 2)
+        throw new Error("The database didn't allow this change.");
+      return rows;
+    } catch (err) {
+      if (isMissingFunction(err)) {
+        atomicMoves = false;
+        return null;
+      }
+      if (!isStaleMove(err)) throw err;
+      try {
+        await refresh();
+      } catch (refreshErr) {
+        console.error("useChapterEditor: refresh failed", refreshErr);
+        throw new Error(
+          `This ${what} was changed somewhere else, so nothing was moved. Reload the page to see the latest.`
+        );
+      }
+      throw new MoveStale(what);
+    }
+  }
+
+  // The block open in the page's editor, if any (the page says which).
+  let openBlock = null;
+  function holdText(paragraphId) {
+    openBlock = paragraphId || null;
+  }
+
+  /**
+   * Show a section's blocks as they are stored now. The block open in the
+   * editor keeps the version this page loaded if its text was changed
+   * somewhere else, so its save still meets the conflict question instead of
+   * going over the newer text unasked.
+   */
+  async function refreshSectionRows(sectionId) {
+    const fresh = await authedRequest(
+      `paragraphs?section_id=eq.${sectionId}&select=${PARAGRAPH_COLUMNS}&order=order_index.asc`
+    );
+    const local = new Map(paragraphs.value.map((p) => [p.id, p]));
+    const rows = fresh.map((row) => {
+      const mine = local.get(row.id);
+      if (
+        !mine ||
+        row.id !== openBlock ||
+        sameBlocks(mine.content?.blocks, row.content?.blocks)
+      )
+        return { ...mine, ...row };
+      return {
+        ...mine,
+        ...row,
+        content: mine.content,
+        content_text: mine.content_text,
+        updated_at: mine.updated_at,
+      };
+    });
+    paragraphs.value = [
+      ...paragraphs.value.filter((p) => p.section_id !== sectionId),
+      ...rows,
+    ];
+  }
+
+  async function refreshSections() {
+    sections.value = await authedRequest(
+      `sections?module_id=eq.${module.value.id}&select=*&order=order_index.asc`
+    );
+  }
+
+  /** Two neighbouring blocks change places: atomically, else step by step. */
+  async function swapParagraphs(aId, bId) {
+    const a = paragraphs.value.find((p) => p.id === aId);
+    const b = paragraphs.value.find((p) => p.id === bId);
+    if (!a || !b) throw new Error("This paragraph no longer exists.");
+    const moved = await swapAtomically(
+      "move_paragraph",
+      a,
+      b,
+      () => refreshSectionRows(a.section_id),
+      "part of the chapter"
+    );
+    if (moved) moved.forEach(replaceLocal);
+    else
+      await reorder([
+        [a.id, b.order_index],
+        [b.id, a.order_index],
+      ]);
+  }
+
   /** Swap a paragraph with its neighbour: dir -1 = up, +1 = down. */
   async function moveParagraph(id, dir) {
     return withSaving(async () => {
@@ -403,16 +535,9 @@ export function useChapterEditor(slug) {
       const i = rows.findIndex((p) => p.id === id);
       const other = rows[i + dir];
       if (!other) return;
-      const swap = [
-        [row.id, other.order_index],
-        [other.id, row.order_index],
-      ];
-      await reorder(swap);
+      await swapParagraphs(row.id, other.id);
       pushUndo(dir < 0 ? "Move up" : "Move down", () =>
-        reorder([
-          [row.id, row.order_index],
-          [other.id, other.order_index],
-        ])
+        swapParagraphs(row.id, other.id)
       );
     });
   }
@@ -1018,6 +1143,41 @@ export function useChapterEditor(slug) {
     });
   }
 
+  /** Two neighbouring sections change places: atomically, else step by step. */
+  async function swapSections(aId, bId) {
+    const a = sections.value.find((sec) => sec.id === aId);
+    const b = sections.value.find((sec) => sec.id === bId);
+    if (!a || !b) throw new Error("This section no longer exists.");
+    const moved = await swapAtomically(
+      "move_section",
+      a,
+      b,
+      refreshSections,
+      "chapter's list of sections"
+    );
+    if (moved) {
+      sections.value = sections.value
+        .map((sec) => {
+          const row = moved.find((m) => m.id === sec.id);
+          return row ? { ...sec, ...row } : sec;
+        })
+        .sort((x, y) => x.order_index - y.order_index);
+      return;
+    }
+    await orBackTo(
+      [
+        [a.id, a.order_index],
+        [b.id, b.order_index],
+      ],
+      setSectionOrders,
+      async () => {
+        await setSectionOrders([[a.id, PARK]]);
+        await setSectionOrders([[b.id, a.order_index]]);
+        await setSectionOrders([[a.id, b.order_index]]);
+      }
+    );
+  }
+
   async function moveSection(id, dir) {
     return withSaving(async () => {
       const list = sections.value.slice();
@@ -1025,25 +1185,9 @@ export function useChapterEditor(slug) {
       const other = list[i + dir];
       if (i < 0 || !other) return;
       const a = list[i];
-      const swap = (x, y) =>
-        orBackTo(
-          [
-            [x.id, x.order_index],
-            [y.id, y.order_index],
-          ],
-          setSectionOrders,
-          async () => {
-            await setSectionOrders([[x.id, PARK]]);
-            await setSectionOrders([[y.id, x.order_index]]);
-            await setSectionOrders([[x.id, y.order_index]]);
-          }
-        );
-      await swap(a, other);
+      await swapSections(a.id, other.id);
       pushUndo(dir < 0 ? "Move section up" : "Move section down", () =>
-        swap(
-          { ...a, order_index: other.order_index },
-          { ...other, order_index: a.order_index }
-        )
+        swapSections(a.id, other.id)
       );
     });
   }
@@ -1117,6 +1261,7 @@ export function useChapterEditor(slug) {
     lastSavedAt,
     undoStack,
     adoptStored,
+    holdText,
     load,
     saveBlocks,
     insertParagraph,
