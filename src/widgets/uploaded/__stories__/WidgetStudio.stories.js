@@ -50,5 +50,24 @@ export default {
 
 export const Default = {};
 
+/**
+ * With the dashboard's usage map (the Widgets section passes it): Delete names
+ * the chapters that would lose the widget.
+ */
+export const KnowsWhereUsed = {
+  render: () => ({
+    components: { WidgetStudio },
+    setup: () => ({
+      usage: new Map([
+        [
+          "upload:horizontal-cells-lateral-inhibition",
+          [{ chapter: "The Retina", where: "text" }],
+        ],
+      ]),
+    }),
+    template: `<div style="padding:32px;max-width:1280px;"><WidgetStudio :usage="usage" /></div>`,
+  }),
+};
+
 /** Nothing uploaded yet. */
 export const Empty = { parameters: { api: { "widget_uploads?": [] } } };

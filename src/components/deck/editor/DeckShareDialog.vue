@@ -86,7 +86,7 @@ watch(
 // The confirmations are ConfirmDialogs: they take focus and give it back to
 // the button that asked.
 const confirming = ref(null); // 'rotate' | 'unpublish' | null
-function confirm() {
+function confirmed() {
   emit(confirming.value);
   confirming.value = null;
 }
@@ -220,7 +220,7 @@ useDialogFocus(
     confirm-label="Make a new link"
     variant="danger"
     :loading="busy"
-    @confirm="confirm"
+    @confirm="confirmed"
     @cancel="confirming = null"
   />
   <ConfirmDialog
@@ -229,7 +229,7 @@ useDialogFocus(
     confirm-label="Unpublish"
     variant="danger"
     :loading="busy"
-    @confirm="confirm"
+    @confirm="confirmed"
     @cancel="confirming = null"
   >
     Funders' links stop working until you publish again; the link itself stays
