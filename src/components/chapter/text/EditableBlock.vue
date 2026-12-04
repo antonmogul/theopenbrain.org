@@ -1,11 +1,20 @@
 <script setup>
-import { ref, watch, computed, onBeforeUnmount, nextTick, inject } from "vue";
+import {
+  ref,
+  watch,
+  computed,
+  onBeforeUnmount,
+  nextTick,
+  inject,
+  useId,
+} from "vue";
 import { useEditor, EditorContent } from "@tiptap/vue-3";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
 import CloseIcon from "@/icons/custom/CloseIcon.vue";
 import ParagraphEditor from "@/components/chapterEditor/ParagraphEditor.vue";
+import { normalizeLinkHref } from "@/editor/linkHref.mjs";
 
 const props = defineProps({
   content: {
@@ -170,15 +179,23 @@ const cancelEditing = () => {
   }
   isEditing.value = false;
   hasChanges.value = false;
+  linkForm.value = null;
+  linkNote.value = "";
 };
 
 // Clicking away never saves (it used to auto-save to the live chapter):
 // with no changes the editor just closes; with changes it stays open until
 // Save (✓ / Cmd+S) or Cancel (Esc).
 const handleBlur = (event) => {
-  if (event.relatedTarget?.closest(".editable-toolbar")) return;
+  if (event.relatedTarget?.closest(".editable-toolbar, .editable-link")) return;
   setTimeout(() => {
-    if (isEditing.value && !hasChanges.value && !isSaving.value) {
+    // An open link field keeps the editor open: focus is in it.
+    if (
+      isEditing.value &&
+      !hasChanges.value &&
+      !isSaving.value &&
+      !linkForm.value
+    ) {
       cancelEditing();
     }
   }, 150);
@@ -194,6 +211,12 @@ const handleKeydown = (event) => {
     saveChanges();
   }
 
+  // Cmd/Ctrl + K to link the selected words
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    openLink();
+  }
+
   // Escape to cancel
   if (event.key === "Escape") {
     event.preventDefault();
@@ -204,18 +227,49 @@ const handleKeydown = (event) => {
 // Toolbar actions
 const toggleBold = () => editor.value?.chain().focus().toggleBold().run();
 const toggleItalic = () => editor.value?.chain().focus().toggleItalic().run();
-const toggleLink = () => {
-  const url = window.prompt("Enter URL:");
-  if (url) {
-    editor.value
-      ?.chain()
-      .focus()
-      .extendMarkRange("link")
-      .setLink({ href: url })
-      .run();
+// ---- link field (OPENBRAIN-74; it was a browser prompt) ----
+// The same field as the chapter editor's (ParagraphEditor, OPENBRAIN-71):
+// the address is typed under the block, checked by normalizeLinkHref, and
+// the words to link stay selected in the editor meanwhile.
+// { href, existing, error } while the field is open.
+const linkForm = ref(null);
+const linkInput = ref(null);
+const linkNote = ref("");
+const linkId = useId();
+function openLink() {
+  const ed = editor.value;
+  if (!ed) return;
+  linkNote.value = "";
+  if (linkForm.value) return closeLink();
+  const existing = ed.getAttributes("link")?.href || "";
+  if (!existing && ed.state.selection.empty) {
+    linkNote.value = "Select the words that should become a link.";
+    return;
   }
-};
-const unsetLink = () => editor.value?.chain().focus().unsetLink().run();
+  linkForm.value = { href: existing, existing: !!existing, error: "" };
+  nextTick(() => {
+    linkInput.value?.focus();
+    linkInput.value?.select();
+  });
+}
+function closeLink() {
+  linkForm.value = null;
+  editor.value?.commands.focus();
+}
+function applyLink() {
+  const { href, error } = normalizeLinkHref(linkForm.value.href);
+  if (error) {
+    linkForm.value.error = error;
+    linkInput.value?.focus();
+    return;
+  }
+  editor.value.chain().focus().extendMarkRange("link").setLink({ href }).run();
+  linkForm.value = null;
+}
+function removeLink() {
+  editor.value.chain().focus().extendMarkRange("link").unsetLink().run();
+  linkForm.value = null;
+}
 
 const isActive = (type) => editor.value?.isActive(type) ?? false;
 
@@ -309,9 +363,13 @@ onBeforeUnmount(() => {
         <em>I</em>
       </button>
       <button
-        @mousedown.prevent="toggleLink"
-        :class="{ active: isActive('link') }"
+        type="button"
+        :class="{ active: isActive('link') || !!linkForm }"
         title="Link (Ctrl+K)"
+        aria-label="Link"
+        :aria-expanded="linkForm ? 'true' : 'false'"
+        :aria-controls="`${linkId}-form`"
+        @mousedown.prevent="openLink"
       >
         <svg
           width="14"
@@ -381,6 +439,54 @@ onBeforeUnmount(() => {
       <span v-else v-html="content"></span>
     </component>
 
+    <!-- The link's address, under the block (it was a browser prompt) -->
+    <form
+      v-if="isEditing && !blocksMode && linkForm"
+      :id="`${linkId}-form`"
+      class="editable-link"
+      novalidate
+      @submit.prevent="applyLink"
+      @keydown.esc.stop.prevent="closeLink"
+    >
+      <label :for="linkId">Link address</label>
+      <input
+        :id="linkId"
+        ref="linkInput"
+        v-model="linkForm.href"
+        type="text"
+        inputmode="url"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        placeholder="https://…"
+        :aria-invalid="linkForm.error ? 'true' : undefined"
+        :aria-describedby="linkForm.error ? `${linkId}-error` : undefined"
+        @input="linkForm.error = ''"
+      />
+      <button type="submit" class="is-primary">
+        {{ linkForm.existing ? "Update link" : "Add link" }}
+      </button>
+      <button v-if="linkForm.existing" type="button" @click="removeLink">
+        Remove link
+      </button>
+      <button type="button" @click="closeLink">Cancel</button>
+      <p
+        v-if="linkForm.error"
+        :id="`${linkId}-error`"
+        class="editable-link-error"
+        role="alert"
+      >
+        {{ linkForm.error }}
+      </p>
+    </form>
+    <p
+      v-if="isEditing && !blocksMode && linkNote"
+      class="edit-note"
+      role="status"
+    >
+      {{ linkNote }}
+    </p>
+
     <!-- Saving indicator -->
     <div v-if="isSaving" class="saving-indicator">Saving...</div>
     <p v-if="saveError && !blocksMode" class="edit-note is-error" role="alert">
@@ -418,6 +524,73 @@ onBeforeUnmount(() => {
 }
 .edit-note.is-error {
   background: rgb(var(--color-accent) / 0.12);
+}
+/* The link field (OPENBRAIN-74), as in the chapter editor. */
+.editable-link {
+  position: relative;
+  z-index: 110;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 18px -16px 0;
+  padding: 8px 10px;
+  border: 1px solid rgb(var(--color-line));
+  border-radius: var(--radius-control);
+  background: rgb(var(--color-bg));
+  font-family: var(--font-ui);
+  font-size: var(--ui-size-13);
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.4;
+  text-transform: none;
+  pointer-events: auto;
+}
+.editable-link label {
+  font-family: var(--font-mono);
+  font-size: var(--ui-size-11);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgb(var(--color-ink));
+}
+.editable-link input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid rgb(var(--color-line));
+  border-radius: var(--radius-control);
+  background: rgb(var(--color-paper));
+  color: rgb(var(--color-ink));
+  font-family: var(--font-ui);
+  font-size: var(--ui-size-14);
+}
+.editable-link input[aria-invalid="true"] {
+  border-color: rgb(var(--color-accent));
+}
+.editable-link input:focus-visible,
+.editable-link button:focus-visible {
+  outline: 2px solid rgb(var(--color-accent));
+  outline-offset: 1px;
+}
+.editable-link button {
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid rgb(var(--color-line));
+  border-radius: var(--radius-control);
+  background: rgb(var(--color-paper));
+  color: rgb(var(--color-ink));
+  font: inherit;
+  cursor: pointer;
+}
+.editable-link button.is-primary {
+  border-color: rgb(var(--color-ink));
+  background: rgb(var(--color-ink));
+  color: rgb(var(--color-paper));
+}
+.editable-link-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: rgb(var(--color-ink));
 }
 .edit-note-close {
   margin-left: 8px;

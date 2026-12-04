@@ -630,7 +630,8 @@ function formatScore(score, total) {
 
 .due-banner {
   background: rgb(var(--color-warn) / 0.12);
-  color: rgb(var(--color-warn));
+  /* Amber on its own tint is 1.7:1; small accent text is mixed with ink. */
+  color: color-mix(in srgb, rgb(var(--color-warn)) 55%, rgb(var(--color-ink)));
   padding: 8px 12px;
   border-radius: var(--radius-control);
   font-family: var(--font-body);

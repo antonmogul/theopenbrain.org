@@ -1,7 +1,9 @@
 /*
  * Chapter/ReaderShell/TrendingHighlights — the "most highlighted passages"
- * list. Fetches `trending_highlights` on mount through the (mocked) API
- * client; `limit` caps the request.
+ * list on the student dashboard. Fetches `trending_highlights` with each
+ * passage's chapter on mount through the (mocked) API client; `limit` caps
+ * the request. Each passage is a link to its place in the book (Tab reaches
+ * it, Enter opens it).
  */
 import TrendingHighlights from "../TrendingHighlights.vue";
 import { chapterFrame, trending } from "./chapterFixtures";
@@ -24,6 +26,18 @@ export default {
 };
 
 export const Default = {};
+
+/**
+ * Rows that come without their chapter are plain text, not links: there is
+ * nowhere to send the reader.
+ */
+export const WithoutChapters = {
+  parameters: {
+    api: {
+      trending_highlights: trending.map((row) => ({ ...row, paragraph: null })),
+    },
+  },
+};
 
 /** Nobody has highlighted anything yet. */
 export const Empty = { parameters: { api: { trending_highlights: [] } } };

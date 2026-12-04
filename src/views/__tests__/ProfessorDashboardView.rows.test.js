@@ -356,6 +356,40 @@ describe("professor dashboard", () => {
     });
   });
 
+  // The database answers 200 with no rows when its row rules filter a write
+  // out or the quiz is gone; that used to close the form as if it had saved.
+  describe("a quiz save that changes no row (OPENBRAIN-74)", () => {
+    const pressed = (label) =>
+      wrapper.findAll("button").find((b) => b.text() === label);
+    const QUIZ = { id: "q1", title: "Week 3 quiz", course_id: MINE.id };
+
+    it("keeps the form open with what was typed, and says so where it is seen", async () => {
+      const intoView = vi.fn();
+      Element.prototype.scrollIntoView = intoView;
+      authedRequest.mockImplementation(async (endpoint, options) => {
+        if (options?.method) return [];
+        if (endpoint.startsWith("quizzes?")) return [QUIZ];
+        if (endpoint.startsWith("courses?")) return [MINE];
+        return [];
+      });
+      await open("assessments");
+      await pressed("Edit").trigger("click");
+      await wrapper.get(".form-stack input").setValue("Week 3 quiz, revised");
+      await pressed("Save changes").trigger("click");
+      await flushPromises();
+
+      const notice = wrapper.get('[data-testid="assessment-notice"]');
+      expect(notice.attributes("role")).toBe("alert");
+      expect(notice.text()).toContain("Nothing was saved");
+      expect(pressed("Save changes")).toBeTruthy();
+      expect(wrapper.get(".form-stack input").element.value).toBe(
+        "Week 3 quiz, revised"
+      );
+      expect(intoView).toHaveBeenCalledWith({ block: "nearest" });
+      delete Element.prototype.scrollIntoView;
+    });
+  });
+
   it("names its bare selects for screen readers", async () => {
     await open("students");
     expect(

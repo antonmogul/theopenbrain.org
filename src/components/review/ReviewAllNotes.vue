@@ -15,6 +15,7 @@ import {
   REVIEW_TYPES,
 } from "@/composables/useReviewFeedback";
 import { reviewStatusIcon } from "@/helper/reviewNotes.mjs";
+import { DAY_FIRST } from "@/utils/format";
 import ReviewAuthorActions from "./ReviewAuthorActions.vue";
 import "./review.css";
 
@@ -55,7 +56,7 @@ const statusLabel = (s) => REVIEW_STATUS_LABELS[s] || s || "";
 const when = (iso) => {
   try {
     return iso
-      ? new Date(iso).toLocaleDateString(undefined, {
+      ? new Date(iso).toLocaleDateString(DAY_FIRST, {
           day: "numeric",
           month: "short",
         })

@@ -10,6 +10,7 @@ import {
   REVIEW_TYPES,
 } from "@/composables/useReviewFeedback";
 import { reviewStatusIcon } from "@/helper/reviewNotes.mjs";
+import { DAY_FIRST } from "@/utils/format";
 import ReviewAuthorActions from "./ReviewAuthorActions.vue";
 import "./review.css";
 
@@ -45,7 +46,7 @@ function stateOf(n) {
 const when = (iso) => {
   if (!iso) return "";
   try {
-    return new Date(iso).toLocaleDateString(undefined, {
+    return new Date(iso).toLocaleDateString(DAY_FIRST, {
       day: "numeric",
       month: "short",
     });

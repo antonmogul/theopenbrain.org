@@ -140,8 +140,10 @@ const failedTestCount = computed(() => {
             Best: {{ bestScore }}%
           </div>
 
-          <!-- Reset button -->
+          <!-- Reset and Run only when there is a lab to run (OPENBRAIN-74:
+               the "isn't available" page offered both) -->
           <button
+            v-if="currentLab"
             @click="handleReset"
             :disabled="executing"
             class="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm font-medium transition-colors disabled:opacity-50"
@@ -163,6 +165,7 @@ const failedTestCount = computed(() => {
 
           <!-- Run button -->
           <button
+            v-if="currentLab"
             @click="handleRun"
             :disabled="executing || !userCode.trim()"
             class="px-4 py-2 bg-green-600 hover:bg-green-500 text-white text-sm font-medium transition-colors disabled:opacity-50 flex items-center gap-2"
@@ -442,5 +445,15 @@ const failedTestCount = computed(() => {
 <style scoped>
 .lab-view {
   font-family: "IBM Plex Sans", sans-serif;
+}
+
+/* Back, Reset, Solution, Run and the Output / Tests tabs were 23 to 30px
+   tall under a finger (OPENBRAIN-74). Desktop is unchanged. */
+@media (pointer: coarse) {
+  .lab-header button,
+  .tab-bar button {
+    min-width: 32px;
+    min-height: 32px;
+  }
 }
 </style>

@@ -1,6 +1,19 @@
 <script setup>
+/**
+ * The most highlighted passages, on the student dashboard.
+ *
+ * Each passage is a link to its place in the book (OPENBRAIN-74). It was a
+ * box with a click handler that scrolled to the paragraph: a keyboard could
+ * not reach it, and on the dashboard there is no paragraph to scroll to, so
+ * the click did nothing. A row that comes without its chapter is plain text.
+ */
 import { onMounted } from "vue";
-import { useTrendingHighlights } from "@/composables/useTrendingHighlights";
+import { RouterLink } from "vue-router";
+import {
+  trendingPassageChapter,
+  trendingPassageRoute,
+  useTrendingHighlights,
+} from "@/composables/useTrendingHighlights";
 
 const props = defineProps({
   limit: {
@@ -13,14 +26,13 @@ const {
   trending,
   loading,
   error,
-  fetchTrending,
-  scrollToHighlight,
+  fetchTrendingWithChapters,
   formatRelativeTime,
   truncateText,
 } = useTrendingHighlights({ limit: props.limit });
 
 onMounted(() => {
-  fetchTrending();
+  fetchTrendingWithChapters();
 });
 </script>
 
@@ -64,42 +76,50 @@ onMounted(() => {
     </div>
 
     <!-- Trending items -->
-    <div v-else class="trending-list">
-      <div
-        v-for="item in trending"
-        :key="item.id"
-        class="trending-item"
-        data-testid="trending-item"
-        @click="scrollToHighlight(item)"
-      >
-        <p class="item-text">"{{ truncateText(item.selected_text, 100) }}"</p>
-        <div class="item-meta">
-          <span class="highlight-count">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-              <circle cx="9" cy="7" r="4"></circle>
-              <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-            </svg>
-            {{ item.highlight_count }}
-            {{ item.highlight_count === 1 ? "person" : "people" }}
+    <ul v-else class="trending-list">
+      <li v-for="item in trending" :key="item.id">
+        <component
+          :is="trendingPassageRoute(item) ? RouterLink : 'div'"
+          :to="trendingPassageRoute(item) || undefined"
+          class="trending-item"
+          :class="{ 'is-link': trendingPassageRoute(item) }"
+          data-testid="trending-item"
+        >
+          <span class="item-text"
+            >"{{ truncateText(item.selected_text, 100) }}"</span
+          >
+          <span class="item-meta">
+            <span class="highlight-count">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+              </svg>
+              {{ item.highlight_count }}
+              {{ item.highlight_count === 1 ? "person" : "people" }}
+              <template v-if="trendingPassageChapter(item)">
+                · {{ trendingPassageChapter(item) }}
+              </template>
+            </span>
+            <span class="time-ago">
+              {{ formatRelativeTime(item.last_highlighted_at) }}
+            </span>
           </span>
-          <span class="time-ago">
-            {{ formatRelativeTime(item.last_highlighted_at) }}
-          </span>
-        </div>
-      </div>
-    </div>
+        </component>
+      </li>
+    </ul>
   </div>
 </template>
 
@@ -182,25 +202,39 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 0.3125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .trending-item {
+  display: block;
   padding: 0.546875rem;
   background: #fefce8;
   border: 1px solid #fef08a;
   border-radius: var(--radius-control);
-  cursor: pointer;
+  color: inherit;
+  text-decoration: none;
   transition: all 0.15s;
 }
 
-.trending-item:hover {
+/* Only a passage that goes somewhere looks and behaves like a control. */
+.trending-item.is-link:hover {
   background: #fef9c3;
   transform: translateX(2px);
 }
 
+.trending-item.is-link:focus-visible {
+  outline: 2px solid rgb(var(--color-ink));
+  outline-offset: 2px;
+}
+
+/* The type was 8.75px and 7.5px (sizes written for the old 10px root):
+   the dashboard's own sizes, from the tokens. */
 .item-text {
-  font-size: 0.546875rem;
-  color: rgb(var(--color-ink) / 0.8);
+  display: block;
+  font-size: var(--ui-size-13);
+  color: rgb(var(--color-ink));
   line-height: 1.5;
   margin: 0 0 0.3125rem 0;
   font-style: italic;
@@ -210,21 +244,27 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 0.46875rem;
+  gap: 0.75rem;
+  font-size: var(--ui-size-11);
+  line-height: 1.4;
   color: rgb(var(--color-mute));
 }
 
 .highlight-count {
   display: flex;
   align-items: center;
-  gap: 0.15625rem;
+  gap: 0.25rem;
+  min-width: 0;
 }
 
 .highlight-count svg {
+  flex: none;
   opacity: 0.7;
 }
 
+/* The time was the mute colour at 0.6: 2.39:1 on the pale yellow. */
 .time-ago {
-  color: rgb(var(--color-mute) / 0.6);
+  flex: none;
+  color: rgb(var(--color-mute));
 }
 </style>
