@@ -100,7 +100,10 @@ const editHref = (p) =>
 <template>
   <div class="widgets-section">
     <!-- Authors' widgets from Claude: upload, check, publish (OPENBRAIN-105) -->
-    <WidgetStudio class="section" />
+    <WidgetStudio
+      class="section"
+      :usage="usageLoading || usageError ? null : usage"
+    />
 
     <section class="section">
       <SectionHeader

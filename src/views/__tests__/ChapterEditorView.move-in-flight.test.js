@@ -49,6 +49,13 @@ function api() {
   ];
   held = new Promise((resolve) => (release = resolve));
   authedRequest.mockImplementation(async (path, init = {}) => {
+    // The database before the move functions are pushed (OPENBRAIN-71): the
+    // editor is told so and moves step by step, which is what is held here.
+    if (path.startsWith("rpc/")) {
+      const missing = new Error("API Error 404: no such function");
+      missing.status = 404;
+      throw missing;
+    }
     // Writes first: a section PATCH is also `sections?...`.
     if (init.method === "PATCH") {
       await held;
@@ -203,5 +210,55 @@ describe("ChapterEditorView: move arrows while a save is in flight", () => {
     ]);
     expect(disabledOf(sections, "Move section up")).toEqual([true, false]);
     expect(disabledOf(sections, "Move section down")).toEqual([false, true]);
+  });
+});
+
+// OPENBRAIN-71: with the move functions in the database a move is one call.
+describe("ChapterEditorView: a move through the database function", () => {
+  function withFunction(answer) {
+    const serve = authedRequest.getMockImplementation();
+    authedRequest.mockImplementation(async (path, init = {}) =>
+      path === "rpc/move_paragraph"
+        ? answer(JSON.parse(init.body))
+        : serve(path, init)
+    );
+  }
+
+  it("sends one request and shows the new order", async () => {
+    withFunction(({ p_id, p_other_id }) => {
+      const a = rows.find((r) => r.id === p_id);
+      const b = rows.find((r) => r.id === p_other_id);
+      [a.order_index, b.order_index] = [b.order_index, a.order_index];
+      return [structuredClone(a), structuredClone(b)];
+    });
+    await mountView();
+    await click(blocks()[0], "Move down");
+    await settle();
+    expect(orderPatches()).toHaveLength(0);
+    expect(wrapper.find(".ce-toast").text()).toContain("Moved down.");
+    expect(
+      wrapper
+        .findAllComponents({ name: "BlockPreview" })
+        .map((c) => c.props("paragraph").id)
+    ).toEqual(["b", "a", "c"]);
+  });
+
+  it("says so when the chapter changed somewhere else, and moves nothing", async () => {
+    withFunction(() => {
+      const stale = new Error("API Error 400");
+      stale.status = 400;
+      stale.response = '{"code":"P0001","message":"move_stale"}';
+      throw stale;
+    });
+    await mountView();
+    await click(blocks()[0], "Move down");
+    await settle();
+    expect(orderPatches()).toHaveLength(0);
+    const toast = wrapper.find(".ce-toast");
+    expect(toast.classes()).toContain("is-error");
+    expect(toast.text()).toMatch(
+      /changed somewhere else, so nothing was moved/
+    );
+    expect(rows.map((r) => r.order_index)).toEqual([0, 1, 2]);
   });
 });
