@@ -28,6 +28,24 @@ import { configureAuthMock } from "./mocks/auth";
 
 import "@/index.css";
 import { docsTheme } from "./theme";
+import { createApp, h } from "vue";
+import ConfirmHost from "@/components/dashboard/shared/ConfirmHost.vue";
+import NoticeHost from "@/components/dashboard/shared/NoticeHost.vue";
+import { answerConfirm } from "@/composables/useConfirm";
+import { dismissNotice } from "@/composables/useNotice";
+
+/*
+ * askToConfirm() and notify() draw through one ConfirmHost and one NoticeHost,
+ * which App.vue mounts in the app. Stories have no App.vue, so one small app
+ * beside the story root holds them for the whole catalog; without it a story's
+ * Delete button would get "no" for an answer and say nothing.
+ */
+if (!document.getElementById("ob-dialog-hosts")) {
+  const hosts = document.createElement("div");
+  hosts.id = "ob-dialog-hosts";
+  document.body.appendChild(hosts);
+  createApp({ render: () => [h(ConfirmHost), h(NoticeHost)] }).mount(hosts);
+}
 
 // CommentComp still reads its legacy Pinia store at module evaluation time,
 // before Storybook creates the Vue app. Activate the catalog Pinia here so
@@ -225,6 +243,10 @@ const withDesignTokens = (story, context) => {
 
 /** Reset data fixtures for every story so navigation cannot leak state. */
 const withDeterministicData = (story, context) => {
+  // A question or a notice left open by the last story does not follow the
+  // reader into this one.
+  answerConfirm(false);
+  dismissNotice();
   configureApiMock(context.parameters.api ?? {});
   configureFetchMock({
     ...(context.parameters.api ?? {}),
