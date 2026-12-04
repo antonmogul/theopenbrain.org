@@ -907,6 +907,71 @@ describe("useChapterEditor box placement (OPENBRAIN-70 A3, A4)", () => {
   });
 });
 
+describe("the chapter's own media (OPENBRAIN-71)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const bucket = "https://x.supabase.co/storage/v1/object/public/chapter-media";
+  const library = [
+    { id: "fig", media_type: "lottie", animation_key: "animationFig1" },
+    { id: "sec-fig", media_type: "video", video_file_url: "Glaucoma" },
+    { id: "inline", media_type: "image", image_file_url: "GABAergic" },
+    {
+      id: "card",
+      media_type: "image",
+      image_file_url: `${bucket}/modules/another/card.webp`,
+    },
+    {
+      id: "uploaded",
+      media_type: "image",
+      image_file_url: `${bucket}/modules/the-retina/9f.webp`,
+    },
+    {
+      id: "elsewhere",
+      media_type: "image",
+      image_file_url: `${bucket}/modules/stress/1c.webp`,
+    },
+    { id: "unused", media_type: "lottie", animation_key: "animationOther" },
+  ];
+
+  it("is what the chapter uses, and what was uploaded from it", async () => {
+    authedRequest.mockImplementation(async (path) => {
+      if (path.startsWith("modules?"))
+        return [{ id: "m1", slug: "the-retina", status: "draft" }];
+      if (path.startsWith("sections?"))
+        return [
+          {
+            id: "s1",
+            order_index: 0,
+            animation_id: "sec-fig",
+            box_card: { image: { src: library[3].image_file_url, alt: "" } },
+          },
+        ];
+      if (path.startsWith("animations?")) return library;
+      if (path.startsWith("paragraphs?section_id"))
+        return [
+          {
+            id: "a",
+            section_id: "s1",
+            order_index: 0,
+            animation_id: "fig",
+            content: {
+              blocks: [
+                { type: "text", content: "a" },
+                { type: "image", src: "GABAergic", alt: "" },
+              ],
+            },
+          },
+        ];
+      return [];
+    });
+    const ed = useChapterEditor("the-retina");
+    await ed.load();
+    expect([...ed.chapterMediaIds.value].sort()).toEqual(
+      ["card", "fig", "inline", "sec-fig", "uploaded"].sort()
+    );
+  });
+});
+
 describe("videos (OPENBRAIN-70 D2)", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -1149,71 +1214,6 @@ describe("a move that fails part-way (OPENBRAIN-67)", () => {
     t.failWrites(() => ++writes > 2); // parked, then the connection is gone
     await expect(ed.moveParagraph("a", 1)).rejects.toThrow(
       /Reload the page and check/
-    );
-  });
-});
-
-describe("the chapter's own media (OPENBRAIN-71)", () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  const bucket = "https://x.supabase.co/storage/v1/object/public/chapter-media";
-  const library = [
-    { id: "fig", media_type: "lottie", animation_key: "animationFig1" },
-    { id: "sec-fig", media_type: "video", video_file_url: "Glaucoma" },
-    { id: "inline", media_type: "image", image_file_url: "GABAergic" },
-    {
-      id: "card",
-      media_type: "image",
-      image_file_url: `${bucket}/modules/another/card.webp`,
-    },
-    {
-      id: "uploaded",
-      media_type: "image",
-      image_file_url: `${bucket}/modules/the-retina/9f.webp`,
-    },
-    {
-      id: "elsewhere",
-      media_type: "image",
-      image_file_url: `${bucket}/modules/stress/1c.webp`,
-    },
-    { id: "unused", media_type: "lottie", animation_key: "animationOther" },
-  ];
-
-  it("is what the chapter uses, and what was uploaded from it", async () => {
-    authedRequest.mockImplementation(async (path) => {
-      if (path.startsWith("modules?"))
-        return [{ id: "m1", slug: "the-retina", status: "draft" }];
-      if (path.startsWith("sections?"))
-        return [
-          {
-            id: "s1",
-            order_index: 0,
-            animation_id: "sec-fig",
-            box_card: { image: { src: library[3].image_file_url, alt: "" } },
-          },
-        ];
-      if (path.startsWith("animations?")) return library;
-      if (path.startsWith("paragraphs?section_id"))
-        return [
-          {
-            id: "a",
-            section_id: "s1",
-            order_index: 0,
-            animation_id: "fig",
-            content: {
-              blocks: [
-                { type: "text", content: "a" },
-                { type: "image", src: "GABAergic", alt: "" },
-              ],
-            },
-          },
-        ];
-      return [];
-    });
-    const ed = useChapterEditor("the-retina");
-    await ed.load();
-    expect([...ed.chapterMediaIds.value].sort()).toEqual(
-      ["card", "fig", "inline", "sec-fig", "uploaded"].sort()
     );
   });
 });

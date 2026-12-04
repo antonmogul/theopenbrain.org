@@ -11,7 +11,7 @@ import { normalizeBoxCard } from "@/helper/boxCard.mjs";
  * Edits go straight to the chapter (plan Phase 5 adds drafts). The page asks
  * creators to confirm before editing a published chapter.
  */
-import { computed, ref } from "vue";
+import { computed, getCurrentInstance, provide, ref } from "vue";
 import { authedRequest } from "@/services/api/client";
 import { withBlocks, withFigureHold } from "@/editor/editability.mjs";
 import { normalizeFigureHold } from "@/helper/historyFigureTiming";
@@ -96,6 +96,11 @@ export function useChapterEditor(slug) {
     }
     return ids;
   });
+  // Every media picker inside the editor opens on this chapter's media: the
+  // view's own and the ones in its panels (box cards, figure settings).
+  // Provided from here, when a component's setup calls this, so nothing has
+  // to pass it down.
+  if (getCurrentInstance()) provide("chapterMediaIds", chapterMediaIds);
 
   const paragraphsBySection = computed(() => {
     const map = new Map();
