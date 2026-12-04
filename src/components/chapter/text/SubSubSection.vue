@@ -68,7 +68,9 @@
               "
               :class="subSubParagraph.animation ? 'animationTrigger' : ''"
               :data-figure-hold="subSubParagraph.animation?.hold"
-              :data-figure-room="subSubParagraph.animation?.room"
+              :data-figure-room="
+                subSubParagraph.animation?.room ?? subSubParagraph.room
+              "
             >
               <!-- Inline editing for sub-sub-paragraph text -->
               <EditableBlock

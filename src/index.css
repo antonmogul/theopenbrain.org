@@ -393,11 +393,22 @@ input {
      (figureHold.mjs). The pane figure stays up through it (figureEnd
      measures the trigger's bottom) and the next figure's trigger moves
      down with it. Wide reader only: below 1024px the figure is in the
-     text. */
-  .chapter-reader .animationTrigger[data-figure-room="0.5"] {
+     text. A paragraph with no figure carries it too (OPENBRAIN-78): its
+     wrapper is an inline span, which takes no padding until it is a
+     block. */
+  .chapter-reader [data-figure-room]:not(.animationTrigger) {
+    display: block;
+  }
+  .chapter-reader .animationTrigger[data-figure-room="0.25"],
+  .chapter-reader [data-figure-room="0.25"]:not(.animationTrigger) {
+    padding-bottom: 25vh;
+  }
+  .chapter-reader .animationTrigger[data-figure-room="0.5"],
+  .chapter-reader [data-figure-room="0.5"]:not(.animationTrigger) {
     padding-bottom: 50vh;
   }
-  .chapter-reader .animationTrigger[data-figure-room="1"] {
+  .chapter-reader .animationTrigger[data-figure-room="1"],
+  .chapter-reader [data-figure-room="1"]:not(.animationTrigger) {
     padding-bottom: 100vh;
   }
 }
