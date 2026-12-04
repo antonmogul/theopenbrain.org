@@ -8,6 +8,7 @@ import {
   fitHeight,
   fitMessage,
   fitScale,
+  initialSelectOf,
   staticChecks,
   themeMessage,
   widgetSlug,
@@ -186,6 +187,118 @@ describe("buildWidgetDoc", () => {
       expect(setInfo).not.toHaveBeenCalled();
     }
   );
+});
+
+// OPENBRAIN-78: a figure's record says which state it opens in (the 2023
+// `set`); an uploaded widget hears it through the bridge and presses that
+// button itself, once.
+describe("the part a figure starts on", () => {
+  const states = ["Photoreceptors", "Horizontal cells", "Bipolar cells"];
+
+  it("names the record's starting state as a slug, or nothing", () => {
+    expect(initialSelectOf({ set: 2, states })).toBe("bipolar-cells");
+    expect(initialSelectOf({ set: 1, states })).toBe("horizontal-cells");
+    for (const record of [
+      null,
+      {},
+      { states },
+      { set: 2 },
+      { set: 9, states },
+      { set: "2", states },
+      { set: 0, states: [{ title: "Not a name" }] },
+      { set: 0, states: ['"><script>bad()</script>'.repeat(4)] },
+    ])
+      expect(initialSelectOf(record)).toBe("");
+  });
+
+  it("writes only a slug into the widget's document", () => {
+    const html = "<html><head></head></html>";
+    expect(buildWidgetDoc(html, { select: "bipolar-cells" })).toContain(
+      'window.__obSelect="bipolar-cells";'
+    );
+    for (const select of ["", 'x";alert(1);"', "Bipolar cells", "a".repeat(9)])
+      expect(
+        buildWidgetDoc(html, { select: `${select}</script>` })
+      ).not.toContain("__obSelect=");
+    expect(buildWidgetDoc(html)).not.toContain("__obSelect=");
+  });
+
+  const load = (select, widget) => {
+    const handlers = {};
+    const frameWindow = {
+      addEventListener: (name, handler) => (handlers[name] = handler),
+      tobWidget: widget,
+    };
+    const script = buildWidgetDoc("<p>widget</p>", { select }).match(
+      /<script>([\s\S]*?)<\/script>/
+    )[1];
+    new Function(
+      "window",
+      "document",
+      "parent",
+      "console",
+      "setInterval",
+      script
+    )(
+      frameWindow,
+      {
+        documentElement: document.createElement("html"),
+        body: document.createElement("body"),
+        addEventListener: vi.fn(),
+      },
+      { postMessage: vi.fn() },
+      { error: vi.fn() },
+      vi.fn()
+    );
+    handlers.load();
+    // Later reports never press it again: the reader may have cleared it.
+    handlers.message({ data: fitMessage(844) });
+    handlers.message({ data: themeMessage("perc", true) });
+  };
+  const picker = (mode = "single") => ({
+    mode,
+    items: [
+      { label: "Photoreceptors" },
+      { label: "Horizontal cells" },
+      { label: "<b>Bipolar</b> cells" },
+    ],
+  });
+
+  it("presses that button through the widget's own picker, once", () => {
+    const pick = vi.fn();
+    load("bipolar-cells", { pick, picked: -1, config: { picker: picker() } });
+    expect(pick).toHaveBeenCalledTimes(1);
+    expect(pick).toHaveBeenCalledWith(2);
+  });
+
+  it.each([
+    ["no part is asked for", "", { picked: -1, config: { picker: picker() } }],
+    [
+      "the reader's own choice is there",
+      "bipolar-cells",
+      { picked: 0, config: { picker: picker() } },
+    ],
+    [
+      "the picker shows and hides parts",
+      "bipolar-cells",
+      { picked: -1, config: { picker: picker("toggle") } },
+    ],
+    [
+      "the widget has no such part",
+      "amacrine-cells",
+      { picked: -1, config: { picker: picker() } },
+    ],
+    ["the widget has no picker", "bipolar-cells", { picked: -1, config: {} }],
+  ])("presses nothing when %s", (_name, select, widget) => {
+    const pick = vi.fn();
+    load(select, { ...widget, pick });
+    expect(pick).not.toHaveBeenCalled();
+  });
+
+  it("leaves a widget without the hook alone", () => {
+    expect(() => load("bipolar-cells", undefined)).not.toThrow();
+    expect(() => load("bipolar-cells", { config: {} })).not.toThrow();
+  });
 });
 
 // OPENBRAIN-192: a sandboxed frame only knows the device's motion setting,

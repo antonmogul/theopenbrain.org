@@ -22,7 +22,12 @@ import {
 } from "vue";
 import { useReaderEvents } from "@/composables/useReaderEvents";
 import { embedLoader, hasEmbed } from "@/widgets/embeds";
-import { WIDGET_FIT, WIDGET_PANE_GROUND } from "@/widgets/uploaded/widgetHost";
+import {
+  WIDGET_FIT,
+  WIDGET_PANE_GROUND,
+  WIDGET_SELECT,
+  initialSelectOf,
+} from "@/widgets/uploaded/widgetHost";
 import { railFigureLabel } from "@/helper/railFigure";
 import FigureHeading from "./FigureHeading.vue";
 
@@ -39,6 +44,11 @@ const stageHeight = ref(0);
 provide(WIDGET_FIT, stageHeight);
 const paneGround = ref(null);
 provide(WIDGET_PANE_GROUND, paneGround);
+// The state the figure's record starts in (OPENBRAIN-78).
+provide(
+  WIDGET_SELECT,
+  computed(() => initialSelectOf(props.animation))
+);
 
 let observer = null;
 let themeObserver = null;

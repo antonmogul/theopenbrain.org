@@ -35,6 +35,7 @@ import IllustrationPlaceholder from "@/components/chapter/Illus/IllustrationPlac
 import VideoEmbed from "@/components/chapter/text/VideoEmbed.vue";
 import FigureHeading from "./FigureHeading.vue";
 import { railFigureLabel } from "@/helper/railFigure";
+import { initialSelectOf } from "@/widgets/uploaded/widgetHost";
 
 const props = defineProps({
   // The figure's id, e.g. "animationEyeStructur" (the `para.animation.id`).
@@ -129,6 +130,7 @@ const posterSrc = computed(
       title: animation.title || '',
       kicker: animation.kicker || '',
       figureNumber: animation.figureNumber,
+      select: initialSelectOf(animation),
     }"
   />
   <!-- An image figure (or its placeholder): the pane's figure shell
