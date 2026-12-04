@@ -7,7 +7,7 @@
  * cards show.
  */
 import ViewStoryShell from "@/stories/ViewStoryShell.vue";
-import { apiFixtures } from "@/stories/openBrainFixtures";
+import { apiFixtures, moduleFixture } from "@/stories/openBrainFixtures";
 import ProfessorDashboardView from "../ProfessorDashboardView.vue";
 
 export default {
@@ -86,5 +86,58 @@ export const CourseDeleteFailed = {
     await press("Courses");
     await press("Delete");
     await press("Delete course");
+  },
+};
+
+// Tick the first chapter in the library.
+async function tickFirstChapter() {
+  await settle();
+  document.querySelector('.mod-check input[type="checkbox"]')?.click();
+  await settle();
+}
+
+/**
+ * Content Library → Add to course (OPENBRAIN-73): one line says what was
+ * added. The button used to throw before it sent anything.
+ */
+export const ChapterAddedToCourse = {
+  play: async () => {
+    await press("Content Library");
+    await tickFirstChapter();
+    await press("Add to course");
+  },
+};
+
+/**
+ * The chapter is already in the course: the page says so. It used to be a
+ * browser box with the database's "409" in it.
+ */
+export const ChapterAlreadyInCourse = {
+  parameters: {
+    // The "modules?" fixture also answers "course_modules?…" (fixtures match
+    // by substring, first key wins), so this one key tells the two apart.
+    api: {
+      ...apiFixtures,
+      "modules?": (endpoint) =>
+        endpoint.startsWith("course_modules?")
+          ? [{ module_id: moduleFixture.id, order_index: 0 }]
+          : [moduleFixture],
+    },
+  },
+  play: async () => {
+    await press("Content Library");
+    await tickFirstChapter();
+    await press("Add to course");
+  },
+};
+
+/**
+ * Assessments → Delete (OPENBRAIN-73): the dashboard's own dialog, which
+ * says that students' attempts and scores go with the quiz.
+ */
+export const QuizDeleteDialog = {
+  play: async () => {
+    await press("Assessments");
+    await press("Delete");
   },
 };

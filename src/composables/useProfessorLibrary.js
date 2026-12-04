@@ -2,6 +2,47 @@ import { ref } from "vue";
 import { authedRequest as supabaseRest } from "@/services/api/client";
 import { couldntLoad } from "@/composables/withAsyncState";
 
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const quoted = (titles) => titles.map((t) => `“${t}”`);
+const listed = (items) =>
+  items.length < 2
+    ? items.join("")
+    : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+
+/** The database refused a row because that chapter is already in the course. */
+const isAlreadyInCourse = (err) =>
+  err?.status === 409 ||
+  /23505|course_modules_course_id_module_id_key/.test(
+    String(err?.response || err?.message || "")
+  );
+
+/**
+ * What the library says after "Add to course" (OPENBRAIN-73, P4). A chapter
+ * that was already in the course used to be a raw "409" in a browser box.
+ * @param {string[]} added - titles of the chapters added
+ * @param {string[]} already - titles of the chapters that were already there
+ * @param {string} course - the course's title
+ */
+export function addedToCourseMessage(added, already, course) {
+  const to = course ? `“${course}”` : "the course";
+  const parts = [];
+  if (added.length)
+    parts.push(
+      added.length <= 2
+        ? `Added ${listed(quoted(added))} to ${to}.`
+        : `Added ${plural(added.length, "chapter")} to ${to}.`
+    );
+  if (already.length) {
+    const where = added.length ? "it" : to;
+    parts.push(
+      already.length <= 2
+        ? `${listed(quoted(already))} ${already.length === 1 ? "was" : "were"} already in ${where}.`
+        : `${plural(already.length, "chapter")} were already in ${where}.`
+    );
+  }
+  return parts.join(" ");
+}
+
 /**
  * Professor-dashboard "Content Library" section: the published module catalog,
  * lazy per-module section expansion, module multi-selection, and adding selected
@@ -23,6 +64,11 @@ export function useProfessorLibrary(refetchCourses = () => Promise.resolve()) {
   const modulesLoading = ref(false);
   const modulesError = ref(null);
   const selectedModules = ref([]);
+  // "Add to course" that failed, in plain words (role="alert"), and what it
+  // did when it worked (role="status"). No browser boxes (OPENBRAIN-73).
+  const libraryNotice = ref("");
+  const libraryDone = ref("");
+  const libraryBusy = ref(false);
   const expandedModuleId = ref(null);
   const moduleSections = ref([]);
 
@@ -75,37 +121,91 @@ export function useProfessorLibrary(refetchCourses = () => Promise.resolve()) {
     }
   }
 
-  async function addModulesToCourse(courseId) {
+  /**
+   * Add the ticked chapters to a course. A chapter that is already in the
+   * course is skipped and named, not an error; the rest are still added.
+   * @param {string} courseId
+   * @param {string} [courseTitle] - for the line that says what happened
+   * @returns {Promise<boolean>} whether it finished
+   */
+  async function addModulesToCourse(courseId, courseTitle = "") {
+    libraryNotice.value = "";
+    libraryDone.value = "";
     if (selectedModules.value.length === 0) {
-      alert("Please select at least one module");
-      return;
+      libraryNotice.value = "Tick at least one chapter to add.";
+      return false;
+    }
+    if (!courseId) {
+      libraryNotice.value = "Choose the course to add them to.";
+      return false;
     }
 
+    const titleOf = (id) =>
+      modules.value.find((m) => m.id === id)?.title || "A chapter";
+    const added = [];
+    const already = [];
+    libraryBusy.value = true;
     try {
-      // Get existing course modules to determine order
+      // What the course already has: to skip those, and to number the rest.
       const existing = await supabaseRest(
-        `course_modules?course_id=eq.${courseId}&select=order_index&order=order_index.desc&limit=1`
+        `course_modules?course_id=eq.${courseId}&select=module_id,order_index&order=order_index.desc`
       );
+      const inCourse = new Set(existing.map((row) => row.module_id));
       let nextOrder = existing.length > 0 ? existing[0].order_index + 1 : 0;
 
-      for (const moduleId of selectedModules.value) {
-        await supabaseRest("course_modules", {
-          method: "POST",
-          body: JSON.stringify({
-            course_id: courseId,
-            module_id: moduleId,
-            order_index: nextOrder++,
-            is_required: true,
-          }),
-        });
+      for (const moduleId of [...selectedModules.value]) {
+        if (inCourse.has(moduleId)) {
+          already.push(moduleId);
+          continue;
+        }
+        try {
+          await supabaseRest("course_modules", {
+            method: "POST",
+            body: JSON.stringify({
+              course_id: courseId,
+              module_id: moduleId,
+              order_index: nextOrder,
+              is_required: true,
+            }),
+          });
+          nextOrder++;
+          added.push(moduleId);
+        } catch (err) {
+          // Added from another tab since the list was read.
+          if (!isAlreadyInCourse(err)) throw err;
+          already.push(moduleId);
+        }
       }
 
       selectedModules.value = [];
-      await refetchCourses();
-      alert("Modules added to course successfully!");
+      if (added.length) await refetchCourses();
+      libraryDone.value = addedToCourseMessage(
+        added.map(titleOf),
+        already.map(titleOf),
+        courseTitle
+      );
+      return true;
     } catch (err) {
       console.error("Error adding modules:", err);
-      alert("Failed to add modules: " + err.message);
+      // What was not added stays ticked, so it can be tried again.
+      const done = new Set([...added, ...already]);
+      selectedModules.value = selectedModules.value.filter(
+        (id) => !done.has(id)
+      );
+      const refused =
+        err?.status === 401 ||
+        err?.status === 403 ||
+        /42501/.test(String(err?.response || ""));
+      const why = refused
+        ? "The database didn't allow it. Check you are still signed in as this course's professor."
+        : "Try again.";
+      libraryNotice.value = added.length
+        ? `${plural(added.length, "chapter")} added, then it stopped. The rest are still ticked. ${why}`
+        : `The chapters weren't added. ${why}`;
+      if (added.length) await refetchCourses();
+      return false;
+    } finally {
+      libraryBusy.value = false;
     }
   }
 
@@ -115,6 +215,9 @@ export function useProfessorLibrary(refetchCourses = () => Promise.resolve()) {
     modulesLoading,
     modulesError,
     selectedModules,
+    libraryNotice,
+    libraryDone,
+    libraryBusy,
     expandedModuleId,
     moduleSections,
     // fetch

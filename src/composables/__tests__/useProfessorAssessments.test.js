@@ -132,7 +132,12 @@ describe("useProfessorAssessments", () => {
     authedRequest.mockResolvedValue([]);
     const { openAssessmentEditor, assessmentForm, saveAssessment } =
       useProfessorAssessments(profile, courses);
-    openAssessmentEditor({ id: "q9", title: "X", max_attempts: 1 });
+    openAssessmentEditor({
+      id: "q9",
+      title: "X",
+      course_id: "course-1",
+      max_attempts: 1,
+    });
     assessmentForm.value.title = "Renamed";
 
     await saveAssessment();
@@ -148,29 +153,126 @@ describe("useProfessorAssessments", () => {
     expect(body.allow_multiple_attempts).toBe(false);
   });
 
-  it("deleteAssessment aborts when confirm is declined", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(false);
-    const { deleteAssessment } = useProfessorAssessments(profile, courses);
+  describe("saving a quiz (OPENBRAIN-73)", () => {
+    it("asks for a title in the page and sends nothing", async () => {
+      const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+      const { openAssessmentEditor, saveAssessment, assessmentNotice } =
+        useProfessorAssessments(profile, courses);
+      openAssessmentEditor();
 
-    await deleteAssessment("q1");
+      expect(await saveAssessment()).toBe(false);
 
-    expect(authedRequest).not.toHaveBeenCalled();
+      expect(assessmentNotice.value).toBe("Give the quiz a title.");
+      expect(authedRequest).not.toHaveBeenCalled();
+      expect(alert).not.toHaveBeenCalled();
+    });
+
+    it("asks for a course when the professor has none", async () => {
+      courses.value = [];
+      const {
+        openAssessmentEditor,
+        assessmentForm,
+        saveAssessment,
+        assessmentNotice,
+      } = useProfessorAssessments(profile, courses);
+      openAssessmentEditor();
+      assessmentForm.value.title = "Quiz 1";
+
+      expect(await saveAssessment()).toBe(false);
+
+      expect(assessmentNotice.value).toBe(
+        "Choose the course this quiz belongs to."
+      );
+      expect(authedRequest).not.toHaveBeenCalled();
+    });
+
+    it("keeps the form open and says so in plain words when the save fails", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+      authedRequest.mockRejectedValue(
+        Object.assign(new Error('API Error 500: {"message":"x"}'), {
+          status: 500,
+        })
+      );
+      const {
+        openAssessmentEditor,
+        assessmentForm,
+        saveAssessment,
+        assessmentNotice,
+        assessmentBusy,
+        showAssessmentEditor,
+      } = useProfessorAssessments(profile, courses);
+      openAssessmentEditor();
+      assessmentForm.value.title = "Quiz 1";
+
+      expect(await saveAssessment()).toBe(false);
+
+      expect(assessmentNotice.value).toBe("The quiz didn't save. Try again.");
+      expect(showAssessmentEditor.value).toBe(true);
+      expect(assessmentForm.value.title).toBe("Quiz 1");
+      expect(assessmentBusy.value).toBe(false);
+      expect(alert).not.toHaveBeenCalled();
+    });
   });
 
-  it("deleteAssessment removes questions, attempts, and quiz in order", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
-    authedRequest.mockResolvedValue([]);
-    const { deleteAssessment } = useProfessorAssessments(profile, courses);
+  describe("deleting a quiz (OPENBRAIN-73)", () => {
+    const deletes = () =>
+      authedRequest.mock.calls.filter((c) => c[1]?.method === "DELETE");
 
-    await deleteAssessment("q1");
+    it("is one request for the quiz row, with no browser box", async () => {
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      authedRequest.mockImplementation((endpoint, options) =>
+        Promise.resolve(options?.method === "DELETE" ? [{ id: "q1" }] : [])
+      );
+      const { deleteAssessment, assessmentDone, assessmentNotice } =
+        useProfessorAssessments(profile, courses);
 
-    const deletes = authedRequest.mock.calls.filter(
-      (c) => c[1]?.method === "DELETE"
-    );
-    expect(deletes.map((c) => c[0])).toEqual([
-      "quiz_questions?quiz_id=eq.q1",
-      "quiz_attempts?quiz_id=eq.q1",
-      "quizzes?id=eq.q1",
-    ]);
+      expect(await deleteAssessment({ id: "q1", title: "Week 3 quiz" })).toBe(
+        true
+      );
+
+      // The database's cascade takes the questions, attempts and answers,
+      // so nothing is left half deleted.
+      expect(deletes().map((c) => c[0])).toEqual(["quizzes?id=eq.q1"]);
+      expect(deletes()[0][1].headers.Prefer).toBe("return=representation");
+      expect(assessmentDone.value).toBe("“Week 3 quiz” was deleted.");
+      expect(assessmentNotice.value).toBe("");
+      expect(confirm).not.toHaveBeenCalled();
+    });
+
+    it("says nothing was removed when the database deletes no row", async () => {
+      authedRequest.mockResolvedValue([]);
+      const { deleteAssessment, assessmentDone, assessmentNotice } =
+        useProfessorAssessments(profile, courses);
+
+      expect(await deleteAssessment({ id: "q1", title: "Week 3 quiz" })).toBe(
+        false
+      );
+
+      expect(assessmentNotice.value).toBe(
+        "That quiz is already gone, or it isn't yours to delete."
+      );
+      expect(assessmentDone.value).toBe("");
+    });
+
+    it("says nothing was removed when the request fails", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+      authedRequest.mockRejectedValue(
+        Object.assign(new Error("API Error 500"), { status: 500 })
+      );
+      const { deleteAssessment, assessmentNotice, assessmentBusy } =
+        useProfessorAssessments(profile, courses);
+
+      expect(await deleteAssessment({ id: "q1", title: "Week 3 quiz" })).toBe(
+        false
+      );
+
+      expect(assessmentNotice.value).toBe(
+        "The quiz wasn't deleted. Nothing was removed. Try again."
+      );
+      expect(assessmentBusy.value).toBe(false);
+      expect(alert).not.toHaveBeenCalled();
+    });
   });
 });
