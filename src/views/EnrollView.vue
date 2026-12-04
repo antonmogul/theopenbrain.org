@@ -91,7 +91,7 @@ onMounted(() => {
       <!-- Loading -->
       <div v-if="loading" class="loading-state">
         <div class="spinner"></div>
-        <p>Loading course information...</p>
+        <p>Loading the course…</p>
       </div>
 
       <!-- Error -->
@@ -111,7 +111,9 @@ onMounted(() => {
         </svg>
         <h2>Something went wrong</h2>
         <p>{{ error }}</p>
-        <button @click="router.push('/')" class="secondary-btn">Go Home</button>
+        <button @click="router.push('/')" class="secondary-btn">
+          Go to the home page
+        </button>
       </div>
 
       <!-- Course Info -->
@@ -181,7 +183,7 @@ onMounted(() => {
 
           <div class="enrollment-actions">
             <button @click="enroll" :disabled="enrolling" class="enroll-btn">
-              {{ enrolling ? "Enrolling..." : "Enroll Now" }}
+              {{ enrolling ? "Enrolling…" : "Enrol" }}
             </button>
             <button @click="router.push('/')" class="secondary-btn">
               Cancel

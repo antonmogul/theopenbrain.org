@@ -109,3 +109,12 @@ export function highlightQuote(highlight, max = 80) {
   if (!text) return "";
   return `“${text.slice(0, max)}${text.length > max ? "…" : ""}”`;
 }
+
+/**
+ * A count with its noun: "1 student", "3 students", "0 chapters". Pass
+ * `many` when the plural is not the singular plus "s".
+ */
+export function countOf(n, one, many = `${one}s`) {
+  const number = Number(n) || 0;
+  return `${number} ${number === 1 ? one : many}`;
+}

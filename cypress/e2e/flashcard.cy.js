@@ -428,7 +428,7 @@ describe("Flashcard Flow", () => {
 
       // Session complete screen should show
       cy.get('[data-testid="flashcard-stats"]').should("be.visible");
-      cy.contains("Session Complete").should("be.visible");
+      cy.contains("Session complete").should("be.visible");
     });
 
     it("displays session stats correctly", () => {
@@ -615,7 +615,7 @@ describe("Flashcard Flow", () => {
       cy.get(".exit-btn").click();
 
       // Click continue studying
-      cy.contains("Continue Studying").click();
+      cy.contains("Keep studying").click();
 
       // Modal should close, still on flashcards
       cy.contains("End Study Session?").should("not.exist");
@@ -640,7 +640,7 @@ describe("Flashcard Flow", () => {
       cy.get(".exit-btn").click();
 
       // Click end session
-      cy.contains("End Session").click();
+      cy.contains("End session").click();
 
       cy.wait("@updateSession");
 
@@ -679,7 +679,7 @@ describe("Flashcard Flow", () => {
 
       // Empty state should show
       cy.contains("No Flashcards Available").should("be.visible");
-      cy.contains("Go Back").should("be.visible");
+      cy.contains("Go back").should("be.visible");
     });
   });
 

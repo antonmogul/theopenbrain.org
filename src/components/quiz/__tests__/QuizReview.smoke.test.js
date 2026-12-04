@@ -22,7 +22,7 @@ describe("QuizReview (render smoke)", () => {
 
   it("renders a question per item and the header", () => {
     const w = mount(QuizReview, { props: { questions, answers } });
-    expect(w.text()).toContain("Review Your Answers");
+    expect(w.text()).toContain("Review your answers");
     expect(w.findAllComponents({ name: "QuizQuestion" })).toHaveLength(2);
   });
 
@@ -39,13 +39,13 @@ describe("QuizReview (render smoke)", () => {
 
   it("emits retry and exit from the action buttons", async () => {
     const w = mount(QuizReview, { props: { questions, answers } });
-    const retry = w.findAll("button").find((b) => b.text() === "Try Again");
+    const retry = w.findAll("button").find((b) => b.text() === "Try again");
     await retry.trigger("click");
     expect(w.emitted("retry")).toBeTruthy();
 
     const cont = w
       .findAll("button")
-      .find((b) => b.text() === "Continue Learning");
+      .find((b) => b.text() === "Back to my dashboard");
     await cont.trigger("click");
     expect(w.emitted("exit")).toBeTruthy();
   });

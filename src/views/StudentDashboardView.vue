@@ -14,7 +14,7 @@ import { useQuizzes } from "@/composables/useQuizzes";
 import { useFlashcards } from "@/composables/useFlashcards";
 import { useStudentStore } from "@/stores/student";
 import { useHomeRoute } from "@/composables/useHomeRoute";
-import { relativeShort as formatRelativeDate } from "@/utils/format";
+import { countOf, relativeShort as formatRelativeDate } from "@/utils/format";
 
 // Shared library
 import {
@@ -95,14 +95,14 @@ const recentNotes = ref([]);
 // who are enrolled in one.
 const navItems = computed(() => [
   { id: "dashboard", label: "Dashboard", icon: "grid" },
-  { id: "chapters", label: "My Chapters", icon: "book" },
+  { id: "chapters", label: "My chapters", icon: "book" },
   ...(courses.value.length
-    ? [{ id: "courses", label: "My Courses", icon: "book" }]
+    ? [{ id: "courses", label: "My courses", icon: "book" }]
     : []),
   { id: "quizzes", label: "Quizzes", icon: "quiz" },
   { id: "flashcards", label: "Flashcards", icon: "flashcard" },
-  { id: "highlights", label: "My Highlights", icon: "highlight" },
-  { id: "notes", label: "My Notes", icon: "notes" },
+  { id: "highlights", label: "My highlights", icon: "highlight" },
+  { id: "notes", label: "My notes", icon: "notes" },
   { id: "progress", label: "Progress", icon: "progress" },
   { id: "settings", label: "Settings", icon: "settings" },
 ]);
@@ -279,7 +279,7 @@ function formatScore(score, total) {
               v-for="quiz in availableQuizzes.slice(0, 3)"
               :key="quiz.id"
               :label="quiz.title"
-              :hint="`${quiz.question_count} questions`"
+              :hint="countOf(quiz.question_count, 'question')"
               interactive
               @click="startQuiz(quiz.id)"
             >
@@ -299,7 +299,8 @@ function formatScore(score, total) {
             >
           </div>
           <div v-if="dueCardsCount > 0" class="due-banner">
-            <strong>{{ dueCardsCount }}</strong> cards due for review
+            <strong>{{ dueCardsCount }}</strong>
+            {{ dueCardsCount === 1 ? "card" : "cards" }} due for review
           </div>
           <LoadingState
             v-if="flashcardsLoading"
@@ -315,7 +316,7 @@ function formatScore(score, total) {
               v-for="deck in flashcardDecks.slice(0, 3)"
               :key="deck.module_id"
               :label="deck.module_title"
-              :hint="`${deck.card_count} cards`"
+              :hint="countOf(deck.card_count, 'card')"
               interactive
               @click="startFlashcards(deck.module_id)"
             >
@@ -378,7 +379,7 @@ function formatScore(score, total) {
       <EmptyState
         v-else-if="courses.length === 0"
         title="No courses yet"
-        message="Ask your professor for an enrollment link to get started."
+        message="Ask your professor for the course's enrolment link."
         action-label="Browse the book"
         @action="router.push(homeRoute)"
       />
@@ -436,9 +437,13 @@ function formatScore(score, total) {
 
     <!-- FLASHCARDS -->
     <section v-else-if="activeSection === 'flashcards'" class="section">
-      <SectionHeader eyebrow="04 · Flashcards" title="Spaced repetition" />
+      <SectionHeader
+        eyebrow="04 · Flashcards"
+        title="Practise with flashcards"
+      />
       <div v-if="dueCardsCount > 0" class="due-banner big">
-        You have <strong>{{ dueCardsCount }}</strong> cards due for review.
+        You have <strong>{{ dueCardsCount }}</strong>
+        {{ dueCardsCount === 1 ? "card" : "cards" }} due for review.
       </div>
       <LoadingState v-if="flashcardsLoading" message="Loading decks…" />
       <EmptyState
@@ -489,7 +494,7 @@ function formatScore(score, total) {
 
     <!-- NOTES -->
     <section v-else-if="activeSection === 'notes'" class="section">
-      <SectionHeader eyebrow="06 · Notes" title="Your annotations" />
+      <SectionHeader eyebrow="06 · Notes" title="Your notes" />
       <EmptyState
         v-if="recentNotes.length === 0"
         title="No notes yet"
@@ -508,7 +513,7 @@ function formatScore(score, total) {
 
     <!-- PROGRESS -->
     <section v-else-if="activeSection === 'progress'" class="section">
-      <SectionHeader eyebrow="07 · Progress" title="Your reading footprint" />
+      <SectionHeader eyebrow="07 · Progress" title="How far you've read" />
       <StudyStats :stats="studentStore.studyStats" />
       <BaseCard class="mt-6">
         <h3 class="card-title">Reading progress by chapter</h3>

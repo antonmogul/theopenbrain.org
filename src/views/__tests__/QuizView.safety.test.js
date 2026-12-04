@@ -337,7 +337,7 @@ describe("QuizView", () => {
 
       await wrapper.get('[data-testid="review-btn"]').trigger("click");
       expect(wrapper.findComponent(QuizReview).text()).not.toContain(
-        "Try Again"
+        "Try again"
       );
       // And the review's own retry event does nothing.
       wrapper.findComponent(QuizReview).vm.$emit("retry");
@@ -417,7 +417,7 @@ describe("QuizView", () => {
     });
   });
 
-  it("keeps Try Again, and reads no attempts, for a quiz that allows more", async () => {
+  it("keeps Try again, and reads no attempts, for a quiz that allows more", async () => {
     serve({ quiz: { ...QUIZ, allow_multiple_attempts: true } });
     const wrapper = await openQuiz();
     expect(wrapper.find('[data-testid="quiz-once"]').exists()).toBe(false);

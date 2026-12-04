@@ -98,7 +98,7 @@ const formatDate = (dateString) => shortDate(dateString, { withYear: true });
 
     <!-- Empty state -->
     <div v-else class="modules-empty">
-      <p>No modules available yet</p>
+      <p>No chapters in this course yet</p>
     </div>
 
     <!-- Footer -->
