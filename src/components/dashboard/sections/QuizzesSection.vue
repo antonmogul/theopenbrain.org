@@ -2,7 +2,7 @@
 // Creator-dashboard "Quizzes" section (#11 split). Presentational: parent owns
 // the useDashboardQuizzes instance. Quiz editor + nested question editor live
 // here; their two-way form state comes in via defineModel.
-import { ref } from "vue";
+import { nextTick, ref, watch } from "vue";
 import {
   SectionHeader,
   BaseCard,
@@ -17,7 +17,7 @@ import {
 } from "@/components/dashboard/shared";
 import { attemptPercent, questionTypeLabel } from "@/utils/quizLabels";
 
-defineProps({
+const props = defineProps({
   quizzes: { type: Array, default: () => [] },
   quizzesLoading: { type: Boolean, default: false },
   quizzesError: { type: [String, null], default: null },
@@ -55,6 +55,20 @@ const emit = defineEmits([
   "delete-question",
 ]);
 
+// A notice must be seen: it can appear far from the button that caused it
+// (a question deleted at the foot of a long quiz), so bring it into view.
+const root = ref(null);
+watch(
+  () => props.notice,
+  async (text) => {
+    if (!text) return;
+    await nextTick();
+    root.value
+      ?.querySelector?.(".section-notice")
+      ?.scrollIntoView?.({ block: "nearest" });
+  }
+);
+
 // Deleting asks first, in the dashboard's own dialog (it was a browser
 // confirm). A quiz takes its questions and its students' results with it.
 const pendingDelete = ref(null); // { kind: "quiz" | "question", id, title }
@@ -67,7 +81,7 @@ function confirmDelete() {
 </script>
 
 <template>
-  <section class="section">
+  <section ref="root" class="section">
     <SectionHeader eyebrow="06 · Quizzes" title="Quizzes">
       <template #actions>
         <Button
@@ -80,7 +94,12 @@ function confirmDelete() {
       </template>
     </SectionHeader>
 
-    <p v-if="notice && !showQuestionEditor" class="section-notice" role="alert">
+    <!-- With the editor open the notice sits by its Save button instead. -->
+    <p
+      v-if="notice && !showQuizEditor && !showQuestionEditor"
+      class="section-notice"
+      role="alert"
+    >
       {{ notice }}
     </p>
 
@@ -176,6 +195,13 @@ function confirmDelete() {
           <input type="checkbox" v-model="quizForm.show_correct_answers" />
           <span>Show correct answers after submission</span>
         </label>
+        <p
+          v-if="notice && !showQuestionEditor"
+          class="section-notice"
+          role="alert"
+        >
+          {{ notice }}
+        </p>
         <div class="form-actions">
           <Button variant="ghost" size="sm" @click="$emit('close-quiz')"
             >Cancel</Button
@@ -483,5 +509,9 @@ function confirmDelete() {
   background: rgb(var(--color-warn) / 0.14);
   padding: 8px 12px;
   border-radius: var(--radius-control);
+}
+/* Brought into view when it appears: not flush against the screen's edge. */
+.section-notice {
+  scroll-margin-block: 1rem;
 }
 </style>
