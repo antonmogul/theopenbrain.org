@@ -6,8 +6,10 @@
 // student who comes twice keeps two sets of notes.
 //
 // From the day of its first lecture the deck is locked (OPENBRAIN-65), so a
-// lecture always shows what was taught. The dialog says so before a lecture
-// dated today or earlier is made; a locked deck still takes more lectures.
+// lecture always shows what was taught. That can't be undone, so a new
+// lecture's date starts at the next weekday, never today, and a lecture
+// dated today or earlier is made only after a confirmation that says what
+// it locks (OPENBRAIN-73). A locked deck still takes more lectures.
 //
 // A held lecture (dated today or earlier) is permanent: students' notes
 // belong to it, so it has no Delete, and the database refuses one anyway
@@ -26,9 +28,10 @@ import {
 import {
   HELD_LECTURE_MESSAGE,
   formatLectureDate,
+  heldUntilIso,
   lectureHeld,
   lectureUrl,
-  todayIso,
+  nextWeekdayIso,
   useLectureSessions,
 } from "@/composables/useLectureSessions";
 import { useDialogFocus } from "./editorA11y.js";
@@ -56,19 +59,22 @@ const unpublishedChanges = computed(
 );
 
 const title = ref("");
-const heldOn = ref(todayIso());
+const heldOn = ref(nextWeekdayIso());
 const titleInput = ref(null);
 const doneButton = ref(null);
 const copiedId = ref(null);
 const deleting = ref(null);
+// The lecture waiting for a yes: { title, heldOn, locks }.
+const confirming = ref(null);
 
 watch(
   () => props.open,
   (open) => {
     if (!open) return;
     title.value = props.deck.published_title || props.deck.title || "";
-    heldOn.value = todayIso();
+    heldOn.value = nextWeekdayIso();
     copiedId.value = null;
+    confirming.value = null;
     api.load(props.deck.id);
   },
   { immediate: true }
@@ -78,7 +84,7 @@ watch(
 // opened, or a lecture made here since that has already been held.
 const taughtOn = computed(() => {
   if (props.lockedOn) return props.lockedOn;
-  const today = todayIso();
+  const today = heldUntilIso();
   const held = sessions.value
     .map((s) => String(s.held_on || "").slice(0, 10))
     .filter((day) => day && day <= today)
@@ -102,14 +108,29 @@ const canCreate = computed(
     /^\d{4}-\d{2}-\d{2}$/.test(heldOn.value)
 );
 
-async function create() {
+// A lecture dated today or earlier is asked about first: it can't be taken
+// back, and the first one locks the deck.
+function create() {
   if (!canCreate.value) return;
+  const lecture = { title: title.value.trim(), heldOn: heldOn.value };
+  if (!heldAtOnce.value) return make(lecture);
+  confirming.value = { ...lecture, locks: locksDeck.value };
+}
+
+async function make({ title: lectureTitle, heldOn: day }) {
   const row = await api.create({
     deckId: props.deck.id,
-    title: title.value.trim(),
-    heldOn: heldOn.value,
+    title: lectureTitle,
+    heldOn: day,
   });
   if (row) copiedId.value = null;
+}
+
+async function confirmCreate() {
+  const lecture = confirming.value;
+  if (!lecture || busy.value) return;
+  await make(lecture);
+  confirming.value = null;
 }
 
 async function copy(session, event) {
@@ -142,7 +163,7 @@ useDialogFocus(
     :model-value="open"
     title="Lectures"
     size="lg"
-    :close-on-escape="!deleting"
+    :close-on-escape="!deleting && !confirming"
     @update:model-value="(v) => !v && emit('close')"
     @close="emit('close')"
   >
@@ -216,7 +237,7 @@ useDialogFocus(
         >
           This date is today or earlier, so creating the lecture locks the deck:
           its slides can't be edited, published or deleted after that, and the
-          lecture itself can't be deleted or moved.
+          lecture itself can't be deleted or moved. You'll be asked to confirm.
         </p>
         <p
           v-else-if="published && heldAtOnce"
@@ -318,6 +339,34 @@ useDialogFocus(
     The link stops working, and any notes students have already taken on
     {{ deleting?.title }} ({{ formatLectureDate(deleting?.held_on) }}) are
     deleted with it, in the chapter too. This can't be undone.
+  </ConfirmDialog>
+
+  <ConfirmDialog
+    :model-value="!!confirming"
+    :title="
+      confirming?.locks
+        ? 'Lock this deck?'
+        : 'Create a lecture you can\'t delete?'
+    "
+    :confirm-label="
+      confirming?.locks ? 'Create lecture and lock deck' : 'Create lecture'
+    "
+    variant="danger"
+    :loading="busy"
+    @confirm="confirmCreate"
+    @cancel="confirming = null"
+  >
+    <template v-if="confirming?.locks">
+      {{ formatLectureDate(confirming.heldOn) }} is today or earlier. This locks
+      the deck and can't be undone: its slides can't be edited, published or
+      deleted after that, and the lecture itself can't be deleted or moved. To
+      change the slides later you would duplicate the deck.
+    </template>
+    <template v-else>
+      {{ formatLectureDate(confirming?.heldOn) }} is today or earlier, so the
+      lecture counts as held as soon as it is made. It can't be deleted or moved
+      after that. This can't be undone.
+    </template>
   </ConfirmDialog>
 </template>
 
