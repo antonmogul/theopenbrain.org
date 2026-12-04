@@ -14,6 +14,13 @@
  * (BreakoutBox's CSS already drops the pause) and the page does not drive
  * the track: it is a plain horizontal scroller with Previous and Next.
  *
+ * Rests (OPENBRAIN-79). A part that is a full screen (an interactive,
+ * [data-rail-screen]) holds the pinned track for a moment once it fills
+ * the view: `travel` (railTravel) is the page-to-track mapping with those
+ * rests in it, used by everything that maps one to the other, and the
+ * pause spacer is longer by what they take (`rest`). A box with no such
+ * part has no `travel` and moves a pixel for a pixel, as before.
+ *
  * "swipe" (below it): the page never drives the track and the track never
  * moves the page. It is a native swipe with scroll snapping, a page at a
  * time; this only sizes the columns, counts the pages (BreakoutBox draws a
@@ -32,6 +39,8 @@ import { computed, nextTick, onBeforeUnmount, ref, toValue, watch } from "vue";
 import { CARD_READ, CARD_SCREENS } from "@/helper/boxTitleCard";
 import { followBoxMotion } from "@/helper/boxCard.mjs";
 import {
+  RAIL_DWELL,
+  RAIL_DWELL_EASE,
   RAIL_LEAD,
   clearRailColumns,
   fitRailColumns,
@@ -44,6 +53,7 @@ import {
   railScrolledForX,
   railStopIndex,
   railStops,
+  railTravel,
   railXForScrolled,
   railXOf,
 } from "@/helper/exploreRail";
@@ -81,7 +91,11 @@ export function useExploreRail({
   /** Where Previous / Next stop, how many there are, and which one this is. */
   const stop = ref(0);
   const stopCount = ref(1);
+  /** Px of page scroll the track's rests add to its travel (railTravel). */
+  const rest = ref(0);
 
+  /** The pinned track's travel with its rests, or null: a pixel for a pixel. */
+  let travel = null;
   let starts = [];
   let stops = [0];
   let view = 0;
@@ -158,12 +172,15 @@ export function useExploreRail({
   /** The pause spacer's height in px (0: leave it to the box's CSS). */
   const room = computed(() => {
     if (!pinned.value) return 0;
-    if (!intro.value) return railRoom({ lead: lead.value, max: max.value });
-    return Math.round(intro.value + 2 * lead.value + max.value);
+    // `rest` is read here so the spacer grows with the rests.
+    const length = max.value + rest.value;
+    if (!intro.value)
+      return railRoom({ lead: lead.value, max: max.value, travel: { length } });
+    return Math.round(intro.value + 2 * lead.value + length);
   });
 
   const scrollY = () => window.scrollY || window.pageYOffset || 0;
-  const geometry = () => ({ lead: runIn.value, max: max.value });
+  const geometry = () => ({ lead: runIn.value, max: max.value, travel });
   /** The page scrollY at which the box pins. */
   const pinY = () =>
     (pauseEl.value?.getBoundingClientRect().top || 0) +
@@ -206,7 +223,7 @@ export function useExploreRail({
       visual === null ||
       Math.abs(target - previous) > window.innerHeight * 0.75 ||
       target < 0 ||
-      target > runIn.value + max.value
+      target > runIn.value + max.value + rest.value
     )
       settle();
     else {
@@ -265,7 +282,8 @@ export function useExploreRail({
     scroller.dataset.railCardRead = String(Math.round(intro.value * CARD_READ));
     stickyTop.value = parseFloat(getComputedStyle(boxEl.value).top) || 0;
     // Each part's start at scrollLeft 0, whatever the track is at now.
-    starts = [...scroller.querySelectorAll("[data-rail-part]")].map((part) => {
+    const partEls = [...scroller.querySelectorAll("[data-rail-part]")];
+    starts = partEls.map((part) => {
       const pad = parseFloat(getComputedStyle(scroller).paddingLeft) || 0;
       const x =
         part.getBoundingClientRect().left -
@@ -274,6 +292,40 @@ export function useExploreRail({
         pad -
         Number(scroller.dataset.railVisualOffset || 0);
       return Math.min(max.value, Math.max(0, Math.round(x)));
+    });
+    // The page-driven track rests on each full-screen part (OPENBRAIN-79).
+    // Not under reduced motion or in swipe mode, where the page does not
+    // drive the track at all.
+    const holds =
+      how.value === "track" && !reduced.value
+        ? starts.filter(
+            (x, i) => x > 0 && partEls[i].hasAttribute("data-rail-screen")
+          )
+        : [];
+    if (holds.length) {
+      const screen = window.innerHeight || 0;
+      const dwell = Math.round(screen * RAIL_DWELL);
+      const ease = Math.round(screen * RAIL_DWELL_EASE);
+      travel = railTravel({ max: max.value, holds, dwell, ease });
+      scroller.dataset.railHolds = holds.join(" ");
+      scroller.dataset.railDwell = String(dwell);
+      scroller.dataset.railEase = String(ease);
+    } else {
+      travel = null;
+      delete scroller.dataset.railHolds;
+      delete scroller.dataset.railDwell;
+      delete scroller.dataset.railEase;
+    }
+    rest.value = travel ? Math.round(travel.length - travel.max) : 0;
+    // Where the page lands to bring each part to the left, px past the pin:
+    // with rests on the track that is no longer its lead-in plus the
+    // part's start, and the browser checks need not know the arithmetic.
+    partEls.forEach((part, i) => {
+      if (how.value === "track" && !reduced.value)
+        part.dataset.railLanding = String(
+          Math.round(railScrolledForX(starts[i], geometry()))
+        );
+      else delete part.dataset.railLanding;
     });
     stops = swipe.value
       ? railPageStops(view, max.value)
@@ -413,6 +465,11 @@ export function useExploreRail({
       delete scroller.dataset.railVisualOffset;
       delete scroller.dataset.railMax;
       delete scroller.dataset.railCardRead;
+      delete scroller.dataset.railHolds;
+      delete scroller.dataset.railDwell;
+      delete scroller.dataset.railEase;
+      for (const part of scroller.querySelectorAll("[data-rail-landing]"))
+        delete part.dataset.railLanding;
     }
     bound = null;
     scroller?.removeEventListener("scroll", onTrackScroll);
@@ -426,6 +483,8 @@ export function useExploreRail({
     pauseEl.value?.style.removeProperty("--rail-progress");
     max.value = 0;
     intro.value = 0;
+    rest.value = 0;
+    travel = null;
     expected = null;
     starts = [];
     stops = [0];
