@@ -115,6 +115,9 @@ const {
   modulesLoading,
   modulesError,
   selectedModules,
+  libraryNotice,
+  libraryDone,
+  libraryBusy,
   expandedModuleId,
   moduleSections,
   fetchModules,
@@ -122,6 +125,24 @@ const {
   toggleModuleSelection,
   addModulesToCourse,
 } = useProfessorLibrary(fetchCourses);
+
+// The course "Add to course" adds to: the first course until another is
+// chosen, and again if the chosen one is deleted. (The button used to read
+// the select out of `document`, which a template cannot reach, so it threw
+// and added nothing: OPENBRAIN-73.)
+const targetCourseId = ref(null);
+watch(
+  courses,
+  (list) => {
+    if (!list.some((c) => c.id === targetCourseId.value))
+      targetCourseId.value = list[0]?.id ?? null;
+  },
+  { immediate: true }
+);
+function addSelectedToCourse() {
+  const course = courses.value.find((c) => c.id === targetCourseId.value);
+  return addModulesToCourse(course?.id, course?.title);
+}
 
 // ============ STUDENTS SECTION STATE ============
 // State + fetch + filteredStudents extracted to useProfessorStudents (#12).
@@ -150,6 +171,9 @@ const {
   assessments,
   assessmentsLoading,
   assessmentsError,
+  assessmentNotice,
+  assessmentDone,
+  assessmentBusy,
   showAssessmentEditor,
   editingAssessment,
   assessmentForm,
@@ -159,6 +183,28 @@ const {
   saveAssessment,
   deleteAssessment,
 } = useProfessorAssessments(profile, courses);
+
+// The quiz waiting for a yes in the delete dialog (OPENBRAIN-73).
+const deletingAssessment = ref(null);
+const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+// What goes with a quiz: its questions and every student's attempts.
+function assessmentDeleteWarning(quiz) {
+  const questions = Number(quiz?.questionCount) || 0;
+  const attempts = Number(quiz?.attemptCount) || 0;
+  const first = questions
+    ? `Its ${count(questions, "question")} will be deleted`
+    : "It has no questions yet";
+  const second = attempts
+    ? `Students have taken it ${count(attempts, "time")}: those attempts and their scores are deleted too.`
+    : "No student has taken it.";
+  return `${first}. ${second} This can't be undone.`;
+}
+async function confirmDeleteAssessment() {
+  const quiz = deletingAssessment.value;
+  if (!quiz || assessmentBusy.value) return;
+  await deleteAssessment(quiz);
+  deletingAssessment.value = null;
+}
 
 // ============ ANALYTICS SECTION STATE ============
 // State + fetch extracted to useProfessorAnalytics (#12). Owns analyticsDateRange
@@ -576,6 +622,7 @@ onMounted(() => {
           <span class="muted-mono">{{ selectedModules.length }} selected</span>
           <select
             id="target-course"
+            v-model="targetCourseId"
             class="bare-select"
             aria-label="Course to add the chapters to"
           >
@@ -591,14 +638,30 @@ onMounted(() => {
             variant="solid"
             size="sm"
             :disabled="selectedModules.length === 0"
-            @click="
-              addModulesToCourse(document.getElementById('target-course').value)
-            "
+            :loading="libraryBusy"
+            @click="addSelectedToCourse"
           >
             Add to course
           </Button>
         </div>
       </BaseCard>
+
+      <p
+        v-if="libraryNotice"
+        class="section-notice"
+        role="alert"
+        data-testid="library-notice"
+      >
+        {{ libraryNotice }}
+      </p>
+      <p
+        v-else-if="libraryDone"
+        class="section-notice is-done"
+        role="status"
+        data-testid="library-done"
+      >
+        {{ libraryDone }}
+      </p>
 
       <LoadingState v-if="modulesLoading" message="Loading content library…" />
       <ErrorState
@@ -802,6 +865,23 @@ onMounted(() => {
         </template>
       </SectionHeader>
 
+      <p
+        v-if="assessmentNotice"
+        class="section-notice"
+        role="alert"
+        data-testid="assessment-notice"
+      >
+        {{ assessmentNotice }}
+      </p>
+      <p
+        v-else-if="assessmentDone"
+        class="section-notice is-done"
+        role="status"
+        data-testid="assessment-done"
+      >
+        {{ assessmentDone }}
+      </p>
+
       <LoadingState v-if="assessmentsLoading" message="Loading assessments…" />
       <ErrorState
         v-else-if="assessmentsError"
@@ -875,9 +955,15 @@ onMounted(() => {
             <Button variant="ghost" size="sm" @click="closeAssessmentEditor"
               >Cancel</Button
             >
-            <Button variant="solid" size="sm" @click="saveAssessment">{{
-              editingAssessment ? "Save changes" : "Create assessment"
-            }}</Button>
+            <Button
+              variant="solid"
+              size="sm"
+              :loading="assessmentBusy"
+              @click="saveAssessment"
+              >{{
+                editingAssessment ? "Save changes" : "Create assessment"
+              }}</Button
+            >
           </div>
         </div>
       </BaseCard>
@@ -911,7 +997,8 @@ onMounted(() => {
               <Button
                 variant="danger"
                 size="sm"
-                @click="deleteAssessment(assessment.id)"
+                :aria-label="`Delete ${assessment.title}`"
+                @click="deletingAssessment = assessment"
                 >Delete</Button
               >
             </div>
@@ -935,6 +1022,18 @@ onMounted(() => {
           </div>
         </BaseCard>
       </div>
+
+      <ConfirmDialog
+        :model-value="!!deletingAssessment"
+        :title="`Delete “${deletingAssessment?.title || 'this quiz'}”?`"
+        confirm-label="Delete quiz"
+        variant="danger"
+        :loading="assessmentBusy"
+        @confirm="confirmDeleteAssessment"
+        @cancel="deletingAssessment = null"
+      >
+        {{ assessmentDeleteWarning(deletingAssessment) }}
+      </ConfirmDialog>
     </section>
 
     <!-- ANALYTICS -->
