@@ -51,9 +51,10 @@ describe("figureFor: the figure's hold", () => {
     expect(figureFor(row({ hold: "0" })).hold).toBe(0);
   });
 
-  // Reading room below the paragraph (OPENBRAIN-143): 0.5 or 1 screen,
-  // normalised like the hold; anything else is none.
-  it.each([0.5, 1, "1", "0.5"])("carries room %j", (room) => {
+  // Reading room below the paragraph (OPENBRAIN-143): 0.5 or 1 screen, or
+  // a quarter of one (OPENBRAIN-78), normalised like the hold; anything
+  // else is none.
+  it.each([0.25, 0.5, 1, "1", "0.5", "0.25"])("carries room %j", (room) => {
     expect(figureFor(row({ room })).room).toBe(Number(room));
   });
 
@@ -64,6 +65,23 @@ describe("figureFor: the figure's hold", () => {
       expect(figureFor(row({ hold: 1, room }))).toHaveProperty("hold", 1);
     }
   );
+
+  // A paragraph with no figure carries room too (OPENBRAIN-78): what the
+  // pane shows beside it stays that much longer.
+  it("carries room on a paragraph without a figure, and only a valid one", () => {
+    const plain = (flags) =>
+      transformParagraph(
+        row(flags, { animation_id: null, animation_key: null })
+      );
+    expect(plain({ room: 0.25 })).toMatchObject({ room: 0.25 });
+    expect(plain({ room: 0.25 })).not.toHaveProperty("animation");
+    for (const flags of [null, {}, { room: 2 }, { room: [1] }, { hold: 1 }])
+      expect(plain(flags)).not.toHaveProperty("room");
+    // With a figure the room is the figure's, as before.
+    const figured = transformParagraph(row({ room: 0.5 }));
+    expect(figured.animation.room).toBe(0.5);
+    expect(figured).not.toHaveProperty("room");
+  });
 
   it("keeps the other flags beside it", () => {
     const figure = figureFor(row({ hold: 1, transition: true, start: true }));

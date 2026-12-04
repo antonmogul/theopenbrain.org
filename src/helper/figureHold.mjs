@@ -31,10 +31,18 @@ export function normalizeFigureHold(raw) {
  * Hitzig, Golgi's lab) was up for a few lines of scroll however it was held;
  * room moves the next trigger down instead, as Stuart asked (7 Oct: "add
  * some spacing to text so it stays up for a bit longer"). Absent = none.
+ *
+ * A quarter of a screen is the small step (OPENBRAIN-78; Stuart, 2 Dec, of
+ * the Retina: "a bit of vertical space here so the normal vision video
+ * plays a bit longer"). A paragraph with no figure of its own may carry
+ * room too: what the pane shows beside it (a section's card, a held
+ * figure) then stays that much longer before the next figure's trigger
+ * ("so the image that loads at the 7 section stays visible for a touch
+ * longer").
  */
-export const FIGURE_ROOMS = [0.5, 1];
+export const FIGURE_ROOMS = [0.25, 0.5, 1];
 
-/** The stored or attribute value as stored (0.5 | 1), or null for none. */
+/** The stored or attribute value as stored (0.25 | 0.5 | 1), or null for none. */
 export function normalizeFigureRoom(raw) {
   const value =
     typeof raw === "string" && raw.trim() !== "" ? Number(raw) : raw;

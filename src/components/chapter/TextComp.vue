@@ -100,7 +100,10 @@ const paragraphTrigger = (paragraph) => {
         "data-figure-hold": paragraph.animation.hold,
         "data-figure-room": paragraph.animation.room,
       }
-    : {};
+    : // Reading room below a paragraph without a figure (OPENBRAIN-78).
+      paragraph?.room
+      ? { "data-figure-room": paragraph.room }
+      : {};
 };
 // Below 1024px there is no pane: the figure is drawn in the text, at its
 // first paragraph (useInlineFigures).

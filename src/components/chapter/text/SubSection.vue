@@ -77,7 +77,9 @@
               : ''
           "
           :data-figure-hold="subParagraph?.animation?.hold"
-          :data-figure-room="subParagraph?.animation?.room"
+          :data-figure-room="
+            subParagraph?.animation?.room ?? subParagraph?.room
+          "
         >
           <template
             v-if="
