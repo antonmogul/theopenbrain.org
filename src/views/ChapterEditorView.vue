@@ -43,6 +43,7 @@ import { parseYouTube, youTubeStart } from "@/editor/video.mjs";
 import { placementsForChapter } from "@/widgets/placements";
 import { coverForModule } from "@/helper/chapterCover";
 import { imageUrl } from "@/editor/media.mjs";
+import { isRawError, plainError } from "@/editor/plainError.mjs";
 import { planPlacementConversion } from "@/editor/placementsToBlocks";
 import {
   FIGURE_HOLD_OPTIONS,
@@ -130,7 +131,7 @@ async function attempt(fn, done) {
       );
       return false;
     }
-    showToast(err.message || "Couldn't save. Try again.", { error: true });
+    showToast(plainError(err), { error: true });
     return false;
   }
 }
@@ -219,7 +220,7 @@ async function save(p, blocks, { overwrite = false } = {}) {
     }
     console.error("Chapter editor save failed:", err);
     conflict.value = null;
-    editError.value = err.message || "Couldn't save. Try again.";
+    editError.value = plainError(err);
   }
 }
 function saveMine() {
@@ -233,6 +234,13 @@ function useTheirs() {
   editingId.value = null;
   showToast("Showing the newer version. Your changes were not saved.");
 }
+
+// The page's own words when the chapter doesn't load, never the server's.
+const loadError = computed(() =>
+  isRawError({ message: ed.error.value })
+    ? "We couldn't load this chapter. Check your connection and try again."
+    : ed.error.value
+);
 
 // A form stays open, with what was typed, until its save has gone through.
 const formBusy = ref(false);
@@ -369,7 +377,7 @@ async function savePendingInsert(blocks) {
     showToast("Block added.", { undo: true });
   } catch (err) {
     console.error("Chapter editor insert failed:", err);
-    editError.value = err.message || "Couldn't add the block. Try again.";
+    editError.value = plainError(err, "Couldn't add the block. Try again.");
   }
 }
 
@@ -437,11 +445,13 @@ async function onUploadedImage({ media, alt, caption }) {
   );
 }
 
+// The picker stays open, with the title, text and credit that were typed,
+// until the save has gone through (the rule for every form here).
 async function onWidgetDone(block) {
   const target = pickerFor.value;
-  pickerFor.value = null;
   if (target.kind === "panel-widget") {
-    await attempt(
+    await submitForm(
+      pickerFor,
       () => ed.setPanelWidget(target.paragraphId, block),
       `“${block.title || block.widgetId}” is now this paragraph's figure.`
     );
@@ -452,12 +462,14 @@ async function onWidgetDone(block) {
     const blocks = (p.content?.blocks || []).map((b, i) =>
       i === target.blockIndex ? block : b
     );
-    await attempt(
+    await submitForm(
+      pickerFor,
       () => ed.saveBlocks(p.id, blocks, "Widget settings"),
       "Widget updated."
     );
   } else {
-    await attempt(
+    await submitForm(
+      pickerFor,
       () => ed.insertParagraph(target.sectionId, target.index, [block]),
       "Widget added."
     );
@@ -506,7 +518,7 @@ function shift(p, dir) {
       );
     } catch (err) {
       console.error("Chapter editor:", err);
-      showToast(err.message || "Couldn't save. Try again.", { error: true });
+      showToast(plainError(err), { error: true });
     }
   });
 }
@@ -542,7 +554,8 @@ async function onYouTubeFigure({ youtubeId, title }) {
   try {
     await onPickFigure(await ed.addYouTubeMedia(youtubeId, title));
   } catch (err) {
-    showToast(err.message || "Couldn't add the video.", { error: true });
+    console.error("Chapter editor:", err);
+    showToast(plainError(err, "Couldn't add the video."), { error: true });
   }
 }
 
@@ -560,7 +573,8 @@ function figureIntoText(p) {
         { undo: true }
       );
     } catch (err) {
-      showToast(err.message || "Couldn't move the figure.", { error: true });
+      console.error("Chapter editor:", err);
+      showToast(plainError(err, "Couldn't move the figure."), { error: true });
     }
   });
 }
@@ -573,7 +587,8 @@ function imageIntoPanel(p) {
         { undo: true }
       );
     } catch (err) {
-      showToast(err.message || "Couldn't move the image.", { error: true });
+      console.error("Chapter editor:", err);
+      showToast(plainError(err, "Couldn't move the image."), { error: true });
     }
   });
 }
@@ -807,7 +822,11 @@ async function undo() {
     const label = await ed.undo();
     if (label) showToast(`Undid: ${label.toLowerCase()}.`);
   } catch (err) {
-    showToast(`Couldn't undo: ${err.message}`, { error: true });
+    console.error("Chapter editor undo failed:", err);
+    showToast(
+      `Couldn't undo that. ${plainError(err, "Check your connection and try again.")}`,
+      { error: true }
+    );
   }
 }
 
@@ -971,7 +990,7 @@ onMounted(async () => {
     <LoadingState v-if="ed.loading.value" message="Loading chapter…" />
     <ErrorState
       v-else-if="ed.error.value"
-      :message="ed.error.value"
+      :message="loadError"
       @retry="ed.load"
     />
 
