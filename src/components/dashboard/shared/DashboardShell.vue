@@ -14,7 +14,7 @@ const props = defineProps({
   backLabel: { type: String, default: "Back to book" },
   backTo: { type: [String, Object], default: "/" },
   showBack: { type: Boolean, default: true },
-  /** The rail's Log out (OPENBRAIN-90); a real dashboard always has one. */
+  /** The rail's Sign out (OPENBRAIN-90); a real dashboard always has one. */
   showLogout: { type: Boolean, default: true },
 });
 defineEmits(["update:activeSection", "back"]);

@@ -7,6 +7,7 @@ import { ref } from "vue";
 import { useRouter } from "vue-router";
 import { useAuth } from "@/composables/useAuth";
 import { isBetaHidden } from "@/constants/beta";
+import { MIN_PASSWORD, passwordProblem } from "@/utils/passwordRecovery";
 import FormField from "@/components/dashboard/shared/FormField.vue";
 import Button from "@/components/dashboard/shared/Button.vue";
 
@@ -16,21 +17,23 @@ const { signOut, updatePassword } = useAuth();
 const showPasswordForm = ref(false);
 const newPassword = ref("");
 const confirmPassword = ref("");
-const pwStatus = ref(null); // null | 'saving' | 'done' | 'error' | 'mismatch'
+const pwStatus = ref(null); // null | 'saving' | 'done' | 'problem'
+const pwProblem = ref(""); // what to fix, or that the save failed
 
 async function changePassword() {
-  if (newPassword.value.length < 8) {
-    pwStatus.value = "error";
-    return;
-  }
-  if (newPassword.value !== confirmPassword.value) {
-    pwStatus.value = "mismatch";
+  // The same rule and words as sign-up and the reset page. A password that
+  // was too short used to get "Couldn't update — try again".
+  pwProblem.value = passwordProblem(newPassword.value, confirmPassword.value);
+  if (pwProblem.value) {
+    pwStatus.value = "problem";
     return;
   }
   pwStatus.value = "saving";
   const result = await updatePassword(newPassword.value);
   if (result?.error) {
-    pwStatus.value = "error";
+    console.error("Password change failed:", result.error);
+    pwProblem.value = "Your password wasn't changed. Try again.";
+    pwStatus.value = "problem";
     return;
   }
   pwStatus.value = "done";
@@ -84,7 +87,9 @@ async function handleSignOut() {
       <div class="row">
         <div class="row-text">
           <div class="row-label">Change password</div>
-          <div class="row-hint">Use at least 8 characters.</div>
+          <div class="row-hint">
+            Use at least {{ MIN_PASSWORD }} characters.
+          </div>
         </div>
         <Button
           variant="outline"
@@ -117,14 +122,14 @@ async function handleSignOut() {
           >
             {{ pwStatus === "saving" ? "Saving…" : "Save password" }}
           </Button>
-          <span v-if="pwStatus === 'done'" class="pw-status ok"
+          <span v-if="pwStatus === 'done'" class="pw-status ok" role="status"
             >✓ Password updated</span
           >
-          <span v-else-if="pwStatus === 'mismatch'" class="pw-status warn"
-            >Passwords don't match</span
-          >
-          <span v-else-if="pwStatus === 'error'" class="pw-status warn"
-            >Couldn't update — try again</span
+          <span
+            v-else-if="pwStatus === 'problem'"
+            class="pw-status warn"
+            role="alert"
+            >{{ pwProblem }}</span
           >
         </div>
       </div>
@@ -229,11 +234,11 @@ async function handleSignOut() {
   font-family: var(--font-mono);
   font-size: var(--ui-size-11);
 }
-.pw-status.ok {
-  color: rgb(var(--color-complete));
-}
+/* Ink, not the status colours: at this size --color-complete on paper is
+   1.6 : 1 and the accent about 4 : 1. The tick and the words carry it. */
+.pw-status.ok,
 .pw-status.warn {
-  color: rgb(var(--color-accent));
+  color: rgb(var(--color-ink));
 }
 
 .danger-zone {
