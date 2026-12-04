@@ -230,6 +230,14 @@
   color: rgb(var(--color-mute));
   cursor: not-allowed;
 }
+/* Under a finger a text button is a 32px line, not a 17px one. */
+@media (pointer: coarse) {
+  .deck-ed-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+  }
+}
 
 .deck-ed-iconbtn:focus-visible,
 .deck-ed-link:focus-visible,

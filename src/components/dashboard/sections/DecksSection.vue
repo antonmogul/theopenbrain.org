@@ -737,7 +737,12 @@ async function copyFunding() {
   padding-top: 10px;
   border-top: 1px solid rgb(var(--color-line));
 }
+/* At least 32px each way: "Edit" and "More" were 29px wide (OPENBRAIN-72). */
 .ds-action {
+  display: inline-flex;
+  align-items: center;
+  min-width: 32px;
+  min-height: 32px;
   padding: 4px 0;
   border: 0;
   background: none;
@@ -773,6 +778,9 @@ async function copyFunding() {
 .ds-more {
   position: relative;
   margin-left: auto;
+}
+.ds-more > .ds-action {
+  justify-content: flex-end;
 }
 .ds-menu {
   position: absolute;
