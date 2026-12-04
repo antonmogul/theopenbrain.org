@@ -9,7 +9,7 @@ defineProps({
   // False for a quiz set not to reveal its answers: each question is then
   // only marked right or wrong (OPENBRAIN-70).
   answersShown: { type: Boolean, default: true },
-  // False for a quiz that can be taken once: no "Try Again" (OPENBRAIN-73).
+  // False for a quiz that can be taken once: no "Try again" (OPENBRAIN-73).
   canRetry: { type: Boolean, default: true },
 });
 
@@ -33,9 +33,9 @@ defineEmits(["exit", "retry"]);
         >
           <polyline points="15 18 9 12 15 6"></polyline>
         </svg>
-        Back to Dashboard
+        Back to my dashboard
       </button>
-      <h2>Review Your Answers</h2>
+      <h2>Review your answers</h2>
     </div>
 
     <p v-if="!answersShown" class="review-note" data-testid="answers-hidden">
@@ -56,10 +56,10 @@ defineEmits(["exit", "retry"]);
 
     <div class="review-actions">
       <button v-if="canRetry" @click="$emit('retry')" class="btn-secondary">
-        Try Again
+        Try again
       </button>
       <button @click="$emit('exit')" class="btn-primary">
-        Continue Learning
+        Back to my dashboard
       </button>
     </div>
   </div>

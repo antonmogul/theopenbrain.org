@@ -31,7 +31,7 @@ const hasScore = computed(() => typeof props.taken?.score === "number");
 <template>
   <div class="intro-container">
     <div class="intro-card">
-      <p class="quiz-eyebrow">Assessment</p>
+      <p class="quiz-eyebrow">Quiz</p>
 
       <h1 class="quiz-title">{{ quiz.title }}</h1>
 
@@ -50,7 +50,7 @@ const hasScore = computed(() => typeof props.taken?.score === "number");
         </div>
         <div class="meta-item">
           <span class="meta-value">{{ quiz.passing_score || 70 }}%</span>
-          <span class="meta-label">to Pass</span>
+          <span class="meta-label">to pass</span>
         </div>
       </div>
 
@@ -90,7 +90,7 @@ const hasScore = computed(() => typeof props.taken?.score === "number");
             class="btn-primary"
             data-testid="start-quiz"
           >
-            Start Quiz →
+            Start quiz →
           </button>
         </template>
       </div>

@@ -133,8 +133,8 @@ const lastAccessed = computed(() =>
         <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
         <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
       </svg>
-      <h3>Start Reading</h3>
-      <p>Enroll in a course to begin your learning journey</p>
+      <h3>Start reading</h3>
+      <p>Open a chapter and it appears here.</p>
     </div>
   </div>
 </template>

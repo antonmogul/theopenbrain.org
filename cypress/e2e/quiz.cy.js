@@ -237,7 +237,7 @@ describe("Quiz Flow", () => {
 
       // Check intro screen elements
       cy.contains("Chapter 1 Quiz").should("be.visible");
-      cy.contains("Start Quiz").should("be.visible");
+      cy.contains("Start quiz").should("be.visible");
       cy.contains("10 minutes").should("be.visible");
     });
 
@@ -256,7 +256,7 @@ describe("Quiz Flow", () => {
       cy.wait("@getQuiz");
 
       // Click start
-      cy.contains("Start Quiz").click();
+      cy.contains("Start quiz").click();
 
       // First question should be visible
       cy.contains("What is the retina?").should("be.visible");
@@ -276,7 +276,7 @@ describe("Quiz Flow", () => {
       });
 
       cy.wait("@getQuiz");
-      cy.contains("Start Quiz").click();
+      cy.contains("Start quiz").click();
 
       // Select an answer
       cy.contains("A layer of the eye").click();
@@ -300,7 +300,7 @@ describe("Quiz Flow", () => {
       });
 
       cy.wait("@getQuiz");
-      cy.contains("Start Quiz").click();
+      cy.contains("Start quiz").click();
 
       // Answer first question
       cy.contains("A layer of the eye").click();
@@ -331,7 +331,7 @@ describe("Quiz Flow", () => {
       });
 
       cy.wait("@getQuiz");
-      cy.contains("Start Quiz").click();
+      cy.contains("Start quiz").click();
 
       // Timer should be visible
       cy.get('[data-testid="quiz-timer"]').should("be.visible");
@@ -351,7 +351,7 @@ describe("Quiz Flow", () => {
       });
 
       cy.wait("@getQuiz");
-      cy.contains("Start Quiz").click();
+      cy.contains("Start quiz").click();
 
       // Answer questions
       cy.contains("A layer of the eye").click();
@@ -363,7 +363,7 @@ describe("Quiz Flow", () => {
       cy.get('input[type="text"]').type("rods and cones");
 
       // Submit quiz
-      cy.contains("Submit Quiz").click();
+      cy.contains("Submit quiz").click();
 
       // Confirm submission
       cy.contains("Confirm").click();
@@ -388,7 +388,7 @@ describe("Quiz Flow", () => {
       });
 
       cy.wait("@getQuiz");
-      cy.contains("Start Quiz").click();
+      cy.contains("Start quiz").click();
 
       // Answer first question correctly
       cy.contains("A layer of the eye").click();
@@ -402,13 +402,13 @@ describe("Quiz Flow", () => {
       cy.get('input[type="text"]').type("rods and cones");
 
       // Submit
-      cy.contains("Submit Quiz").click();
+      cy.contains("Submit quiz").click();
       cy.contains("Confirm").click();
 
       cy.wait("@submitQuiz");
 
       // Click review
-      cy.contains("Review Answers").click();
+      cy.contains("Review answers").click();
 
       // Should show correct/incorrect indicators
       cy.get('[data-testid="answer-correct"]').should("exist");

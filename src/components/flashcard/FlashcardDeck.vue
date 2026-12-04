@@ -72,11 +72,11 @@ function handleStart() {
     <div v-else-if="stats" class="deck-stats">
       <div class="stat">
         <span class="stat-value">{{ stats.totalCards }}</span>
-        <span class="stat-label">Total Cards</span>
+        <span class="stat-label">Total cards</span>
       </div>
       <div class="stat due">
         <span class="stat-value">{{ stats.dueCards }}</span>
-        <span class="stat-label">Due for Review</span>
+        <span class="stat-label">Due for review</span>
       </div>
       <div class="stat mastered">
         <span class="stat-value">{{ stats.masteredCards }}</span>
@@ -108,8 +108,8 @@ function handleStart() {
       </svg>
       {{
         stats?.dueCards > 0
-          ? `Study ${stats.dueCards} Due Cards`
-          : "Start Studying"
+          ? `Study ${stats.dueCards} due ${stats.dueCards === 1 ? "card" : "cards"}`
+          : "Start studying"
       }}
     </button>
   </div>

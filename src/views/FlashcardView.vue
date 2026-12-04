@@ -206,7 +206,7 @@ const formattedDuration = computed(() => {
     <!-- Loading State -->
     <div v-if="viewState === 'loading' || loading" class="loading-container">
       <div class="loading-spinner"></div>
-      <p>Loading flashcards...</p>
+      <p>Loading flashcards…</p>
     </div>
 
     <!-- Error State -->
@@ -226,9 +226,9 @@ const formattedDuration = computed(() => {
         <line x1="12" y1="8" x2="12" y2="12"></line>
         <line x1="12" y1="16" x2="12.01" y2="16"></line>
       </svg>
-      <h2>Unable to load flashcards</h2>
-      <p>{{ error || "No flashcards found for this module" }}</p>
-      <button @click="handleExit" class="btn-primary">Go Back</button>
+      <h2>We couldn't load the flashcards</h2>
+      <p>{{ error || "No flashcards were found for this chapter." }}</p>
+      <button @click="handleExit" class="btn-primary">Go back</button>
     </div>
 
     <!-- Empty State -->
@@ -250,7 +250,7 @@ const formattedDuration = computed(() => {
       </svg>
       <h2>No flashcards yet</h2>
       <p>This chapter doesn't have a flashcard deck yet.</p>
-      <button @click="handleExit" class="btn-primary">Go Back</button>
+      <button @click="handleExit" class="btn-primary">Go back</button>
     </div>
 
     <!-- Studying State -->
@@ -346,13 +346,13 @@ const formattedDuration = computed(() => {
         @click.self="cancelExit"
       >
         <div class="confirm-modal">
-          <h3>End Study Session?</h3>
+          <h3>End this study session?</h3>
           <p>Your progress will be saved.</p>
           <div class="modal-actions">
             <button @click="cancelExit" class="btn-secondary">
-              Continue Studying
+              Keep studying
             </button>
-            <button @click="doExit" class="btn-primary">End Session</button>
+            <button @click="doExit" class="btn-primary">End session</button>
           </div>
         </div>
       </div>

@@ -19,7 +19,7 @@ describe("QuizIntro (render smoke)", () => {
     expect(w.text()).toContain("80%");
   });
 
-  it("emits start when Start Quiz is clicked", async () => {
+  it("emits start when Start quiz is clicked", async () => {
     const w = mount(QuizIntro, { props: { quiz } });
     await w.find('[data-testid="start-quiz"]').trigger("click");
     expect(w.emitted("start")).toBeTruthy();

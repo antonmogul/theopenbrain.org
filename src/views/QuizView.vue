@@ -254,7 +254,7 @@ function handleGoToQuestion(index) {
     <!-- Loading State -->
     <div v-if="quizState === 'loading' || loading" class="loading-container">
       <div class="loading-spinner"></div>
-      <p>Loading quiz...</p>
+      <p>Loading quiz…</p>
     </div>
 
     <!-- Error State -->
@@ -391,7 +391,7 @@ function handleGoToQuestion(index) {
           class="nav-btn primary"
           data-testid="next-question"
         >
-          {{ isLastQuestion ? "Submit Quiz" : "Next" }}
+          {{ isLastQuestion ? "Submit quiz" : "Next" }}
           <svg
             xmlns="http://www.w3.org/2000/svg"
             width="20"
@@ -459,7 +459,7 @@ function handleGoToQuestion(index) {
         @click.self="handleBack"
       >
         <div class="confirm-modal">
-          <h3>Submit Quiz?</h3>
+          <h3>Submit the quiz?</h3>
           <p v-if="answeredCount < questions.length">
             You have answered {{ answeredCount }} of
             {{ questions.length }} questions. Unanswered questions will be
@@ -467,7 +467,7 @@ function handleGoToQuestion(index) {
           </p>
           <p v-else>Are you ready to submit your answers?</p>
           <div class="modal-actions">
-            <button @click="handleBack" class="btn-secondary">Go Back</button>
+            <button @click="handleBack" class="btn-secondary">Go back</button>
             <button
               @click="handleSubmitQuiz"
               class="btn-primary"

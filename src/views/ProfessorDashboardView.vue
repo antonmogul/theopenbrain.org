@@ -19,6 +19,7 @@ import { useProfessorStudents } from "@/composables/useProfessorStudents";
 import { useProfessorAssessments } from "@/composables/useProfessorAssessments";
 import { useProfessorAnalytics } from "@/composables/useProfessorAnalytics";
 import { useProfessorCollaboration } from "@/composables/useProfessorCollaboration";
+import { countOf } from "@/utils/format";
 
 // Shared library
 import {
@@ -56,10 +57,10 @@ const DecksSection = defineAsyncComponent(
 const professorNavItems = [
   { id: "dashboard", label: "Dashboard", icon: "grid" },
   { id: "courses", label: "Courses", icon: "graduation" },
-  { id: "library", label: "Content Library", icon: "folder" },
+  { id: "library", label: "Chapters", icon: "folder" },
   { id: "lectures", label: "Lectures", icon: "slides" },
   { id: "students", label: "Students", icon: "users" },
-  { id: "assessments", label: "Assessments", icon: "clipboard" },
+  { id: "assessments", label: "Quizzes", icon: "clipboard" },
   { id: "analytics", label: "Analytics", icon: "chart" },
   { id: "collaboration", label: "Collaboration", icon: "share", soon: true },
 ];
@@ -186,16 +187,15 @@ const {
 
 // The quiz waiting for a yes in the delete dialog (OPENBRAIN-73).
 const deletingAssessment = ref(null);
-const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 // What goes with a quiz: its questions and every student's attempts.
 function assessmentDeleteWarning(quiz) {
   const questions = Number(quiz?.questionCount) || 0;
   const attempts = Number(quiz?.attemptCount) || 0;
   const first = questions
-    ? `Its ${count(questions, "question")} will be deleted`
+    ? `Its ${countOf(questions, "question")} will be deleted`
     : "It has no questions yet";
   const second = attempts
-    ? `Students have taken it ${count(attempts, "time")}: those attempts and their scores are deleted too.`
+    ? `Students have taken it ${countOf(attempts, "time")}: those attempts and their scores are deleted too.`
     : "No student has taken it.";
   return `${first}. ${second} This can't be undone.`;
 }
@@ -329,7 +329,7 @@ onMounted(async () => {
   <div v-else-if="!isAuthenticated" class="screen">
     <ErrorState
       title="Access denied"
-      message="Please log in to access your dashboard."
+      message="Sign in to open your dashboard."
       retry-label="Go home"
       @retry="router.push('/')"
     />
@@ -369,7 +369,7 @@ onMounted(async () => {
           :value="dashboardStats.activeStudents"
           label="Enrolled students"
         />
-        <StatCard :value="assessments.length" label="Assessments" />
+        <StatCard :value="assessments.length" label="Quizzes" />
         <StatCard
           :value="dashboardStats.avgCompletion"
           suffix="%"
@@ -401,7 +401,7 @@ onMounted(async () => {
             <span class="qa-label">Invite students</span>
           </BaseCard>
           <BaseCard interactive padding="md" @click="activeSection = 'library'">
-            <span class="qa-label">Browse content</span>
+            <span class="qa-label">Browse chapters</span>
           </BaseCard>
           <BaseCard
             interactive
@@ -430,7 +430,7 @@ onMounted(async () => {
             v-for="course in courses.slice(0, 3)"
             :key="course.id"
             :label="course.title"
-            :hint="`${course.studentCount} students · ${course.moduleCount} modules`"
+            :hint="`${countOf(course.studentCount, 'student')} · ${countOf(course.moduleCount, 'chapter')}`"
           >
             <StatusBadge
               :status="course.is_published ? 'published' : 'draft'"
@@ -522,7 +522,7 @@ onMounted(async () => {
           </FormField>
           <label class="check-row">
             <input type="checkbox" v-model="courseForm.is_published" />
-            <span>Publish course (make visible to students)</span>
+            <span>Publish the course (students can see and join it)</span>
           </label>
           <div class="form-actions">
             <Button variant="ghost" size="sm" @click="closeCourseEditor"
@@ -542,7 +542,7 @@ onMounted(async () => {
       <EmptyState
         v-else-if="courses.length === 0"
         title="No courses yet"
-        message="Create your first course to start curating content for your students."
+        message="Create your first course, then add chapters to it for your students."
         action-label="Create course"
         @action="openCourseEditor()"
       />
@@ -564,8 +564,8 @@ onMounted(async () => {
             {{ course.description }}
           </p>
           <div class="meta-row">
-            <span>{{ course.studentCount }} students</span>
-            <span>{{ course.moduleCount }} modules</span>
+            <span>{{ countOf(course.studentCount, "student") }}</span>
+            <span>{{ countOf(course.moduleCount, "chapter") }}</span>
           </div>
           <div class="btn-row">
             <Button
@@ -613,12 +613,11 @@ onMounted(async () => {
 
     <!-- CONTENT LIBRARY -->
     <section v-else-if="activeSection === 'library'" class="section">
-      <SectionHeader
-        eyebrow="03 · Content library"
-        title="Reusable teaching content"
-      >
+      <SectionHeader eyebrow="03 · Chapters" title="Chapters for your courses">
         <template #actions>
-          <span class="muted-mono">{{ modules.length }} modules</span>
+          <span class="muted-mono">{{
+            countOf(modules.length, "chapter")
+          }}</span>
         </template>
       </SectionHeader>
 
@@ -669,16 +668,13 @@ onMounted(async () => {
         {{ libraryDone }}
       </p>
 
-      <LoadingState v-if="modulesLoading" message="Loading content library…" />
+      <LoadingState v-if="modulesLoading" message="Loading chapters…" />
       <ErrorState
         v-else-if="modulesError"
         :message="modulesError"
         @retry="fetchModules"
       />
-      <EmptyState
-        v-else-if="modules.length === 0"
-        title="No modules available"
-      />
+      <EmptyState v-else-if="modules.length === 0" title="No chapters yet" />
 
       <div v-else class="stack">
         <BaseCard
@@ -697,7 +693,7 @@ onMounted(async () => {
               />
             </label>
             <div class="module-info">
-              <span class="eyebrow-mono">MODULE {{ mod.order_index }}</span>
+              <span class="eyebrow-mono">Chapter {{ mod.order_index }}</span>
               <h3 class="card-title sm">{{ mod.title }}</h3>
               <p v-if="mod.description" class="muted">{{ mod.description }}</p>
             </div>
@@ -764,7 +760,7 @@ onMounted(async () => {
       <EmptyState
         v-else-if="filteredStudents.length === 0"
         title="No students yet"
-        message="Invite students to enroll in your courses."
+        message="Send students a course's enrolment link and they appear here."
         action-label="Invite students"
         @action="openInviteModal()"
       />
@@ -859,14 +855,14 @@ onMounted(async () => {
 
     <!-- ASSESSMENTS -->
     <section v-else-if="activeSection === 'assessments'" class="section">
-      <SectionHeader eyebrow="05 · Assessments" title="Quizzes & assignments">
+      <SectionHeader eyebrow="05 · Quizzes" title="Quizzes you set">
         <template #actions>
           <Button
             v-if="!showAssessmentEditor"
             variant="solid"
             size="sm"
             @click="openAssessmentEditor()"
-            >New assessment</Button
+            >New quiz</Button
           >
         </template>
       </SectionHeader>
@@ -888,7 +884,7 @@ onMounted(async () => {
         {{ assessmentDone }}
       </p>
 
-      <LoadingState v-if="assessmentsLoading" message="Loading assessments…" />
+      <LoadingState v-if="assessmentsLoading" message="Loading quizzes…" />
       <ErrorState
         v-else-if="assessmentsError"
         :message="assessmentsError"
@@ -899,7 +895,7 @@ onMounted(async () => {
       <BaseCard v-else-if="showAssessmentEditor" padding="lg">
         <div class="card-head">
           <h3 class="card-title">
-            {{ editingAssessment ? "Edit assessment" : "New assessment" }}
+            {{ editingAssessment ? "Edit quiz" : "New quiz" }}
           </h3>
           <Button variant="ghost" size="sm" @click="closeAssessmentEditor"
             >← Back</Button
@@ -907,7 +903,7 @@ onMounted(async () => {
         </div>
         <div class="form-stack">
           <div class="grid-2">
-            <FormField label="Assessment title">
+            <FormField label="Quiz title">
               <input
                 v-model="assessmentForm.title"
                 type="text"
@@ -929,7 +925,7 @@ onMounted(async () => {
           <FormField label="Description">
             <textarea
               v-model="assessmentForm.description"
-              placeholder="Assessment description…"
+              placeholder="What the quiz covers…"
               rows="2"
             ></textarea>
           </FormField>
@@ -973,9 +969,7 @@ onMounted(async () => {
               size="sm"
               :loading="assessmentBusy"
               @click="saveAssessment"
-              >{{
-                editingAssessment ? "Save changes" : "Create assessment"
-              }}</Button
+              >{{ editingAssessment ? "Save changes" : "Create quiz" }}</Button
             >
           </div>
         </div>
@@ -983,9 +977,9 @@ onMounted(async () => {
 
       <EmptyState
         v-else-if="assessments.length === 0"
-        title="No assessments yet"
-        message="Create assessments to evaluate your students."
-        action-label="Create assessment"
+        title="No quizzes yet"
+        message="Write a quiz to check what your students have learnt."
+        action-label="Create quiz"
         @action="openAssessmentEditor()"
       />
 
@@ -1017,7 +1011,7 @@ onMounted(async () => {
             </div>
           </div>
           <div class="meta-row">
-            <span>{{ assessment.questionCount }} questions</span>
+            <span>{{ countOf(assessment.questionCount, "question") }}</span>
             <span>{{ assessment.time_limit_minutes }} min</span>
             <span>Pass: {{ displayPct(assessment.passing_score) }}</span>
           </div>
@@ -1069,8 +1063,8 @@ onMounted(async () => {
       />
       <EmptyState
         v-else-if="courseAnalytics.length === 0"
-        title="No analytics data yet"
-        message="Students need to start engaging with your courses."
+        title="Nothing to show yet"
+        message="Figures appear here once students start reading."
       />
 
       <div v-else class="card-grid">

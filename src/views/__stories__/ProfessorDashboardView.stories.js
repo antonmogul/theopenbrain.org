@@ -97,12 +97,12 @@ async function tickFirstChapter() {
 }
 
 /**
- * Content Library → Add to course (OPENBRAIN-73): one line says what was
+ * Chapters → Add to course (OPENBRAIN-73): one line says what was
  * added. The button used to throw before it sent anything.
  */
 export const ChapterAddedToCourse = {
   play: async () => {
-    await press("Content Library");
+    await press("Chapters");
     await tickFirstChapter();
     await press("Add to course");
   },
@@ -125,31 +125,31 @@ export const ChapterAlreadyInCourse = {
     },
   },
   play: async () => {
-    await press("Content Library");
+    await press("Chapters");
     await tickFirstChapter();
     await press("Add to course");
   },
 };
 
 /**
- * Assessments → Delete (OPENBRAIN-73): the dashboard's own dialog, which
+ * Quizzes → Delete (OPENBRAIN-73): the dashboard's own dialog, which
  * says that students' attempts and scores go with the quiz.
  */
 export const QuizDeleteDialog = {
   play: async () => {
-    await press("Assessments");
+    await press("Quizzes");
     await press("Delete");
   },
 };
 
 /**
- * Assessments → New assessment (OPENBRAIN-73): attempts are a tick box, which
+ * Quizzes → New quiz (OPENBRAIN-73): attempts are a tick box, which
  * is what the database stores. The old "Max attempts" number saved 1 as
  * "once" and anything else as "any number", and was not enforced.
  */
 export const QuizForm = {
   play: async () => {
-    await press("Assessments");
-    await press("New assessment");
+    await press("Quizzes");
+    await press("New quiz");
   },
 };
