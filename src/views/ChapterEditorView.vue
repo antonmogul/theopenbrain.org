@@ -16,7 +16,15 @@
  * and a block that changed somewhere else since the page loaded is not
  * saved over without the editor choosing.
  */
-import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import {
+  computed,
+  inject,
+  onBeforeUnmount,
+  onMounted,
+  provide,
+  ref,
+  watch,
+} from "vue";
 import {
   matchedRouteKey,
   onBeforeRouteLeave,
@@ -72,6 +80,8 @@ import {
 const route = useRoute();
 const router = useRouter();
 const ed = useChapterEditor(route.params.slug);
+// Every media picker in the editor opens on this chapter's own media.
+provide("chapterMediaIds", ed.chapterMediaIds);
 
 const editingId = ref(null);
 const editError = ref("");
