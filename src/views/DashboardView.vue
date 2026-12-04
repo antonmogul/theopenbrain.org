@@ -700,7 +700,7 @@ onMounted(() => {
   <div v-else-if="!isAuthenticated" class="screen">
     <ErrorState
       title="Access denied"
-      message="Please log in to access your dashboard."
+      message="Sign in to open your dashboard."
       retry-label="Go home"
       @retry="router.push('/')"
     />
@@ -1313,8 +1313,9 @@ onMounted(() => {
       </template>
       <template v-else>
         <strong>{{ pendingStatusChange?.chapter.title }}</strong> leaves the
-        library straight away. Readers who open its link get "not found"; only
-        creators can still read it.
+        library straight away, and its quizzes close with it. Readers who open
+        its link see “not found”; only creators can still read it. Nothing is
+        deleted: publish it again to bring it back.
       </template>
     </ConfirmDialog>
 

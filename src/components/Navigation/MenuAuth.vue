@@ -19,7 +19,7 @@ const closeAuth = () => {
 
 // Preserve MenuAuth's original post-login behavior: success note then close.
 const onAuthLogin = () => {
-  authStore.setSuccess("Logged in successfully");
+  authStore.setSuccess("You are signed in.");
   setTimeout(() => {
     authStore.closeAuth();
   }, 1500);
@@ -47,7 +47,7 @@ const handleLogout = async () => {
   if (error) {
     authStore.setError(error.message);
   } else {
-    authStore.setSuccess("Logged out successfully");
+    authStore.setSuccess("You are signed out.");
   }
 };
 
@@ -55,11 +55,11 @@ const viewTitle = computed(() => {
   if (isAuthenticated.value) return "Account";
   switch (authStore.authView) {
     case "login":
-      return "Login";
+      return "Sign in";
     case "forgot":
-      return "Reset Password";
+      return "Reset password";
     default:
-      return "Register";
+      return "Create account";
   }
 });
 </script>
@@ -75,7 +75,7 @@ const viewTitle = computed(() => {
 
     <!-- Auth Panel -->
     <!-- Closed = zero width, so it must also leave the tab order and the
-         accessibility tree (its Log out / Dashboard buttons were reachable
+         accessibility tree (its Sign out / Dashboard buttons were reachable
          while invisible), and drop its border (the 1px line down the left
          edge of every page) — OPENBRAIN-56. -->
     <div
@@ -95,7 +95,7 @@ const viewTitle = computed(() => {
           <!-- Authenticated View -->
           <section v-if="isAuthenticated" class="pb-8">
             <p class="text-base pb-4">
-              Logged in as:
+              Signed in as:
               <span class="text-violet">{{ user?.email }}</span>
             </p>
             <p v-if="userRole" class="text-base pb-6">
@@ -123,7 +123,7 @@ const viewTitle = computed(() => {
                 :disabled="authStore.authLoading"
                 class="uppercase bg-transparent text-white border border-light font-mono px-6 py-2 hover:bg-white hover:text-black hover:border-white disabled:opacity-50 disabled:pointer-events-none"
               >
-                {{ authStore.authLoading ? "..." : "Log Out" }}
+                {{ authStore.authLoading ? "..." : "Sign out" }}
               </button>
             </div>
           </section>
