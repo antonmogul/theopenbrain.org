@@ -68,7 +68,7 @@ defineProps({
       <!-- Empty state -->
       <div
         v-else-if="!result"
-        class="text-gray-500 italic"
+        class="text-gray-400 italic"
         data-testid="output-empty"
       >
         Run your code to see its output here.
@@ -121,7 +121,7 @@ defineProps({
             !result.output &&
             (!result.plots || result.plots.length === 0)
           "
-          class="text-gray-500 italic"
+          class="text-gray-400 italic"
         >
           Your code ran and printed nothing.
         </div>

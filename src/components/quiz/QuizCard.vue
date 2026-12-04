@@ -231,7 +231,8 @@ const questionCount =
   justify-content: center;
   gap: 0.3125rem;
   padding: 0.46875rem 0.9375rem;
-  background: #3b82f6;
+  /* white on #3b82f6 is 3.67:1; on #2563eb it is 5.2:1 (OPENBRAIN-74) */
+  background: #2563eb;
   color: white;
   border: none;
   border-radius: var(--radius-control);
@@ -243,7 +244,7 @@ const questionCount =
 }
 
 .start-btn:hover {
-  background: #2563eb;
+  background: #1d4ed8;
 }
 
 .start-btn svg {

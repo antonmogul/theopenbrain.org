@@ -161,14 +161,15 @@ const formatDate = (dateString) => shortDate(dateString, { withYear: true });
 
 .course-professor {
   font-size: 0.546875rem;
-  color: #3b82f6;
+  /* #3b82f6 is 3.67:1 as text on white; the gradient's deep end is 6.7:1 */
+  color: #1d4ed8;
   margin: 0;
 }
 
 .progress-badge {
   flex-shrink: 0;
   background: #eff6ff;
-  color: #3b82f6;
+  color: #1d4ed8;
   font-size: 0.46875rem;
   font-weight: 500;
   padding: 0.15625rem 0.46875rem;
@@ -249,7 +250,7 @@ const formatDate = (dateString) => shortDate(dateString, { withYear: true });
 .module-action {
   background: none;
   border: none;
-  color: #3b82f6;
+  color: #1d4ed8;
   font-size: 0.546875rem;
   font-weight: 500;
   cursor: pointer;
@@ -260,6 +261,13 @@ const formatDate = (dateString) => shortDate(dateString, { withYear: true });
 
 .module-action:hover {
   background: #eff6ff;
+}
+
+/* Review / Continue were 31px tall under a finger (OPENBRAIN-74). */
+@media (pointer: coarse) {
+  .module-action {
+    min-height: 32px;
+  }
 }
 
 .modules-empty {
@@ -277,6 +285,7 @@ const formatDate = (dateString) => shortDate(dateString, { withYear: true });
 
 .enrolled-date {
   font-size: 0.46875rem;
-  color: rgb(var(--color-mute) / 0.6);
+  /* at 60% the mute grey was 2.3:1 on the card's foot (OPENBRAIN-74) */
+  color: rgb(var(--color-mute));
 }
 </style>

@@ -289,7 +289,9 @@ onMounted(() => {
   text-transform: uppercase;
   letter-spacing: 0.1em;
   background: rgba(59, 130, 246, 0.15);
-  color: rgb(59, 130, 246);
+  /* the button's blue is 3.9:1 as text on this dark tint; its light step
+     is 6:1 (OPENBRAIN-74) */
+  color: rgb(96, 165, 250);
   padding: 0.25rem 0.75rem;
   border-radius: var(--radius-control);
   margin-bottom: 1rem;
@@ -353,7 +355,8 @@ onMounted(() => {
 .enroll-btn {
   width: 100%;
   padding: 1rem;
-  background: rgb(59, 130, 246);
+  /* white on rgb(59, 130, 246) is 3.67:1; on this step it is 5.2:1 */
+  background: rgb(37, 99, 235);
   border: none;
   border-radius: var(--radius-control);
   color: white;
@@ -365,7 +368,7 @@ onMounted(() => {
 }
 
 .enroll-btn:hover:not(:disabled) {
-  background: rgb(37, 99, 235);
+  background: rgb(29, 78, 216);
 }
 
 .enroll-btn:disabled {
@@ -376,7 +379,7 @@ onMounted(() => {
 .primary-btn {
   display: inline-block;
   padding: 0.875rem 2rem;
-  background: rgb(59, 130, 246);
+  background: rgb(37, 99, 235);
   border: none;
   border-radius: var(--radius-control);
   color: white;
@@ -388,7 +391,7 @@ onMounted(() => {
 }
 
 .primary-btn:hover {
-  background: rgb(37, 99, 235);
+  background: rgb(29, 78, 216);
 }
 
 .secondary-btn {

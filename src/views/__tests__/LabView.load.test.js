@@ -94,4 +94,19 @@ describe("LabView, when the lab doesn't open", () => {
     expect(wrapper.find('[data-testid="lab-load-error"]').exists()).toBe(false);
     expect(wrapper.get("h1").text()).toBe("Spikes");
   });
+
+  // OPENBRAIN-74: the "isn't available" page offered Reset and Run, with
+  // nothing to reset or run.
+  it("offers Reset and Run only when there is a lab", async () => {
+    const wrapper = await open();
+    expect(wrapper.find('[data-testid="reset-btn"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="run-btn"]').exists()).toBe(false);
+
+    lab.api.error.value = null;
+    lab.api.loadFailure.value = null;
+    lab.api.currentLab.value = { id: "lab-1", title: "Spikes" };
+    await flushPromises();
+    expect(wrapper.find('[data-testid="reset-btn"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="run-btn"]').exists()).toBe(true);
+  });
 });
