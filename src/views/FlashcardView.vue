@@ -78,19 +78,7 @@ onMounted(async () => {
     return;
   }
 
-  if (moduleId.value) {
-    try {
-      await startSession(moduleId.value);
-      if (hasCards.value) {
-        viewState.value = "studying";
-      } else {
-        viewState.value = "empty";
-      }
-    } catch (e) {
-      console.error("FlashcardView: Error starting session:", e);
-      viewState.value = "error";
-    }
-  }
+  if (moduleId.value) await openDeck();
 
   // Add keyboard listener
   window.addEventListener("keydown", handleKeydown);
@@ -149,23 +137,21 @@ async function handleEndSession() {
   }
 }
 
-// Study again
-async function handleStudyAgain() {
+// Open the deck: on arriving, from "Study again", and from "Try again" after
+// a load that failed (OPENBRAIN-73).
+async function openDeck() {
   sessionSummary.value = null;
   viewState.value = "loading";
 
   try {
     await startSession(moduleId.value);
-    if (hasCards.value) {
-      viewState.value = "studying";
-    } else {
-      viewState.value = "empty";
-    }
+    viewState.value = hasCards.value ? "studying" : "empty";
   } catch (e) {
-    console.error("FlashcardView: Error restarting session:", e);
+    console.error("FlashcardView: Error starting session:", e);
     viewState.value = "error";
   }
 }
+const handleStudyAgain = openDeck;
 
 // Exit to dashboard
 function handleExit() {
@@ -210,7 +196,11 @@ const formattedDuration = computed(() => {
     </div>
 
     <!-- Error State -->
-    <div v-else-if="viewState === 'error' || error" class="error-container">
+    <div
+      v-else-if="viewState === 'error' || error"
+      class="error-container"
+      data-testid="flashcards-load-error"
+    >
       <svg
         xmlns="http://www.w3.org/2000/svg"
         width="48"
@@ -226,9 +216,24 @@ const formattedDuration = computed(() => {
         <line x1="12" y1="8" x2="12" y2="12"></line>
         <line x1="12" y1="16" x2="12.01" y2="16"></line>
       </svg>
-      <h2>We couldn't load the flashcards</h2>
-      <p>{{ error || "No flashcards were found for this chapter." }}</p>
-      <button @click="handleExit" class="btn-primary">Go back</button>
+      <!-- Plain words; the server's reply is in the console (OPENBRAIN-73). -->
+      <div role="alert">
+        <h2>We couldn't load the flashcards</h2>
+        <p>Check your connection and try again.</p>
+      </div>
+      <div class="error-actions">
+        <button
+          type="button"
+          class="btn-primary"
+          data-testid="flashcards-reload"
+          @click="openDeck"
+        >
+          Try again
+        </button>
+        <button type="button" class="btn-secondary" @click="handleExit">
+          Back to my dashboard
+        </button>
+      </div>
     </div>
 
     <!-- Empty State -->
@@ -419,6 +424,26 @@ const formattedDuration = computed(() => {
 .empty-container h2 {
   margin: 0;
   color: rgb(var(--color-ink));
+}
+
+.error-container [role="alert"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.625rem;
+  text-align: center;
+}
+
+.error-container p {
+  margin: 0;
+}
+
+.error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.625rem;
+  margin-top: 0.3125rem;
 }
 
 /* Study Container */

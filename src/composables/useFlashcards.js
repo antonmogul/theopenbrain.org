@@ -1,6 +1,11 @@
 import { ref, computed } from "vue";
 import { useAuth } from "./useAuth";
 import { authedRequest as supabaseRest } from "@/services/api/client";
+import { couldntLoad } from "./withAsyncState";
+
+// What a page says when the cards don't arrive (OPENBRAIN-73). The server's
+// reply is for the console, never for the reader.
+export const FLASHCARDS_LOAD_MESSAGE = couldntLoad("the flashcards");
 
 export function useFlashcards() {
   const flashcards = ref([]);
@@ -27,7 +32,7 @@ export function useFlashcards() {
       flashcards.value = data || [];
     } catch (e) {
       console.error("useFlashcards: Error fetching flashcards:", e);
-      error.value = e.message;
+      error.value = FLASHCARDS_LOAD_MESSAGE;
       flashcards.value = [];
     } finally {
       loading.value = false;
@@ -110,7 +115,7 @@ export function useFlashcards() {
       flashcards.value = prioritizedCards;
     } catch (e) {
       console.error("useFlashcards: Error fetching prioritized flashcards:", e);
-      error.value = e.message;
+      error.value = FLASHCARDS_LOAD_MESSAGE;
       // Fallback to simple fetch
       await fetchFlashcards(moduleId);
     } finally {
@@ -145,7 +150,7 @@ export function useFlashcards() {
         .filter((deck) => deck.card_count > 0);
     } catch (e) {
       console.error("useFlashcards: Error fetching available decks:", e);
-      error.value = e.message;
+      error.value = couldntLoad("your flashcards");
       flashcardDecks.value = [];
     } finally {
       loading.value = false;
@@ -223,8 +228,20 @@ export function useFlashcards() {
     try {
       // Fetch cards first so we can include card_ids in session
       await fetchFlashcardsWithPriority(moduleId);
+      // The fetch reports a failure in `error` and leaves no cards. Stop
+      // here: a session of no cards must not be recorded as studied.
+      if (error.value) throw new Error("The flashcards didn't load");
 
       const cardIds = flashcards.value.map((c) => c.id);
+      currentCardIndex.value = 0;
+      isFlipped.value = false;
+      sessionStats.value = { correct: 0, incorrect: 0, skipped: 0 };
+      // A chapter with no deck has nothing to study, so nothing is written.
+      if (cardIds.length === 0) {
+        currentSession.value = null;
+        sessionStartTime.value = null;
+        return { session: null, cards: [] };
+      }
 
       // Create session record
       const sessionData = await supabaseRest("flashcard_sessions", {
@@ -242,9 +259,6 @@ export function useFlashcards() {
         ? sessionData[0]
         : sessionData;
       currentSession.value = newSession;
-      currentCardIndex.value = 0;
-      isFlipped.value = false;
-      sessionStats.value = { correct: 0, incorrect: 0, skipped: 0 };
       sessionStartTime.value = new Date();
 
       return {
@@ -253,7 +267,7 @@ export function useFlashcards() {
       };
     } catch (e) {
       console.error("useFlashcards: Error starting session:", e);
-      error.value = e.message;
+      error.value = FLASHCARDS_LOAD_MESSAGE;
       throw e;
     } finally {
       loading.value = false;

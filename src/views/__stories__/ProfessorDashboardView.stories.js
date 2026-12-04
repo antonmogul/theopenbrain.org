@@ -89,6 +89,28 @@ export const CourseDeleteFailed = {
   },
 };
 
+/**
+ * The overview's numbers didn't load (OPENBRAIN-73): it says so and offers
+ * another go, where it used to show a row of zeros. The courses list below
+ * comes from a second request, which works here.
+ */
+export const NumbersFailed = {
+  parameters: {
+    api: {
+      ...apiFixtures,
+      // Storybook merges this over the shared fixtures key by key, and the
+      // first matching key answers, so the one "courses?" key tells the
+      // overview's count (select=id) from the list.
+      "courses?": (endpoint) =>
+        endpoint.endsWith("&select=id")
+          ? Promise.reject(
+              Object.assign(new Error("API Error 500"), { status: 500 })
+            )
+          : apiFixtures["courses?"],
+    },
+  },
+};
+
 // Tick the first chapter in the library.
 async function tickFirstChapter() {
   await settle();

@@ -7,6 +7,7 @@ import { ref, computed, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { useAuth } from "@/composables/useAuth";
 import { useStudentCourses } from "@/composables/useStudentCourses";
+import { notify } from "@/composables/useNotice";
 import { useMyChapters } from "@/composables/useMyChapters";
 import { useHighlights } from "@/composables/useHighlights";
 import { useNotes } from "@/composables/useNotes";
@@ -46,6 +47,7 @@ const homeRoute = useHomeRoute();
 const {
   courses,
   loading: coursesLoading,
+  error: coursesError,
   fetchEnrolledCourses,
   continueReading: courseContinueReading,
 } = useStudentCourses();
@@ -56,6 +58,7 @@ const {
   chapters: myChapters,
   continueReading: chapterContinueReading,
   loading: chaptersLoading,
+  error: chaptersError,
   fetchMyChapters,
 } = useMyChapters();
 const continueReading = computed(
@@ -76,6 +79,7 @@ const {
   availableQuizzes,
   recentAttempts,
   loading: quizzesLoading,
+  error: quizzesError,
   fetchAvailableQuizzes,
   fetchRecentAttempts,
 } = useQuizzes();
@@ -83,6 +87,7 @@ const {
   flashcardDecks,
   dueCardsCount,
   loading: flashcardsLoading,
+  error: flashcardsError,
   fetchAvailableDecks,
   fetchDueCardsCount,
 } = useFlashcards();
@@ -125,7 +130,7 @@ const displayName = computed(
     profile.value?.full_name || user.value?.email?.split("@")[0] || "Student"
 );
 
-onMounted(async () => {
+async function loadDashboard() {
   await Promise.all([fetchEnrolledCourses(), fetchMyChapters()]);
   // The dashboard shows the latest few; the Highlights and Notes sections
   // list everything (they said "Everything you've marked" over five).
@@ -133,7 +138,21 @@ onMounted(async () => {
   recentNotes.value = await fetchRecentNotes(500);
   await studentStore.fetchStudyStats();
   await loadQuizzesAndFlashcards();
-});
+  // A list that didn't load looks the same as an empty one ("You haven't
+  // opened a chapter yet"), so say that it failed and offer another go
+  // (OPENBRAIN-73). The reasons are in the console.
+  if (
+    coursesError.value ||
+    chaptersError.value ||
+    quizzesError.value ||
+    flashcardsError.value
+  )
+    notify(
+      "Part of your dashboard didn't load, so some lists may look empty. Check your connection and try again.",
+      { error: true, action: { label: "Try again", run: loadDashboard } }
+    );
+}
+onMounted(loadDashboard);
 
 // Quizzes and flashcards for the chapters the student reads, and their
 // courses' chapters: they used to need a course enrolment.

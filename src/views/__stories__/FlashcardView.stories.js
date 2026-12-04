@@ -25,3 +25,19 @@ export default {
 
 /** The Foundations deck, one card due. */
 export const Default = {};
+
+const failing = () =>
+  Promise.reject(Object.assign(new Error("API Error 500"), { status: 500 }));
+
+/**
+ * The deck didn't load (OPENBRAIN-73): plain words and "Try again". The
+ * server's reply stays in the console.
+ */
+export const LoadFailed = {
+  parameters: { api: { ...apiFixtures, "flashcards?": failing } },
+};
+
+/** A chapter with no deck: nothing to study, and nothing is recorded. */
+export const NoDeck = {
+  parameters: { api: { ...apiFixtures, "flashcards?": [] } },
+};

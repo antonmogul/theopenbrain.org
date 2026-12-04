@@ -1,6 +1,7 @@
 import { ref, computed } from "vue";
 import { useAuth } from "./useAuth";
 import { authedRequest as supabaseRest } from "@/services/api/client";
+import { couldntLoad } from "./withAsyncState";
 
 export function useStudentCourses() {
   const courses = ref([]);
@@ -69,7 +70,7 @@ export function useStudentCourses() {
       courses.value = enrichedCourses;
     } catch (e) {
       console.error("useStudentCourses: Error fetching courses:", e);
-      error.value = e.message;
+      error.value = couldntLoad("your courses");
     } finally {
       loading.value = false;
     }

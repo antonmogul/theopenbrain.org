@@ -74,7 +74,7 @@ const activeSection = useDashboardSection(professorNavItems.map((i) => i.id));
 // Course type options
 // ============ DASHBOARD SECTION STATE ============
 // State + fetch extracted to useProfessorDashboardStats (#12).
-const { dashboardStats, fetchDashboardStats } =
+const { dashboardStats, dashboardStatsError, fetchDashboardStats } =
   useProfessorDashboardStats(profile);
 
 // ============ COURSES SECTION STATE ============
@@ -363,13 +363,21 @@ onMounted(async () => {
         title="Your teaching at a glance"
       />
 
-      <StatGrid :columns="4">
+      <!-- A failed load says so: zeros would read as "no courses yet"
+           (OPENBRAIN-73). -->
+      <ErrorState
+        v-if="dashboardStatsError"
+        :message="dashboardStatsError"
+        data-testid="stats-error"
+        @retry="fetchDashboardStats"
+      />
+      <StatGrid v-else :columns="4">
         <StatCard :value="dashboardStats.totalCourses" label="Active courses" />
         <StatCard
           :value="dashboardStats.activeStudents"
           label="Enrolled students"
         />
-        <StatCard :value="assessments.length" label="Quizzes" />
+        <StatCard :value="dashboardStats.totalQuizzes" label="Quizzes" />
         <StatCard
           :value="dashboardStats.avgCompletion"
           suffix="%"
