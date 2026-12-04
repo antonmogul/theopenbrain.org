@@ -691,8 +691,11 @@ async function main() {
                         pause.getBoundingClientRect().top +
                         scrollY -
                         Number(rail.dataset.railTop) +
-                        Number(rail.dataset.railLead) +
-                        x,
+                        // A track with rests says where each part lands
+                        // (useExploreRail); otherwise a pixel for a pixel.
+                        (part.dataset.railLanding !== undefined
+                          ? Number(part.dataset.railLanding)
+                          : Number(rail.dataset.railLead) + x),
                       behavior: "instant",
                     });
                   } else {

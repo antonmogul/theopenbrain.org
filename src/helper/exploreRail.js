@@ -25,7 +25,9 @@
  * pause). Here that spacer is as long as the track is wide, and the page's
  * scroll position inside it is the track's scrollLeft: one pixel down is
  * one pixel across, after a short lead-in (RAIL_LEAD of the screen) and
- * with the same again before the box lets go. The track is a real
+ * with the same again before the box lets go. A part that is a full
+ * screen (an interactive) holds the track for a moment once it fills the
+ * view (railTravel, OPENBRAIN-79). The track is a real
  * horizontal scroll container, so a sideways swipe, the arrow keys and
  * keyboard focus move it natively; the page then follows the track, so
  * the two never disagree. Under reduced motion nothing pins and the track
@@ -51,8 +53,15 @@
  *     data-rail-pinned    "1" while the page's scroll drives it
  *     data-rail-lead      px of page scroll before the track starts moving
  *     data-rail-top       px below the viewport top where the box pins
+ *     data-rail-holds     where the pinned track rests, px on the track,
+ *                         space-separated (absent: it never rests), with
+ *     data-rail-dwell     px of page scroll each rest takes, and
+ *     data-rail-ease      px of track it slows over (railTravel)
  *   [data-rail-part]      one part (RailPart's root; an Explore part also
- *                         carries data-explore)
+ *                         carries data-explore, a full-screen part
+ *                         data-rail-screen: the pinned track rests on it),
+ *     data-rail-landing   on a page-driven track: px of page scroll past
+ *                         the pin that bring this part to the left
  *   [data-rail-columns]   a part's text, flowed in columns as tall as the
  *                         track (fitRailColumns sizes it to its columns)
  *   [data-rail-figure]    a part's picture (fitRailFigures fits it into the
@@ -99,6 +108,12 @@ export const RAIL_MIN_HEIGHT_QUERY = "(min-height: 560px)";
 export const RAIL_LEAD = 0.2;
 /** How far Previous / Next move inside a part wider than the screen. */
 export const RAIL_PAGE = 0.8;
+/** Screens (of height) of page scroll a full-screen part rests for once it
+ *  fills the track (railTravel). */
+export const RAIL_DWELL = 0.25;
+/** Screens (of height) of track over which the track slows into a rest
+ *  and picks up out of it. */
+export const RAIL_DWELL_EASE = 0.1;
 
 const clamp = (value, lo, hi) => Math.min(hi, Math.max(lo, value));
 
@@ -207,19 +222,119 @@ export function boxIsRail(section, chapterSlug) {
   return enabled && !!railLayoutOf(section);
 }
 
-/** The track position for a page scrolled `scrolled` px past the pin. */
-export function railXForScrolled(scrolled, { lead = 0, max = 0 } = {}) {
-  return clamp((Number(scrolled) || 0) - lead, 0, Math.max(0, max));
+/**
+ * The track's travel with its rests (OPENBRAIN-79; Stuart, 2 Dec, on the
+ * colour-vision box: "the four side scrolling parts should each hold for a
+ * moment as the reader scrolls sideways").
+ *
+ * Without rests the page and the track move a pixel for a pixel. A rest is
+ * a place on the track (`holds`: where a full-screen part fills the view)
+ * at which the track stays still for `dwell` px of page scroll. It does not
+ * stop dead: over the last `ease` px before a rest the track slows to a
+ * standstill (those px take twice as much page scroll), and it picks up
+ * the same way after. The result is a list of legs, each a stretch of page
+ * scroll (s0 to s1, counted from the end of the lead-in) and the stretch
+ * of track it covers (x0 to x1):
+ *
+ *   run   a pixel for a pixel
+ *   slow  slowing into a rest
+ *   hold  the rest
+ *   go    picking up out of it
+ *
+ * A rest at the very start of the track is dropped (the lead-in already is
+ * one); a rest at its end simply has nothing after it.
+ *
+ * @param {{ max?: number, holds?: number[], dwell?: number, ease?: number }} opts
+ * @returns {{ legs: { kind: "run"|"slow"|"hold"|"go", s0: number, s1: number,
+ *   x0: number, x1: number }[], length: number, max: number }}
+ *   `length` is the page scroll the whole travel takes.
+ */
+export function railTravel({ max = 0, holds = [], dwell = 0, ease = 0 } = {}) {
+  const end = Math.max(0, Number(max) || 0);
+  const flat = Math.max(0, Number(dwell) || 0);
+  const soft = Math.max(0, Number(ease) || 0);
+  const at = flat
+    ? [...new Set((holds || []).map((x) => clamp(Number(x) || 0, 0, end)))]
+        .filter((x) => x > 0)
+        .sort((a, b) => a - b)
+    : [];
+  const legs = [];
+  let x = 0;
+  let s = 0;
+  const leg = (kind, to, length) => {
+    if (!(length > 0)) return;
+    legs.push({ kind, s0: s, s1: s + length, x0: x, x1: to });
+    s += length;
+    x = to;
+  };
+  at.forEach((hold, i) => {
+    const last = i === at.length - 1;
+    // Two rests share the stretch between them: half each to ease in.
+    const before = i ? (hold - at[i - 1]) / 2 : hold;
+    const after = last ? end - hold : (at[i + 1] - hold) / 2;
+    const slow = Math.min(soft, before);
+    const go = Math.min(soft, after);
+    leg("run", hold - slow, hold - slow - x);
+    leg("slow", hold, 2 * slow);
+    leg("hold", hold, flat);
+    leg("go", hold + go, 2 * go);
+  });
+  leg("run", end, end - x);
+  return { legs, length: s, max: end };
 }
 
-/** Px past the pin the page is at when the track is at `x`. */
-export function railScrolledForX(x, { lead = 0, max = 0 } = {}) {
-  return lead + clamp(Number(x) || 0, 0, Math.max(0, max));
+/* A leg's two readings. Slowing is a constant deceleration from the page's
+   speed to nothing (so the leg is twice as long in page scroll as on the
+   track), picking up its mirror. */
+function xOnLeg({ kind, s0, s1, x0 }, s) {
+  const t = s - s0;
+  const length = s1 - s0;
+  if (kind === "hold") return x0;
+  if (kind === "slow") return x0 + t - (t * t) / (2 * length);
+  if (kind === "go") return x0 + (t * t) / (2 * length);
+  return x0 + t;
+}
+function sOnLeg({ kind, s0, s1, x0 }, x) {
+  const d = x - x0;
+  const length = s1 - s0;
+  if (kind === "slow")
+    return s0 + length * (1 - Math.sqrt(Math.max(0, 1 - (2 * d) / length)));
+  if (kind === "go") return s0 + Math.sqrt(Math.max(0, 2 * length * d));
+  return s0 + d;
+}
+
+/**
+ * The track position for a page scrolled `scrolled` px past the pin.
+ * `travel` (railTravel) brings the rests in; without it the track moves a
+ * pixel for a pixel.
+ */
+export function railXForScrolled(
+  scrolled,
+  { lead = 0, max = 0, travel = null } = {}
+) {
+  const s = (Number(scrolled) || 0) - lead;
+  if (!travel?.legs?.length) return clamp(s, 0, Math.max(0, max));
+  if (s <= 0) return 0;
+  for (const leg of travel.legs) if (s <= leg.s1) return xOnLeg(leg, s);
+  return travel.max;
+}
+
+/**
+ * Px past the pin the page is at when the track is at `x`. At a rest that
+ * is where the rest begins, so a reader brought to a part gets all of it.
+ */
+export function railScrolledForX(x, { lead = 0, max = 0, travel = null } = {}) {
+  if (!travel?.legs?.length)
+    return lead + clamp(Number(x) || 0, 0, Math.max(0, max));
+  const at = clamp(Number(x) || 0, 0, travel.max);
+  for (const leg of travel.legs)
+    if (leg.kind !== "hold" && at <= leg.x1) return lead + sOnLeg(leg, at);
+  return lead + travel.length;
 }
 
 /** The pause spacer's height: lead-in, the track's travel, lead-out. */
-export function railRoom({ lead = 0, max = 0 } = {}) {
-  return max > 0 ? Math.round(2 * lead + max) : 0;
+export function railRoom({ lead = 0, max = 0, travel = null } = {}) {
+  return max > 0 ? Math.round(2 * lead + (travel?.length ?? max)) : 0;
 }
 
 /**
@@ -361,6 +476,30 @@ export function railXOf(el, scroller) {
 export const railOf = (el) => el?.closest?.("[data-rail-scroller]") || null;
 
 /**
+ * What maps the page's scroll to a track's, read from the track itself:
+ * its lead-in, its travel and its rests (useExploreRail writes them).
+ */
+export function railGeometryOf(scroller) {
+  const max = railMax(scroller);
+  const holds = (scroller?.getAttribute?.("data-rail-holds") || "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(Number);
+  return {
+    lead: num(scroller, "data-rail-lead"),
+    max,
+    travel: holds.length
+      ? railTravel({
+          max,
+          holds,
+          dwell: num(scroller, "data-rail-dwell"),
+          ease: num(scroller, "data-rail-ease"),
+        })
+      : null,
+  };
+}
+
+/**
  * The page scrollY that shows `el`: the box pinned and its track moved to
  * `el`. Null when `el` is not on a track, or the track is not driven by the
  * page (reduced motion, a swipe track: see revealInRail).
@@ -383,10 +522,7 @@ export function railLandingY(el, win = globalThis.window) {
     num(scroller, "data-rail-top") +
     (cardHeading
       ? num(scroller, "data-rail-card-read")
-      : railScrolledForX(railXOf(el, scroller), {
-          lead: num(scroller, "data-rail-lead"),
-          max: railMax(scroller),
-        }))
+      : railScrolledForX(railXOf(el, scroller), railGeometryOf(scroller)))
   );
 }
 

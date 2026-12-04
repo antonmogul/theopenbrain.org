@@ -73,7 +73,11 @@ for (const [width, height, reduced = false] of [
           scrollTo({
             top: reduced
               ? el.getBoundingClientRect().top + scrollY - 65
-              : pin + Number(track.dataset.railLead) + x,
+              : pin +
+                // A track with rests gives each part's landing (OPENBRAIN-79).
+                (el.dataset.railLanding !== undefined
+                  ? Number(el.dataset.railLanding)
+                  : Number(track.dataset.railLead) + x),
             behavior: "instant",
           });
           if (reduced) track.scrollLeft = x;

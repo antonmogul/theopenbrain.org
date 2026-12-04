@@ -7,6 +7,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   RAIL_BOXES_BY_SLUG,
+  RAIL_DWELL,
+  RAIL_DWELL_EASE,
   boxIsRail,
   clearRailColumns,
   fitRailColumns,
@@ -20,6 +22,7 @@ import {
   railScrolledForX,
   railStopIndex,
   railStops,
+  railTravel,
   railWidowTrim,
   railXForScrolled,
   railXOf,
@@ -215,6 +218,137 @@ describe("the page's scroll and the track's", () => {
   });
 });
 
+/*
+ * OPENBRAIN-79 (Stuart, 2 Dec, the colour-vision box): "the four side
+ * scrolling parts should each hold for a moment as the reader scrolls
+ * sideways". A track of five screens 1920 wide on a screen 947 tall: the
+ * text, then four interactives at 1920, 3840, 5760 and 7680 (its end).
+ */
+describe("a track that rests on its full-screen parts", () => {
+  const max = 7680;
+  const holds = [1920, 3840, 5760, 7680];
+  const dwell = Math.round(947 * RAIL_DWELL);
+  const ease = Math.round(947 * RAIL_DWELL_EASE);
+  const travel = railTravel({ max, holds, dwell, ease });
+  const g = { lead: 189, max, travel };
+  const x = (scrolled) => railXForScrolled(scrolled, g);
+
+  it("is a pixel for a pixel when nothing rests, as it always was", () => {
+    const plain = railTravel({ max: 1700 });
+    expect(plain.legs).toEqual([
+      { kind: "run", s0: 0, s1: 1700, x0: 0, x1: 1700 },
+    ]);
+    expect(plain.length).toBe(1700);
+    const linear = { lead: 180, max: 1700 };
+    for (const s of [-50, 180, 181, 1000, 1880, 5000])
+      expect(railXForScrolled(s, { ...linear, travel: plain })).toBe(
+        railXForScrolled(s, linear)
+      );
+    // No dwell, no rests, whatever is listed.
+    expect(railTravel({ max: 1700, holds: [800] }).legs).toHaveLength(1);
+    expect(railTravel({ max: 0, holds: [0], dwell: 200 }).legs).toEqual([]);
+  });
+
+  it("holds each part for a moment: the track stays while the page moves on", () => {
+    for (const hold of holds) {
+      const at = railScrolledForX(hold, g);
+      // Brought to a part, the reader gets the whole rest.
+      expect(x(at)).toBe(hold);
+      expect(x(at + dwell / 2)).toBe(hold);
+      expect(x(at + dwell)).toBe(hold);
+      if (hold < max) expect(x(at + dwell + 40)).toBeGreaterThan(hold);
+    }
+    // About a quarter of a screen: two or three notches of a wheel.
+    expect(dwell).toBeGreaterThanOrEqual(200);
+    expect(dwell).toBeLessThanOrEqual(300);
+  });
+
+  it("slows into a rest and picks up out of it, never stopping dead", () => {
+    const at = railScrolledForX(1920, g);
+    // The last 100px of page scroll before the rest move the track less
+    // and less; the same 100px well before it moved it 100.
+    const far = x(at - 1000) - x(at - 1100);
+    const near = x(at - 100) - x(at - 200);
+    const last = x(at) - x(at - 100);
+    expect(far).toBe(100);
+    expect(near).toBeLessThan(far);
+    expect(last).toBeLessThan(near);
+    expect(last).toBeGreaterThan(0);
+    // And out of it, mirrored.
+    const first = x(at + dwell + 100) - x(at + dwell);
+    expect(first).toBeCloseTo(last, 6);
+  });
+
+  it("never runs backwards and never jumps", () => {
+    let before = -1;
+    for (let s = 0; s <= g.lead + travel.length + 400; s += 7) {
+      const now = x(s);
+      expect(now).toBeGreaterThanOrEqual(before);
+      // Never faster than the page.
+      if (before >= 0) expect(now - before).toBeLessThanOrEqual(7 + 1e-9);
+      before = now;
+    }
+    expect(before).toBe(max);
+  });
+
+  it("maps back, so a track moved by hand puts the page where it belongs", () => {
+    for (const at of [
+      0, 1, 500, 1800, 1919, 1920, 1921, 2000, 3840, 7000, 7680,
+    ])
+      expect(x(railScrolledForX(at, g))).toBeCloseTo(at, 6);
+    expect(railScrolledForX(-10, g)).toBe(189);
+    // The end of the track is its last rest's beginning.
+    expect(railScrolledForX(9999, g)).toBe(railScrolledForX(max, g));
+  });
+
+  it("makes the spacer longer by what the rests take", () => {
+    const each = dwell + 2 * ease;
+    // Three rests ease in and out; the last, at the end, only in.
+    expect(travel.length).toBe(max + 4 * each - ease);
+    expect(railRoom(g)).toBe(Math.round(2 * 189 + travel.length));
+    expect(railRoom({ lead: 189, max: 0, travel })).toBe(0);
+  });
+
+  it("shares a short stretch between two rests", () => {
+    const close = railTravel({
+      max: 1000,
+      holds: [400, 500],
+      dwell: 200,
+      ease: 95,
+    });
+    // 100px between them: 50 to pick up, 50 to slow down again.
+    expect(close.legs.map((leg) => leg.kind)).toEqual([
+      "run",
+      "slow",
+      "hold",
+      "go",
+      "slow",
+      "hold",
+      "go",
+      "run",
+    ]);
+    const between = close.legs.filter((leg) => leg.x0 >= 400 && leg.x1 <= 500);
+    expect(between.find((leg) => leg.kind === "go").x1).toBe(450);
+    let s = 0;
+    for (const leg of close.legs) {
+      expect(leg.s0).toBe(s);
+      s = leg.s1;
+    }
+    expect(close.length).toBe(s);
+  });
+
+  it("drops a rest at the very start: the lead-in already is one", () => {
+    const start = railTravel({
+      max: 1000,
+      holds: [0, 600],
+      dwell: 200,
+      ease: 50,
+    });
+    expect(start.legs.filter((leg) => leg.kind === "hold")).toHaveLength(1);
+    expect(start.legs[0]).toMatchObject({ kind: "run", x0: 0, x1: 550 });
+  });
+});
+
 describe("railStops", () => {
   it("stops at each part and at the end", () => {
     expect(railStops([0, 1310], 1440, 1699)).toEqual([0, 1310, 1699]);
@@ -389,6 +523,34 @@ describe("railXOf", () => {
 });
 
 describe("railLandingY", () => {
+  it("lands on a part where its rest begins, on a track that rests (OPENBRAIN-79)", () => {
+    const t = track({
+      padLeft: 0,
+      client: 1920,
+      scrollW: 1920 * 3,
+      parts: [0, 1920, 3840],
+    });
+    const plain = railLandingY(t.parts[2], { scrollY: 0 });
+    expect(plain).toBe(2000 - 64 + 180 + 3840);
+    t.scroller.setAttribute("data-rail-holds", "1920 3840");
+    t.scroller.setAttribute("data-rail-dwell", "240");
+    t.scroller.setAttribute("data-rail-ease", "95");
+    const travel = railTravel({
+      max: 3840,
+      holds: [1920, 3840],
+      dwell: 240,
+      ease: 95,
+    });
+    const g = { lead: 180, max: 3840, travel };
+    const y = railLandingY(t.parts[2], { scrollY: 0 });
+    expect(y).toBe(2000 - 64 + railScrolledForX(3840, g));
+    // Later than on a plain track by the first rest and the easing.
+    expect(y - plain).toBe(240 + 2 * 95 + 95);
+    expect(railXForScrolled(y - (2000 - 64), g)).toBe(3840);
+    // The first part is where it always was.
+    expect(railLandingY(t.parts[0], { scrollY: 0 })).toBe(2000 - 64 + 180);
+  });
+
   it("lands a named pinned box at readable card copy, independent of its sticky top", () => {
     const t = track();
     const box = document.createElement("aside");

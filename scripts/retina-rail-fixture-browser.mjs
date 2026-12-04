@@ -285,8 +285,12 @@ for (const { width, run } of Array.from({ length: repeat }, (_, index) =>
                 pause.getBoundingClientRect().top +
                 scrollY -
                 Number(el.dataset.railTop) +
-                Number(el.dataset.railLead) +
-                x,
+                // The track rests on each interactive (OPENBRAIN-79), so a
+                // part's landing is the one the track gives, not its
+                // lead-in plus the part's start.
+                (part.dataset.railLanding !== undefined
+                  ? Number(part.dataset.railLanding)
+                  : Number(el.dataset.railLead) + x),
               behavior: "instant",
             });
           } else {
