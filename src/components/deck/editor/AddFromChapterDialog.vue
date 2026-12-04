@@ -450,7 +450,11 @@ useDialogFocus(
 }
 .afc__tag[data-kind="figure"] {
   border-color: rgb(var(--color-accent) / 0.5);
-  color: rgb(var(--color-accent));
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-ink))
+  );
 }
 .afc__preview {
   position: sticky;
@@ -489,7 +493,11 @@ useDialogFocus(
   color: rgb(var(--color-mute));
 }
 .afc__limit {
-  color: rgb(var(--color-accent));
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-ink))
+  );
 }
 
 @media (max-width: 899px) {

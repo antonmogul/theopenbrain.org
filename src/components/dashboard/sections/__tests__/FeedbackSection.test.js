@@ -18,7 +18,7 @@ describe("FeedbackSection", () => {
     expect(w.text()).toContain("The Retina");
     expect(w.text()).toContain("Section: Photoreceptors");
     expect(w.text()).toContain("Page: /chapter/2/the-retina");
-    expect(w.text()).toContain("Oct 4, 2026");
+    expect(w.text()).toContain("4 Oct 2026");
     expect(w.text()).toContain("UTC");
     expect(w.find("time").attributes("datetime")).toBe(item.created_at);
     expect(w.find("script").exists()).toBe(false);

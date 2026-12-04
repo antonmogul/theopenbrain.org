@@ -161,7 +161,7 @@ export function useDashboardAnalytics(
       const chart = events.length
         ? {
             labels: [...daily.keys()].map((date) =>
-              new Date(date).toLocaleDateString("en-US", {
+              new Date(date).toLocaleDateString("en-GB", {
                 month: "short",
                 day: "numeric",
                 timeZone: "UTC",

@@ -31,13 +31,13 @@ describe("AuthForm (render smoke)", () => {
     expect(w.find('input[type="password"]').exists()).toBe(true);
     // login has one password field, no confirm
     expect(w.findAll('input[type="password"]')).toHaveLength(1);
-    expect(w.text()).toContain("Login");
+    expect(w.text()).toContain("Sign in");
   });
 
   it("renders the register view with a confirm field (panel variant)", () => {
     const w = mountForm({ view: "register", variant: "panel" });
     expect(w.findAll('input[type="password"]')).toHaveLength(2);
-    expect(w.text()).toContain("Create Account");
+    expect(w.text()).toContain("Create account");
   });
 
   it("renders the forgot view", () => {
@@ -66,8 +66,49 @@ describe("AuthForm (render smoke)", () => {
     await w.find("form").trigger("submit.prevent");
     await Promise.resolve();
     expect(signUp).not.toHaveBeenCalled();
-    expect(w.text()).toContain("Passwords do not match");
+    expect(w.text()).toContain("The two passwords don't match.");
   });
+
+  // A5 (OPENBRAIN-72): one rule for a new password. Sign-up took 6
+  // characters while Settings and the reset page asked for 8.
+  it.each(["drawer", "panel"])(
+    "refuses a 7-character password at sign-up and takes 8 (%s variant)",
+    async (variant) => {
+      const w = mountForm({ view: "register", variant });
+      const pw = w.findAll('input[type="password"]');
+      await w.find('input[type="email"]').setValue("a@b.com");
+      await pw[0].setValue("1234567");
+      await pw[1].setValue("1234567");
+      await w.find("form").trigger("submit.prevent");
+      await Promise.resolve();
+      expect(signUp).not.toHaveBeenCalled();
+      expect(w.find("[role=alert]").text()).toBe("Use at least 8 characters.");
+      expect(pw[0].attributes("placeholder")).toContain("8 characters");
+
+      await pw[0].setValue("12345678");
+      await pw[1].setValue("12345678");
+      await w.find("form").trigger("submit.prevent");
+      await Promise.resolve();
+      expect(signUp).toHaveBeenCalledWith("a@b.com", "12345678");
+    }
+  );
+
+  // A4 (OPENBRAIN-72): "Sign in", "Sign out" and "Create account" are the
+  // only words for those actions.
+  it.each([
+    ["login", "drawer"],
+    ["register", "drawer"],
+    ["forgot", "drawer"],
+    ["login", "panel"],
+    ["register", "panel"],
+    ["forgot", "panel"],
+  ])(
+    "says Sign in and Create account, never Login or Register (%s, %s)",
+    (view, variant) => {
+      const text = mountForm({ view, variant }).text();
+      expect(text).not.toMatch(/\b(log ?in|log ?out|register|sign ?up)\b/i);
+    }
+  );
 
   it("emits set-view when a switch link is clicked (drawer login -> forgot)", async () => {
     const w = mountForm({ view: "login", variant: "drawer" });
@@ -108,6 +149,8 @@ describe("AuthForm (render smoke)", () => {
     await pw[1].setValue("different");
     await w.find("form").trigger("submit.prevent");
     await Promise.resolve();
-    expect(w.get('[role="alert"]').text()).toContain("Passwords do not match");
+    expect(w.get('[role="alert"]').text()).toContain(
+      "The two passwords don't match."
+    );
   });
 });
