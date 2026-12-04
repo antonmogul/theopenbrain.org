@@ -290,7 +290,7 @@ onMounted(() => {
   letter-spacing: 0.1em;
   background: rgba(59, 130, 246, 0.15);
   /* the button's blue is 3.9:1 as text on this dark tint; its light step
-     is 6:1 (OPENBRAIN-74) */
+     is 5.7:1 (OPENBRAIN-74) */
   color: rgb(96, 165, 250);
   padding: 0.25rem 0.75rem;
   border-radius: var(--radius-control);
