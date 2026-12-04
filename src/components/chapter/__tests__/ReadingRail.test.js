@@ -14,12 +14,12 @@ vi.mock("gsap/ScrollTrigger", () => ({
 vi.mock("@/helper/readerJump", () => ({
   jumpToElement: fixtures.jump,
 }));
-// The span is figureEnd's; here a trigger says where it ends (a scroll
+// The span is paneFigureEnd's; here a trigger says where it ends (a scroll
 // position, as figureEnd gives for a figure that holds) or keeps its
 // paragraph's window.
 vi.mock("@/helper/historyFigureTiming", async (original) => ({
   ...(await original()),
-  figureEnd: (trigger) =>
+  paneFigureEnd: (trigger) =>
     trigger.dataset.end ? Number(trigger.dataset.end) : "bottom 400",
 }));
 
@@ -32,6 +32,7 @@ const RECORDS = [
   { id: "animationFilm", placeholder: true, youtubeID: "WgkAR-vrJpM" },
   { id: "animationWide", fullscreen: true },
   { id: "animationDragon" },
+  { id: "animationEyeTransition", title: "Eye Structure", isTransition: true },
 ];
 
 const HALF = 400; // half of an 800px window: the reading point
@@ -76,6 +77,16 @@ function page(rows, bands = []) {
     place(band, top, height);
     section.append(band);
   }
+}
+
+/** A section's number on the line (SectionComp's h2.TN), `size` px square. */
+function number(top, size = 70) {
+  const el = document.createElement("h2");
+  el.className = "TN";
+  place(el, top, size);
+  Object.defineProperty(el, "offsetHeight", { value: size });
+  document.querySelector("section").prepend(el);
+  return el;
 }
 
 async function mountRail(props = { records: RECORDS }) {
@@ -183,6 +194,32 @@ describe("the marks: one per figure the pane shows", () => {
     expect(labels(rail)).toEqual(["Figure 1: Skull"]);
   });
 
+  it("marks a section's entrance, which the scroll plays in the pane (OPENBRAIN-78)", async () => {
+    // Stuart, 2 Dec, where the dragon gives way to the eye: "the arrow
+    // seems to be missing for this transition".
+    page([
+      ["AnimationDragon", 1000, 1000],
+      ["animationEyeTransition", 2000, 1600],
+      ["AnimationFig1", 3900, 300],
+    ]);
+    const rail = await mountRail();
+    expect(labels(rail)).toEqual([
+      "Figure",
+      "Animation: Eye Structure",
+      "Figure 1: Skull",
+    ]);
+    const mark = rail.findAll(".rr-mark")[1];
+    expect(mark.element.style.top).toBe("2000px");
+    expect(mark.attributes("aria-label")).toBe(
+      "Animation: Eye Structure, played by the scroll"
+    );
+    expect(mark.classes()).toContain("rr-mark--plain");
+    expect(mark.classes()).not.toContain("rr-mark--operable");
+    await toggle("animationEyeTransition", true);
+    expect(mark.attributes("data-showing")).toBe("");
+    expect(spans(rail)).toEqual([["2000px", "1600px"]]);
+  });
+
   it("draws nothing below the two-column reader", async () => {
     wide = false;
     page([["AnimationFig1", 1000, 300]]);
@@ -262,6 +299,28 @@ describe("the figure that is on", () => {
     await toggle("AnimationFig2", false);
     expect(spans(rail)).toEqual([]);
     expect(rail.find("[data-showing]").exists()).toBe(false);
+  });
+
+  it("carries no ribbon under a section's number, and no foot there (OPENBRAIN-78)", async () => {
+    // A figure that stays to its section's end: the next section's number
+    // sits on the line where its ribbon would end. Until the number had
+    // come in (once per load), the ribbon's foot showed there as a small
+    // cross, then went under the number.
+    page([["AnimationFig1", 1000, 300, { end: 2000 - HALF, active: true }]]);
+    // 70px square, 8px above the section's top at 2000.
+    number(1992);
+    const rail = await mountRail();
+    expect(spans(rail)).toEqual([["1000px", "992px"]]);
+    expect(rail.find(".rr-span").classes()).not.toContain("rr-span--foot");
+  });
+
+  it("measures a section's number about its centre while its entrance scales it", async () => {
+    page([["AnimationFig1", 1000, 300, { end: 2000 - HALF, active: true }]]);
+    // Drawn at 0.55 of its size, about the same centre (2027).
+    const el = number(1992);
+    place(el, 2027 - 19.25, 38.5);
+    const rail = await mountRail();
+    expect(spans(rail)).toEqual([["1000px", "992px"]]);
   });
 
   it("says when the figure that is on is one to operate, for the ribbon's colour", async () => {

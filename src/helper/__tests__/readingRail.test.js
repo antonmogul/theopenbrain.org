@@ -7,8 +7,25 @@ describe("railMarkFor: what a paragraph's figure is", () => {
     expect(railMarkFor(undefined)).toBeNull();
     // A full-screen figure draws in the text column.
     expect(railMarkFor({ id: "a", fullscreen: true })).toBeNull();
-    // A section's entrance plays over a blank spacer.
-    expect(railMarkFor({ id: "a", isTransition: true })).toBeNull();
+  });
+
+  it("marks a section's entrance as an animation the scroll plays (OPENBRAIN-78)", () => {
+    expect(
+      railMarkFor({
+        id: "animationEyeStructurTransition",
+        title: "Eye Structure",
+        isTransition: true,
+      })
+    ).toEqual({
+      kind: "plain",
+      interactive: false,
+      tip: "Animation: Eye Structure",
+      name: "Animation: Eye Structure, played by the scroll",
+    });
+    // Still none when it is drawn in the text column.
+    expect(
+      railMarkFor({ id: "a", isTransition: true, fullscreen: true })
+    ).toBeNull();
   });
 
   it("names a numbered figure as the pane does", () => {

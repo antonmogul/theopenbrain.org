@@ -163,9 +163,10 @@ for (const engine of [chromium, webkit].filter((e) =>
             assert(result.rail.length >= 25, `${prefix}: reading rail mounted`);
             if (phase === "after") {
               for (const mark of result.rail)
+                // A section's entrance is marked too (OPENBRAIN-78).
                 assert.match(
                   mark.tip,
-                  /^Figure \d+:/,
+                  /^(Figure \d+|Animation):/,
                   `${prefix}: rail tooltip`
                 );
               for (const a of figures.filter((a) => !a.config.fullscreen))
