@@ -35,12 +35,17 @@ function updateField(field, value) {
 // Auto-generate slug when title changes (unless manually edited)
 let slugManuallyEdited = false;
 
+// One update for the title and the slug it makes. As two, the second was
+// built from the props as they were before the first (a prop only changes
+// when the parent renders again), so it put the old title back: every key
+// typed into Title was wiped and Continue never came on (OPENBRAIN-72).
 function onTitleInput(e) {
   const title = e.target.value;
-  updateField("title", title);
-  if (!slugManuallyEdited) {
-    updateField("slug", toSlug(title));
-  }
+  emit("update:modelValue", {
+    ...props.modelValue,
+    title,
+    ...(slugManuallyEdited ? {} : { slug: toSlug(title) }),
+  });
 }
 
 function onSlugInput(e) {
@@ -231,6 +236,8 @@ defineExpose({ isValid });
   flex-direction: column;
   gap: 0.5rem;
   flex: 1;
+  /* An input's own minimum width must not push the row past the column. */
+  min-width: 0;
 }
 
 .form-group-narrow {
@@ -241,6 +248,14 @@ defineExpose({ isValid });
   display: flex;
   gap: 1.25rem;
   align-items: flex-start;
+}
+/* On a phone the slug and the order share no row: side by side they were
+   60px wider than a 390px screen (OPENBRAIN-72). */
+@media (max-width: 479px) {
+  .form-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 
 .form-label {
@@ -322,6 +337,8 @@ defineExpose({ isValid });
 }
 
 .slug-input {
+  flex: 1;
+  min-width: 0;
   border: none;
   border-radius: 0;
   background: transparent;
