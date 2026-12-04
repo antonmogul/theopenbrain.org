@@ -290,4 +290,140 @@ describe("QuizView", () => {
     expect(wrapper.findComponent(QuizResults).exists()).toBe(false);
     expect(tableCalls()).toEqual([]);
   });
+
+  // OPENBRAIN-73: quizzes.allow_multiple_attempts is kept.
+  describe("a quiz that can be taken once", () => {
+    const ONCE = { ...QUIZ, allow_multiple_attempts: false };
+    const EARLIER = {
+      score: 80,
+      passed: true,
+      completed_at: "2026-12-03T10:00:00Z",
+    };
+    // The reader's own attempts are theirs to read; everything else at the
+    // tables is still refused.
+    function serveOnce({ earlier = [], submit = RESULT, attemptsFail } = {}) {
+      authedRequest.mockImplementation(async (path, options = {}) => {
+        if (path.startsWith("rpc/get_quiz")) return ONCE;
+        if (path === "rpc/submit_quiz") {
+          if (submit instanceof Error) throw submit;
+          return submit;
+        }
+        if (
+          path.startsWith("quiz_attempts?quiz_id=eq.quiz-1&student_id=eq.") &&
+          !options.method
+        ) {
+          if (attemptsFail) throw apiError(500);
+          return typeof earlier === "function" ? earlier() : earlier;
+        }
+        throw apiError(403, '{"code":"42501","message":"permission denied"}');
+      });
+    }
+
+    it("says so, lets a first attempt through, and offers no second", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      serveOnce();
+      const wrapper = await openQuiz();
+      expect(wrapper.get('[data-testid="quiz-once"]').text()).toBe(
+        "You can take this quiz once."
+      );
+      expect(calls("GET", "quiz_attempts?")[0][0]).toContain(
+        "student_id=eq.student-1&status=eq.completed"
+      );
+
+      await startAndAnswer(wrapper);
+      await handIn(wrapper);
+      expect(wrapper.findComponent(QuizResults).exists()).toBe(true);
+      expect(wrapper.find('[data-testid="retry-btn"]').exists()).toBe(false);
+
+      await wrapper.get('[data-testid="review-btn"]').trigger("click");
+      expect(wrapper.findComponent(QuizReview).text()).not.toContain(
+        "Try Again"
+      );
+      // And the review's own retry event does nothing.
+      wrapper.findComponent(QuizReview).vm.$emit("retry");
+      await flushPromises();
+      expect(wrapper.findComponent(QuizReview).exists()).toBe(true);
+      expect(calls("POST", "rpc/submit_quiz")).toHaveLength(1);
+    });
+
+    it("shows the earlier score in place of Start when it has been taken", async () => {
+      serveOnce({ earlier: [EARLIER] });
+      const wrapper = await openQuiz();
+      const box = wrapper.get('[data-testid="quiz-taken"]');
+      expect(box.text()).toContain("You have already taken this quiz");
+      expect(box.text()).toContain("Your score: 80%");
+      expect(wrapper.find('[data-testid="start-quiz"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="quiz-refused"]').exists()).toBe(false);
+      await wrapper.get('[data-testid="taken-back"]').trigger("click");
+      expect(push).toHaveBeenCalledWith("/student");
+      expect(calls("POST", "rpc/submit_quiz")).toHaveLength(0);
+    });
+
+    it("does not keep a reader out because the earlier attempt could not be read", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      serveOnce({ attemptsFail: true });
+      const wrapper = await openQuiz();
+      expect(wrapper.find('[data-testid="start-quiz"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="quiz-taken"]').exists()).toBe(false);
+    });
+
+    it("says the answers were not counted when the database refuses a second attempt", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      // Not taken when the page opened; taken (in another tab) by hand-in.
+      let taken = false;
+      serveOnce({
+        earlier: () => (taken ? [EARLIER] : []),
+        submit: apiError(
+          400,
+          '{"code":"P0001","message":"quiz_already_taken"}'
+        ),
+      });
+      const wrapper = await openQuiz();
+      await startAndAnswer(wrapper);
+      taken = true;
+      await handIn(wrapper);
+
+      const notice = wrapper.get('[data-testid="quiz-refused"]');
+      expect(notice.attributes("role")).toBe("alert");
+      expect(notice.text()).toContain(
+        "this quiz can be taken once, and you have already taken it"
+      );
+      expect(wrapper.get('[data-testid="quiz-taken"]').text()).toContain(
+        "Your score: 80%"
+      );
+      // Sending again cannot work, so it is not offered.
+      expect(wrapper.find('[data-testid="submit-failed"]').exists()).toBe(
+        false
+      );
+      expect(wrapper.find('[data-testid="start-quiz"]').exists()).toBe(false);
+      expect(wrapper.text()).not.toMatch(/API Error|P0001|quiz_already_taken/);
+    });
+
+    it("still shows the refusal when the score cannot be read", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      serveOnce({
+        submit: apiError(
+          400,
+          '{"code":"P0001","message":"quiz_already_taken"}'
+        ),
+      });
+      const wrapper = await openQuiz();
+      await startAndAnswer(wrapper);
+      await handIn(wrapper);
+      expect(wrapper.find('[data-testid="quiz-refused"]').exists()).toBe(true);
+      expect(wrapper.get('[data-testid="quiz-taken"]').text()).toContain(
+        "You have already taken this quiz"
+      );
+    });
+  });
+
+  it("keeps Try Again, and reads no attempts, for a quiz that allows more", async () => {
+    serve({ quiz: { ...QUIZ, allow_multiple_attempts: true } });
+    const wrapper = await openQuiz();
+    expect(wrapper.find('[data-testid="quiz-once"]').exists()).toBe(false);
+    await startAndAnswer(wrapper);
+    await handIn(wrapper);
+    expect(wrapper.find('[data-testid="retry-btn"]').exists()).toBe(true);
+    expect(tableCalls()).toEqual([]);
+  });
 });

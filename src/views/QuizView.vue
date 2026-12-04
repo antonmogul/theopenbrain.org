@@ -3,6 +3,11 @@ import { ref, computed, onMounted, onUnmounted, watch } from "vue";
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { useQuizzes } from "@/composables/useQuizzes";
 import { useAuth } from "@/composables/useAuth";
+import {
+  fetchEarlierResult,
+  isAlreadyTaken,
+  singleAttempt,
+} from "@/services/api/quizzes";
 
 import QuizProgress from "@/components/quiz/QuizProgress.vue";
 import QuizQuestion from "@/components/quiz/QuizQuestion.vue";
@@ -14,7 +19,7 @@ import ConfirmDialog from "@/components/dashboard/shared/ConfirmDialog.vue";
 
 const route = useRoute();
 const router = useRouter();
-const { isAuthenticated } = useAuth();
+const { isAuthenticated, user } = useAuth();
 
 const {
   currentQuiz,
@@ -49,6 +54,14 @@ const showConfirmSubmit = ref(false);
 const loadFailure = ref(null);
 const startFailed = ref(false);
 const submitFailed = ref(false);
+// A quiz set to one attempt that this reader has already taken
+// (OPENBRAIN-73): the attempt that stands ({ score, passed, completed_at },
+// or {} when the database said so and the score could not be read). The
+// page shows it in place of Start. `refusedSecond` is true when answers
+// were handed in and the database refused them for that reason.
+const taken = ref(null);
+const refusedSecond = ref(false);
+const canRetry = computed(() => !singleAttempt(currentQuiz.value));
 // Leaving a quiz with answers in it asks first.
 const showConfirmLeave = ref(false);
 let leaveConfirmed = false;
@@ -72,12 +85,26 @@ async function loadQuiz() {
   loadFailure.value = null;
   try {
     const quiz = await fetchQuiz(quizId.value);
+    taken.value = await earlierResult(quiz);
     currentQuiz.value = quiz;
     quizState.value = "intro";
   } catch (e) {
     console.error("QuizView: Error loading quiz:", e);
     loadFailure.value = e?.message === "Quiz not found" ? "missing" : "network";
     quizState.value = "error";
+  }
+}
+
+// The attempt that stands, for a quiz that can be taken once. A read that
+// fails is not a reason to keep the reader out: the database refuses a
+// second attempt itself once 20261204220200 is pushed.
+async function earlierResult(quiz) {
+  if (!singleAttempt(quiz)) return null;
+  try {
+    return await fetchEarlierResult(quiz.id, user.value?.id);
+  } catch (e) {
+    console.error("QuizView: Error reading the earlier attempt:", e);
+    return null;
   }
 }
 
@@ -135,8 +162,29 @@ async function handleSubmitQuiz() {
     quizState.value = "results";
   } catch (e) {
     console.error("QuizView: Error submitting quiz:", e);
+    if (isAlreadyTaken(e)) {
+      await showAlreadyTaken();
+      return;
+    }
     submitFailed.value = true;
   }
+}
+
+// The database refused these answers: the quiz can be taken once and this
+// reader already has. Sending again cannot work, so the page goes back to
+// the quiz's front with the score that stands.
+async function showAlreadyTaken() {
+  const quiz = currentQuiz.value;
+  const earlier = await earlierResult({
+    ...quiz,
+    allow_multiple_attempts: false,
+  });
+  stopTimer();
+  resetQuiz();
+  currentQuiz.value = { ...quiz, allow_multiple_attempts: false };
+  taken.value = earlier || {};
+  refusedSecond.value = true;
+  quizState.value = "intro";
 }
 
 // Review answers
@@ -146,6 +194,7 @@ function handleReview() {
 
 // Retry quiz
 async function handleRetry() {
+  if (!canRetry.value) return;
   const quiz = currentQuiz.value;
   resetQuiz();
   startFailed.value = false;
@@ -246,8 +295,18 @@ function handleGoToQuestion(index) {
       <p v-if="startFailed" class="quiz-notice" role="alert">
         The quiz didn't start. Check your connection and try again.
       </p>
+      <p
+        v-if="refusedSecond"
+        class="quiz-notice"
+        role="alert"
+        data-testid="quiz-refused"
+      >
+        Your answers weren't counted: this quiz can be taken once, and you have
+        already taken it.
+      </p>
       <QuizIntro
         :quiz="currentQuiz"
+        :taken="taken"
         @exit="handleExit"
         @start="handleStartQuiz"
       />
@@ -362,6 +421,7 @@ function handleGoToQuestion(index) {
         :total="results.total"
         :passing-score="results.passingScore"
         :time-taken="results.timeTaken"
+        :can-retry="canRetry"
         @retry="handleRetry"
         @review="handleReview"
         @close="handleExit"
@@ -374,6 +434,7 @@ function handleGoToQuestion(index) {
       :questions="questions"
       :answers="answers"
       :answers-shown="results?.answersShown !== false"
+      :can-retry="canRetry"
       @exit="handleExit"
       @retry="handleRetry"
     />

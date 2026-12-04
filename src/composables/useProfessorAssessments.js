@@ -37,7 +37,8 @@ export function useProfessorAssessments(profile, courses) {
     course_id: null,
     time_limit_minutes: 30,
     passing_score: 70,
-    max_attempts: 1,
+    // One attempt unless the professor ticks the box (OPENBRAIN-73).
+    allow_multiple_attempts: false,
     available_from: "",
     available_until: "",
     questions: [],
@@ -116,7 +117,9 @@ export function useProfessorAssessments(profile, courses) {
         course_id: assessment.course_id,
         time_limit_minutes: assessment.time_limit_minutes || 30,
         passing_score: assessment.passing_score || 70,
-        max_attempts: assessment.max_attempts || 1,
+        // What is stored (null means "any number", as in the database), so
+        // opening and saving a quiz changes nothing.
+        allow_multiple_attempts: assessment.allow_multiple_attempts !== false,
         available_from: assessment.available_from || "",
         available_until: assessment.available_until || "",
         questions: [],
@@ -129,7 +132,7 @@ export function useProfessorAssessments(profile, courses) {
         course_id: courses.value[0]?.id || null,
         time_limit_minutes: 30,
         passing_score: 70,
-        max_attempts: 1,
+        allow_multiple_attempts: false,
         available_from: "",
         available_until: "",
         questions: [],
@@ -162,7 +165,8 @@ export function useProfessorAssessments(profile, courses) {
         course_id: assessmentForm.value.course_id,
         time_limit_minutes: assessmentForm.value.time_limit_minutes,
         passing_score: assessmentForm.value.passing_score,
-        allow_multiple_attempts: assessmentForm.value.max_attempts > 1,
+        allow_multiple_attempts:
+          assessmentForm.value.allow_multiple_attempts === true,
       };
 
       if (editingAssessment.value) {

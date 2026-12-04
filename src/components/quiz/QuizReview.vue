@@ -9,6 +9,8 @@ defineProps({
   // False for a quiz set not to reveal its answers: each question is then
   // only marked right or wrong (OPENBRAIN-70).
   answersShown: { type: Boolean, default: true },
+  // False for a quiz that can be taken once: no "Try Again" (OPENBRAIN-73).
+  canRetry: { type: Boolean, default: true },
 });
 
 defineEmits(["exit", "retry"]);
@@ -53,7 +55,9 @@ defineEmits(["exit", "retry"]);
     </div>
 
     <div class="review-actions">
-      <button @click="$emit('retry')" class="btn-secondary">Try Again</button>
+      <button v-if="canRetry" @click="$emit('retry')" class="btn-secondary">
+        Try Again
+      </button>
       <button @click="$emit('exit')" class="btn-primary">
         Continue Learning
       </button>
