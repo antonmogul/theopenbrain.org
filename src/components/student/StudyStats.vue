@@ -25,7 +25,7 @@ function formatTime(seconds) {
 const statItems = computed(() => [
   {
     id: "time",
-    label: "Time This Week",
+    label: "Time this week",
     value: formatTime(props.stats.timeSpentThisWeek),
     icon: "clock",
     color: "#3b82f6",
@@ -33,7 +33,7 @@ const statItems = computed(() => [
   },
   {
     id: "modules",
-    label: "Modules Completed",
+    label: "Chapters completed",
     value: props.stats.modulesCompleted,
     icon: "check",
     color: "#22c55e",
@@ -41,7 +41,7 @@ const statItems = computed(() => [
   },
   {
     id: "highlights",
-    label: "Highlights Made",
+    label: "Highlights made",
     value: props.stats.highlightsMade,
     icon: "highlight",
     color: "#eab308",
@@ -49,7 +49,7 @@ const statItems = computed(() => [
   },
   {
     id: "notes",
-    label: "Notes Taken",
+    label: "Notes taken",
     value: props.stats.notesTaken,
     icon: "notes",
     color: "#8b5cf6",

@@ -26,6 +26,11 @@ const props = defineProps({
     type: Number,
     default: null,
   },
+  // False for a quiz that can be taken once: no "Try again" (OPENBRAIN-73).
+  canRetry: {
+    type: Boolean,
+    default: true,
+  },
 });
 
 defineEmits(["retry", "review", "close"]);
@@ -165,7 +170,7 @@ const performanceMessage = computed(() => {
         </div>
         <div class="stat-content">
           <span class="stat-value">{{ formattedTime }}</span>
-          <span class="stat-label">Time Taken</span>
+          <span class="stat-label">Time taken</span>
         </div>
       </div>
     </div>
@@ -196,10 +201,11 @@ const performanceMessage = computed(() => {
           <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
           <circle cx="12" cy="12" r="3"></circle>
         </svg>
-        Review Answers
+        Review answers
       </button>
 
       <button
+        v-if="canRetry"
         @click="$emit('retry')"
         class="btn-outline"
         data-testid="retry-btn"
@@ -218,7 +224,7 @@ const performanceMessage = computed(() => {
           <polyline points="23 4 23 10 17 10"></polyline>
           <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
         </svg>
-        Try Again
+        Try again
       </button>
 
       <button
@@ -226,7 +232,7 @@ const performanceMessage = computed(() => {
         class="btn-primary"
         data-testid="continue-btn"
       >
-        Continue Learning
+        Back to my dashboard
       </button>
     </div>
   </div>

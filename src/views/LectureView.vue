@@ -206,7 +206,7 @@ onBeforeUnmount(() => {
           aria-describedby="lecture-view-error lecture-view-error-hint"
           @click="source.retry()"
         >
-          Retry
+          Try again
         </button>
       </template>
       <template v-else>

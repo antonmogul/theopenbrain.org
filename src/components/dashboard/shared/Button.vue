@@ -60,6 +60,12 @@ const tag = computed(() => props.as);
   font-size: var(--ui-size-10);
   padding: 6px 12px;
 }
+/* Under a finger the small button is 32px tall, not 29 (OPENBRAIN-72). */
+@media (pointer: coarse) {
+  .s-sm {
+    min-height: 32px;
+  }
+}
 .s-md {
   font-size: var(--ui-size-11);
   padding: 9px 18px;

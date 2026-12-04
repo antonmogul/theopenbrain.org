@@ -8,7 +8,10 @@ vi.mock("@/services/api/client", () => ({
 }));
 
 import { authedRequest } from "@/services/api/client";
-import { useProfessorLibrary } from "@/composables/useProfessorLibrary";
+import {
+  addedToCourseMessage,
+  useProfessorLibrary,
+} from "@/composables/useProfessorLibrary";
 
 describe("useProfessorLibrary", () => {
   beforeEach(() => {
@@ -77,41 +80,222 @@ describe("useProfessorLibrary", () => {
     expect(selectedModules.value).toEqual([]);
   });
 
-  it("addModulesToCourse warns and no-ops when nothing is selected", async () => {
-    vi.spyOn(window, "alert").mockImplementation(() => {});
-    const { addModulesToCourse } = useProfessorLibrary();
+  describe("addModulesToCourse (OPENBRAIN-73)", () => {
+    const conflict = () =>
+      Object.assign(new Error("API Error 409"), {
+        status: 409,
+        response:
+          '{"code":"23505","message":"duplicate key value violates unique constraint \\"course_modules_course_id_module_id_key\\""}',
+      });
+    const posts = () =>
+      authedRequest.mock.calls.filter(
+        (c) => c[0] === "course_modules" && c[1]?.method === "POST"
+      );
+    const library = (refetch) => {
+      const lib = useProfessorLibrary(refetch);
+      lib.modules.value = [
+        { id: "mA", title: "History" },
+        { id: "mB", title: "The Retina" },
+        { id: "mC", title: "Attention" },
+      ];
+      return lib;
+    };
+    let alert;
+    beforeEach(() => {
+      alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    });
 
-    await addModulesToCourse("c1");
+    it("asks for a chapter, in the page, when nothing is ticked", async () => {
+      const { addModulesToCourse, libraryNotice } = library();
 
-    expect(authedRequest).not.toHaveBeenCalled();
+      expect(await addModulesToCourse("c1", "NEUR 101")).toBe(false);
+
+      expect(libraryNotice.value).toBe("Tick at least one chapter to add.");
+      expect(authedRequest).not.toHaveBeenCalled();
+      expect(alert).not.toHaveBeenCalled();
+    });
+
+    it("asks for a course when there is none to add to", async () => {
+      const { selectedModules, addModulesToCourse, libraryNotice } = library();
+      selectedModules.value = ["mA"];
+
+      expect(await addModulesToCourse(undefined)).toBe(false);
+
+      expect(libraryNotice.value).toBe("Choose the course to add them to.");
+      expect(authedRequest).not.toHaveBeenCalled();
+    });
+
+    it("POSTs each ticked chapter with incrementing order, refetches courses and says what it added", async () => {
+      authedRequest.mockImplementation((endpoint) => {
+        if (endpoint.startsWith("course_modules?course_id=eq.c1")) {
+          // existing chapters: highest order_index is 2 → next starts at 3
+          return Promise.resolve([{ module_id: "mZ", order_index: 2 }]);
+        }
+        return Promise.resolve([]);
+      });
+      const refetchCourses = vi.fn().mockResolvedValue();
+      const { selectedModules, addModulesToCourse, libraryDone } =
+        library(refetchCourses);
+      selectedModules.value = ["mA", "mB"];
+
+      expect(await addModulesToCourse("c1", "NEUR 101")).toBe(true);
+
+      expect(posts()).toHaveLength(2);
+      expect(JSON.parse(posts()[0][1].body).order_index).toBe(3);
+      expect(JSON.parse(posts()[1][1].body).order_index).toBe(4);
+      expect(JSON.parse(posts()[0][1].body).module_id).toBe("mA");
+      // selection cleared and courses refreshed
+      expect(selectedModules.value).toEqual([]);
+      expect(refetchCourses).toHaveBeenCalledOnce();
+      expect(libraryDone.value).toBe(
+        "Added “History” and “The Retina” to “NEUR 101”."
+      );
+      expect(alert).not.toHaveBeenCalled();
+    });
+
+    it("skips a chapter that is already in the course and names it, with no 409", async () => {
+      authedRequest.mockImplementation((endpoint) =>
+        Promise.resolve(
+          endpoint.startsWith("course_modules?course_id=eq.c1")
+            ? [{ module_id: "mB", order_index: 0 }]
+            : []
+        )
+      );
+      const {
+        selectedModules,
+        addModulesToCourse,
+        libraryDone,
+        libraryNotice,
+      } = library();
+      selectedModules.value = ["mA", "mB"];
+
+      expect(await addModulesToCourse("c1", "NEUR 101")).toBe(true);
+
+      // Only the new chapter is sent.
+      expect(posts().map((c) => JSON.parse(c[1].body).module_id)).toEqual([
+        "mA",
+      ]);
+      expect(libraryDone.value).toBe(
+        "Added “History” to “NEUR 101”. “The Retina” was already in it."
+      );
+      expect(libraryNotice.value).toBe("");
+    });
+
+    it("says so, and sends nothing, when every ticked chapter is already there", async () => {
+      authedRequest.mockResolvedValue([
+        { module_id: "mA", order_index: 1 },
+        { module_id: "mB", order_index: 0 },
+      ]);
+      const refetchCourses = vi.fn().mockResolvedValue();
+      const { selectedModules, addModulesToCourse, libraryDone } =
+        library(refetchCourses);
+      selectedModules.value = ["mB"];
+
+      expect(await addModulesToCourse("c1", "NEUR 101")).toBe(true);
+
+      expect(posts()).toHaveLength(0);
+      expect(libraryDone.value).toBe("“The Retina” was already in “NEUR 101”.");
+      expect(refetchCourses).not.toHaveBeenCalled();
+    });
+
+    it("reads a 409 from the database as already there, and carries on with the rest", async () => {
+      authedRequest.mockImplementation((endpoint, options) => {
+        if (options?.method === "POST")
+          return JSON.parse(options.body).module_id === "mA"
+            ? Promise.reject(conflict())
+            : Promise.resolve([]);
+        return Promise.resolve([]);
+      });
+      const {
+        selectedModules,
+        addModulesToCourse,
+        libraryDone,
+        libraryNotice,
+      } = library();
+      selectedModules.value = ["mA", "mB"];
+
+      expect(await addModulesToCourse("c1", "NEUR 101")).toBe(true);
+
+      expect(libraryDone.value).toBe(
+        "Added “The Retina” to “NEUR 101”. “History” was already in it."
+      );
+      expect(libraryNotice.value).not.toMatch(/409/);
+      // The chapter after the refused one keeps the order it would have had.
+      expect(JSON.parse(posts()[1][1].body).order_index).toBe(0);
+      expect(alert).not.toHaveBeenCalled();
+    });
+
+    it("stops on a real failure, keeps what was not added ticked, and says how far it got", async () => {
+      authedRequest.mockImplementation((endpoint, options) => {
+        if (options?.method === "POST")
+          return JSON.parse(options.body).module_id === "mB"
+            ? Promise.reject(
+                Object.assign(new Error('API Error 500: {"message":"x"}'), {
+                  status: 500,
+                  response: '{"message":"x"}',
+                })
+              )
+            : Promise.resolve([]);
+        return Promise.resolve([]);
+      });
+      const refetchCourses = vi.fn().mockResolvedValue();
+      const {
+        selectedModules,
+        addModulesToCourse,
+        libraryNotice,
+        libraryDone,
+      } = library(refetchCourses);
+      selectedModules.value = ["mA", "mB", "mC"];
+
+      expect(await addModulesToCourse("c1", "NEUR 101")).toBe(false);
+
+      expect(libraryNotice.value).toBe(
+        "1 chapter added, then it stopped. The rest are still ticked. Try again."
+      );
+      expect(libraryNotice.value).not.toMatch(/API Error|500/);
+      expect(libraryDone.value).toBe("");
+      expect(selectedModules.value).toEqual(["mB", "mC"]);
+      expect(refetchCourses).toHaveBeenCalledOnce();
+    });
+
+    it("says the database didn't allow it when the write is refused", async () => {
+      authedRequest.mockImplementation((endpoint, options) =>
+        options?.method === "POST"
+          ? Promise.reject(
+              Object.assign(new Error("API Error 403"), {
+                status: 403,
+                response:
+                  '{"code":"42501","message":"new row violates row-level security policy"}',
+              })
+            )
+          : Promise.resolve([])
+      );
+      const { selectedModules, addModulesToCourse, libraryNotice } = library();
+      selectedModules.value = ["mA"];
+
+      await addModulesToCourse("c1", "NEUR 101");
+
+      expect(libraryNotice.value).toBe(
+        "The chapters weren't added. The database didn't allow it. Check you are still signed in as this course's professor."
+      );
+      expect(selectedModules.value).toEqual(["mA"]);
+    });
   });
 
-  it("addModulesToCourse POSTs each selected module with incrementing order, then refetches courses", async () => {
-    vi.spyOn(window, "alert").mockImplementation(() => {});
-    authedRequest.mockImplementation((endpoint) => {
-      if (endpoint.startsWith("course_modules?course_id=eq.c1")) {
-        // existing modules: highest order_index is 2 → next starts at 3
-        return Promise.resolve([{ order_index: 2 }]);
-      }
-      return Promise.resolve([]);
+  describe("what the library says after adding", () => {
+    it("names one or two chapters and counts more", () => {
+      expect(addedToCourseMessage(["History"], [], "NEUR 101")).toBe(
+        "Added “History” to “NEUR 101”."
+      );
+      expect(addedToCourseMessage(["A", "B", "C"], [], "NEUR 101")).toBe(
+        "Added 3 chapters to “NEUR 101”."
+      );
+      expect(addedToCourseMessage([], ["A", "B"], "NEUR 101")).toBe(
+        "“A” and “B” were already in “NEUR 101”."
+      );
+      expect(addedToCourseMessage(["A"], ["B", "C", "D"], "")).toBe(
+        "Added “A” to the course. 3 chapters were already in it."
+      );
     });
-    const refetchCourses = vi.fn().mockResolvedValue();
-
-    const { selectedModules, addModulesToCourse } =
-      useProfessorLibrary(refetchCourses);
-    selectedModules.value = ["mA", "mB"];
-
-    await addModulesToCourse("c1");
-
-    const posts = authedRequest.mock.calls.filter(
-      (c) => c[0] === "course_modules" && c[1]?.method === "POST"
-    );
-    expect(posts).toHaveLength(2);
-    expect(JSON.parse(posts[0][1].body).order_index).toBe(3);
-    expect(JSON.parse(posts[1][1].body).order_index).toBe(4);
-    expect(JSON.parse(posts[0][1].body).module_id).toBe("mA");
-    // selection cleared and courses refreshed
-    expect(selectedModules.value).toEqual([]);
-    expect(refetchCourses).toHaveBeenCalledOnce();
   });
 });

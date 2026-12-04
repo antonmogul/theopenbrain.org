@@ -15,8 +15,10 @@ const DAY = 86400000;
 const WEEK = 604800000;
 
 /**
- * Terse relative time: "just now" / "5m ago" / "3h ago" / "2d ago", then a
- * locale date past a week. (StudentDashboardView's formatRelativeDate.)
+ * Terse relative time: "just now" / "5m ago" / "3h ago" / "2d ago", then
+ * "20 Nov 2026" past a week. It used to be the browser's own numeric date,
+ * which reads as 11/20/2026 or 20/11/2026 depending on the machine
+ * (OPENBRAIN-72). (StudentDashboardView's formatRelativeDate.)
  */
 export function relativeShort(dateString) {
   if (!dateString) return "";
@@ -29,12 +31,17 @@ export function relativeShort(dateString) {
   if (mins < 60) return `${mins}m ago`;
   if (hours < 24) return `${hours}h ago`;
   if (days < 7) return `${days}d ago`;
-  return date.toLocaleDateString();
+  return date.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }
 
 /**
  * Verbose relative time: "Never" (no date) / "Just now" / "5 min ago" /
- * "3 hours ago" / "Yesterday", then "Mon 5" (+ year if not current).
+ * "3 hours ago" / "Yesterday", then "5 Nov" (+ year if not current), day
+ * first like the rest of the book's dates.
  * (DashboardView + ProfessorDashboardView's formatDate.)
  */
 export function relativeLong(dateString) {
@@ -46,7 +53,7 @@ export function relativeLong(dateString) {
   if (diff < HOUR) return `${Math.floor(diff / MIN)} min ago`;
   if (diff < DAY) return `${Math.floor(diff / HOUR)} hours ago`;
   if (diff < 2 * DAY) return "Yesterday";
-  return date.toLocaleDateString("en-US", {
+  return date.toLocaleDateString("en-GB", {
     month: "short",
     day: "numeric",
     year: date.getFullYear() !== now.getFullYear() ? "numeric" : undefined,
@@ -108,4 +115,13 @@ export function highlightQuote(highlight, max = 80) {
   const text = (highlight?.selected_text || highlight?.text || "").trim();
   if (!text) return "";
   return `“${text.slice(0, max)}${text.length > max ? "…" : ""}”`;
+}
+
+/**
+ * A count with its noun: "1 student", "3 students", "0 chapters". Pass
+ * `many` when the plural is not the singular plus "s".
+ */
+export function countOf(n, one, many = `${one}s`) {
+  const number = Number(n) || 0;
+  return `${number} ${number === 1 ? one : many}`;
 }

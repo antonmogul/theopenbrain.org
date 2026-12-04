@@ -117,7 +117,7 @@ const failedTestCount = computed(() => {
           <!-- Title -->
           <div>
             <h1 class="text-lg font-semibold text-white">
-              {{ currentLab?.title || "Loading..." }}
+              {{ currentLab?.title || "Loading…" }}
             </h1>
             <p v-if="currentLab?.difficulty" class="text-sm text-gray-400">
               {{ currentLab.difficulty }}
@@ -201,7 +201,7 @@ const failedTestCount = computed(() => {
                 d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
               ></path>
             </svg>
-            {{ executing ? "Running..." : "Run" }}
+            {{ executing ? "Running…" : "Run" }}
           </button>
         </div>
       </div>
@@ -233,7 +233,7 @@ const failedTestCount = computed(() => {
             d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
           ></path>
         </svg>
-        <p class="text-gray-400">Loading lab...</p>
+        <p class="text-gray-400">Loading lab…</p>
       </div>
     </div>
 
@@ -243,13 +243,15 @@ const failedTestCount = computed(() => {
       class="flex items-center justify-center h-[calc(100vh-64px)]"
     >
       <div class="text-center max-w-md p-8">
-        <p class="text-xl font-bold mb-4 text-red-400">Error loading lab</p>
+        <p class="text-xl font-bold mb-4 text-red-400">
+          We couldn't load this lab
+        </p>
         <p class="text-gray-400 mb-4">{{ error }}</p>
         <button
           @click="goBack"
           class="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-gray-300"
         >
-          Go Back
+          Go back
         </button>
       </div>
     </div>
@@ -316,7 +318,7 @@ const failedTestCount = computed(() => {
           <line x1="12" y1="17" x2="12.01" y2="17"></line>
         </svg>
         <p class="text-yellow-300 text-sm">
-          Viewing solution code. Click "Reset" to return to your code.
+          This is the solution. Press "Reset" to go back to your own code.
         </p>
       </div>
 

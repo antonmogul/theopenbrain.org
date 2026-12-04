@@ -196,7 +196,7 @@ const wordCount = computed(() =>
 .review-label {
   font-family: "IBM Plex Mono", monospace;
   font-size: var(--ui-size-12);
-  color: rgb(var(--color-mute) / 0.6);
+  color: rgb(var(--color-mute));
   text-transform: uppercase;
   letter-spacing: 0.05em;
   min-width: 120px;
@@ -231,7 +231,8 @@ const wordCount = computed(() =>
   display: inline-block;
   padding: 0.1875rem 0.625rem;
   background: rgba(234, 179, 8, 0.12);
-  color: #ca8a04;
+  /* Amber on its own tint was 2.7 : 1; deepened with ink, like StatusBadge. */
+  color: color-mix(in srgb, #ca8a04 45%, rgb(var(--color-ink)));
   border-radius: var(--radius-control);
   font-family: "IBM Plex Mono", monospace;
   font-size: var(--ui-size-11);
@@ -274,7 +275,7 @@ const wordCount = computed(() =>
 .section-meta {
   font-family: "IBM Plex Mono", monospace;
   font-size: var(--ui-size-11);
-  color: rgb(var(--color-mute) / 0.6);
+  color: rgb(var(--color-mute));
 }
 
 /* Error */

@@ -7,14 +7,19 @@
 // another professor's course. Uses shared API client.
 import { ref, computed, watch, onMounted, defineAsyncComponent } from "vue";
 import { useAuth } from "@/composables/useAuth";
-import { useRoute, useRouter } from "vue-router";
+import { useRouter } from "vue-router";
+import { useDashboardSection } from "@/composables/useDashboardSection";
 import { useProfessorDashboardStats } from "@/composables/useProfessorDashboardStats";
-import { useProfessorCourses } from "@/composables/useProfessorCourses";
+import {
+  courseDeleteWarning,
+  useProfessorCourses,
+} from "@/composables/useProfessorCourses";
 import { useProfessorLibrary } from "@/composables/useProfessorLibrary";
 import { useProfessorStudents } from "@/composables/useProfessorStudents";
 import { useProfessorAssessments } from "@/composables/useProfessorAssessments";
 import { useProfessorAnalytics } from "@/composables/useProfessorAnalytics";
 import { useProfessorCollaboration } from "@/composables/useProfessorCollaboration";
+import { countOf } from "@/utils/format";
 
 // Shared library
 import {
@@ -28,6 +33,7 @@ import {
   LoadingState,
   ErrorState,
   BaseModal,
+  ConfirmDialog,
   Button,
   SearchInput,
   SegmentedControl,
@@ -47,24 +53,23 @@ const DecksSection = defineAsyncComponent(
   () => import("@/components/dashboard/sections/DecksSection.vue")
 );
 
-// Current active section in sidebar. The deck editor's "← Lectures" link
-// comes back with ?section=lectures.
-const route = useRoute();
-const activeSection = ref(
-  route?.query?.section === "lectures" ? "lectures" : "dashboard"
-);
-
 // Navigation items for Professor role
 const professorNavItems = [
   { id: "dashboard", label: "Dashboard", icon: "grid" },
   { id: "courses", label: "Courses", icon: "graduation" },
-  { id: "library", label: "Content Library", icon: "folder" },
+  { id: "library", label: "Chapters", icon: "folder" },
   { id: "lectures", label: "Lectures", icon: "slides" },
   { id: "students", label: "Students", icon: "users" },
-  { id: "assessments", label: "Assessments", icon: "clipboard" },
+  { id: "assessments", label: "Quizzes", icon: "clipboard" },
   { id: "analytics", label: "Analytics", icon: "chart" },
   { id: "collaboration", label: "Collaboration", icon: "share", soon: true },
 ];
+
+// The current section, kept in the address bar as ?section= (OPENBRAIN-73):
+// Back, Forward and a reload land where you were, as on the creator
+// dashboard. The deck editor's "← Lectures" link comes back with
+// ?section=lectures.
+const activeSection = useDashboardSection(professorNavItems.map((i) => i.id));
 
 // Course type options
 // ============ DASHBOARD SECTION STATE ============
@@ -79,6 +84,9 @@ const {
   courses,
   coursesLoading,
   coursesError,
+  courseNotice,
+  courseDone,
+  courseBusy,
   showCourseEditor,
   editingCourse,
   courseForm,
@@ -90,6 +98,16 @@ const {
   duplicateCourse,
 } = useProfessorCourses(profile);
 
+// The course waiting for a yes in the delete dialog (OPENBRAIN-73). The
+// dialog says what goes with the course; deleteCourse() does it in one step.
+const deletingCourse = ref(null);
+async function confirmDeleteCourse() {
+  const course = deletingCourse.value;
+  if (!course || courseBusy.value) return;
+  await deleteCourse(course);
+  deletingCourse.value = null;
+}
+
 // ============ CONTENT LIBRARY STATE ============
 // State + module fetch/selection extracted to useProfessorLibrary (#12).
 // addModulesToCourse refreshes the courses list via the passed-in fetchCourses.
@@ -98,6 +116,9 @@ const {
   modulesLoading,
   modulesError,
   selectedModules,
+  libraryNotice,
+  libraryDone,
+  libraryBusy,
   expandedModuleId,
   moduleSections,
   fetchModules,
@@ -105,6 +126,24 @@ const {
   toggleModuleSelection,
   addModulesToCourse,
 } = useProfessorLibrary(fetchCourses);
+
+// The course "Add to course" adds to: the first course until another is
+// chosen, and again if the chosen one is deleted. (The button used to read
+// the select out of `document`, which a template cannot reach, so it threw
+// and added nothing: OPENBRAIN-73.)
+const targetCourseId = ref(null);
+watch(
+  courses,
+  (list) => {
+    if (!list.some((c) => c.id === targetCourseId.value))
+      targetCourseId.value = list[0]?.id ?? null;
+  },
+  { immediate: true }
+);
+function addSelectedToCourse() {
+  const course = courses.value.find((c) => c.id === targetCourseId.value);
+  return addModulesToCourse(course?.id, course?.title);
+}
 
 // ============ STUDENTS SECTION STATE ============
 // State + fetch + filteredStudents extracted to useProfessorStudents (#12).
@@ -133,6 +172,9 @@ const {
   assessments,
   assessmentsLoading,
   assessmentsError,
+  assessmentNotice,
+  assessmentDone,
+  assessmentBusy,
   showAssessmentEditor,
   editingAssessment,
   assessmentForm,
@@ -142,6 +184,27 @@ const {
   saveAssessment,
   deleteAssessment,
 } = useProfessorAssessments(profile, courses);
+
+// The quiz waiting for a yes in the delete dialog (OPENBRAIN-73).
+const deletingAssessment = ref(null);
+// What goes with a quiz: its questions and every student's attempts.
+function assessmentDeleteWarning(quiz) {
+  const questions = Number(quiz?.questionCount) || 0;
+  const attempts = Number(quiz?.attemptCount) || 0;
+  const first = questions
+    ? `Its ${countOf(questions, "question")} will be deleted`
+    : "It has no questions yet";
+  const second = attempts
+    ? `Students have taken it ${countOf(attempts, "time")}: those attempts and their scores are deleted too.`
+    : "No student has taken it.";
+  return `${first}. ${second} This can't be undone.`;
+}
+async function confirmDeleteAssessment() {
+  const quiz = deletingAssessment.value;
+  if (!quiz || assessmentBusy.value) return;
+  await deleteAssessment(quiz);
+  deletingAssessment.value = null;
+}
 
 // ============ ANALYTICS SECTION STATE ============
 // State + fetch extracted to useProfessorAnalytics (#12). Owns analyticsDateRange
@@ -217,9 +280,10 @@ watch(analyticsDateRange, () => {
   if (activeSection.value === "analytics") fetchAnalytics();
 });
 
-// Watch for section changes to fetch data
-watch(activeSection, (newSection) => {
-  switch (newSection) {
+// Each section fetches what it shows when it opens: on a nav click, on Back
+// and Forward, and for the section the address names on arrival.
+function loadSection(section) {
+  switch (section) {
     case "dashboard":
       fetchDashboardStats();
       break;
@@ -242,11 +306,16 @@ watch(activeSection, (newSection) => {
       fetchSharedCourses();
       break;
   }
-});
+}
+watch(activeSection, loadSection);
 
-onMounted(() => {
+onMounted(async () => {
   fetchDashboardStats();
-  fetchCourses(); // Pre-fetch courses for quick access
+  // Every section leans on the courses list (filters, counts, the quizzes'
+  // course), so it comes first; then the section the page opened on.
+  await fetchCourses();
+  if (activeSection.value !== "dashboard" && activeSection.value !== "courses")
+    loadSection(activeSection.value);
 });
 </script>
 
@@ -260,7 +329,7 @@ onMounted(() => {
   <div v-else-if="!isAuthenticated" class="screen">
     <ErrorState
       title="Access denied"
-      message="Please log in to access your dashboard."
+      message="Sign in to open your dashboard."
       retry-label="Go home"
       @retry="router.push('/')"
     />
@@ -300,7 +369,7 @@ onMounted(() => {
           :value="dashboardStats.activeStudents"
           label="Enrolled students"
         />
-        <StatCard :value="assessments.length" label="Assessments" />
+        <StatCard :value="assessments.length" label="Quizzes" />
         <StatCard
           :value="dashboardStats.avgCompletion"
           suffix="%"
@@ -332,7 +401,7 @@ onMounted(() => {
             <span class="qa-label">Invite students</span>
           </BaseCard>
           <BaseCard interactive padding="md" @click="activeSection = 'library'">
-            <span class="qa-label">Browse content</span>
+            <span class="qa-label">Browse chapters</span>
           </BaseCard>
           <BaseCard
             interactive
@@ -361,7 +430,7 @@ onMounted(() => {
             v-for="course in courses.slice(0, 3)"
             :key="course.id"
             :label="course.title"
-            :hint="`${course.studentCount} students · ${course.moduleCount} modules`"
+            :hint="`${countOf(course.studentCount, 'student')} · ${countOf(course.moduleCount, 'chapter')}`"
           >
             <StatusBadge
               :status="course.is_published ? 'published' : 'draft'"
@@ -384,6 +453,24 @@ onMounted(() => {
           >
         </template>
       </SectionHeader>
+
+      <!-- One plain line where a browser box used to be (OPENBRAIN-73). -->
+      <p
+        v-if="courseNotice"
+        class="section-notice"
+        role="alert"
+        data-testid="course-notice"
+      >
+        {{ courseNotice }}
+      </p>
+      <p
+        v-else-if="courseDone"
+        class="section-notice is-done"
+        role="status"
+        data-testid="course-done"
+      >
+        {{ courseDone }}
+      </p>
 
       <LoadingState v-if="coursesLoading" message="Loading courses…" />
       <ErrorState
@@ -435,15 +522,19 @@ onMounted(() => {
           </FormField>
           <label class="check-row">
             <input type="checkbox" v-model="courseForm.is_published" />
-            <span>Publish course (make visible to students)</span>
+            <span>Publish the course (students can see and join it)</span>
           </label>
           <div class="form-actions">
             <Button variant="ghost" size="sm" @click="closeCourseEditor"
               >Cancel</Button
             >
-            <Button variant="solid" size="sm" @click="saveCourse">{{
-              editingCourse ? "Save changes" : "Create course"
-            }}</Button>
+            <Button
+              variant="solid"
+              size="sm"
+              :loading="courseBusy"
+              @click="saveCourse"
+              >{{ editingCourse ? "Save changes" : "Create course" }}</Button
+            >
           </div>
         </div>
       </BaseCard>
@@ -451,7 +542,7 @@ onMounted(() => {
       <EmptyState
         v-else-if="courses.length === 0"
         title="No courses yet"
-        message="Create your first course to start curating content for your students."
+        message="Create your first course, then add chapters to it for your students."
         action-label="Create course"
         @action="openCourseEditor()"
       />
@@ -473,8 +564,8 @@ onMounted(() => {
             {{ course.description }}
           </p>
           <div class="meta-row">
-            <span>{{ course.studentCount }} students</span>
-            <span>{{ course.moduleCount }} modules</span>
+            <span>{{ countOf(course.studentCount, "student") }}</span>
+            <span>{{ countOf(course.moduleCount, "chapter") }}</span>
           </div>
           <div class="btn-row">
             <Button
@@ -483,7 +574,11 @@ onMounted(() => {
               @click="openCourseEditor(course)"
               >Edit</Button
             >
-            <Button variant="outline" size="sm" @click="duplicateCourse(course)"
+            <Button
+              variant="outline"
+              size="sm"
+              :disabled="courseBusy"
+              @click="duplicateCourse(course)"
               >Duplicate</Button
             >
             <Button
@@ -492,22 +587,37 @@ onMounted(() => {
               @click="openInviteModal(course.id)"
               >Invite</Button
             >
-            <Button variant="danger" size="sm" @click="deleteCourse(course.id)"
+            <Button
+              variant="danger"
+              size="sm"
+              :aria-label="`Delete ${course.title}`"
+              @click="deletingCourse = course"
               >Delete</Button
             >
           </div>
         </BaseCard>
       </div>
+
+      <ConfirmDialog
+        :model-value="!!deletingCourse"
+        :title="`Delete “${deletingCourse?.title || 'this course'}”?`"
+        confirm-label="Delete course"
+        variant="danger"
+        :loading="courseBusy"
+        @confirm="confirmDeleteCourse"
+        @cancel="deletingCourse = null"
+      >
+        {{ courseDeleteWarning(deletingCourse) }}
+      </ConfirmDialog>
     </section>
 
     <!-- CONTENT LIBRARY -->
     <section v-else-if="activeSection === 'library'" class="section">
-      <SectionHeader
-        eyebrow="03 · Content library"
-        title="Reusable teaching content"
-      >
+      <SectionHeader eyebrow="03 · Chapters" title="Chapters for your courses">
         <template #actions>
-          <span class="muted-mono">{{ modules.length }} modules</span>
+          <span class="muted-mono">{{
+            countOf(modules.length, "chapter")
+          }}</span>
         </template>
       </SectionHeader>
 
@@ -517,6 +627,7 @@ onMounted(() => {
           <span class="muted-mono">{{ selectedModules.length }} selected</span>
           <select
             id="target-course"
+            v-model="targetCourseId"
             class="bare-select"
             aria-label="Course to add the chapters to"
           >
@@ -532,25 +643,38 @@ onMounted(() => {
             variant="solid"
             size="sm"
             :disabled="selectedModules.length === 0"
-            @click="
-              addModulesToCourse(document.getElementById('target-course').value)
-            "
+            :loading="libraryBusy"
+            @click="addSelectedToCourse"
           >
             Add to course
           </Button>
         </div>
       </BaseCard>
 
-      <LoadingState v-if="modulesLoading" message="Loading content library…" />
+      <p
+        v-if="libraryNotice"
+        class="section-notice"
+        role="alert"
+        data-testid="library-notice"
+      >
+        {{ libraryNotice }}
+      </p>
+      <p
+        v-else-if="libraryDone"
+        class="section-notice is-done"
+        role="status"
+        data-testid="library-done"
+      >
+        {{ libraryDone }}
+      </p>
+
+      <LoadingState v-if="modulesLoading" message="Loading chapters…" />
       <ErrorState
         v-else-if="modulesError"
         :message="modulesError"
         @retry="fetchModules"
       />
-      <EmptyState
-        v-else-if="modules.length === 0"
-        title="No modules available"
-      />
+      <EmptyState v-else-if="modules.length === 0" title="No chapters yet" />
 
       <div v-else class="stack">
         <BaseCard
@@ -569,7 +693,7 @@ onMounted(() => {
               />
             </label>
             <div class="module-info">
-              <span class="eyebrow-mono">MODULE {{ mod.order_index }}</span>
+              <span class="eyebrow-mono">Chapter {{ mod.order_index }}</span>
               <h3 class="card-title sm">{{ mod.title }}</h3>
               <p v-if="mod.description" class="muted">{{ mod.description }}</p>
             </div>
@@ -636,7 +760,7 @@ onMounted(() => {
       <EmptyState
         v-else-if="filteredStudents.length === 0"
         title="No students yet"
-        message="Invite students to enroll in your courses."
+        message="Send students a course's enrolment link and they appear here."
         action-label="Invite students"
         @action="openInviteModal()"
       />
@@ -731,19 +855,36 @@ onMounted(() => {
 
     <!-- ASSESSMENTS -->
     <section v-else-if="activeSection === 'assessments'" class="section">
-      <SectionHeader eyebrow="05 · Assessments" title="Quizzes & assignments">
+      <SectionHeader eyebrow="05 · Quizzes" title="Quizzes you set">
         <template #actions>
           <Button
             v-if="!showAssessmentEditor"
             variant="solid"
             size="sm"
             @click="openAssessmentEditor()"
-            >New assessment</Button
+            >New quiz</Button
           >
         </template>
       </SectionHeader>
 
-      <LoadingState v-if="assessmentsLoading" message="Loading assessments…" />
+      <p
+        v-if="assessmentNotice"
+        class="section-notice"
+        role="alert"
+        data-testid="assessment-notice"
+      >
+        {{ assessmentNotice }}
+      </p>
+      <p
+        v-else-if="assessmentDone"
+        class="section-notice is-done"
+        role="status"
+        data-testid="assessment-done"
+      >
+        {{ assessmentDone }}
+      </p>
+
+      <LoadingState v-if="assessmentsLoading" message="Loading quizzes…" />
       <ErrorState
         v-else-if="assessmentsError"
         :message="assessmentsError"
@@ -754,7 +895,7 @@ onMounted(() => {
       <BaseCard v-else-if="showAssessmentEditor" padding="lg">
         <div class="card-head">
           <h3 class="card-title">
-            {{ editingAssessment ? "Edit assessment" : "New assessment" }}
+            {{ editingAssessment ? "Edit quiz" : "New quiz" }}
           </h3>
           <Button variant="ghost" size="sm" @click="closeAssessmentEditor"
             >← Back</Button
@@ -762,7 +903,7 @@ onMounted(() => {
         </div>
         <div class="form-stack">
           <div class="grid-2">
-            <FormField label="Assessment title">
+            <FormField label="Quiz title">
               <input
                 v-model="assessmentForm.title"
                 type="text"
@@ -784,11 +925,11 @@ onMounted(() => {
           <FormField label="Description">
             <textarea
               v-model="assessmentForm.description"
-              placeholder="Assessment description…"
+              placeholder="What the quiz covers…"
               rows="2"
             ></textarea>
           </FormField>
-          <div class="grid-3">
+          <div class="grid-2">
             <FormField label="Time limit (min)">
               <input
                 v-model.number="assessmentForm.time_limit_minutes"
@@ -804,30 +945,41 @@ onMounted(() => {
                 max="100"
               />
             </FormField>
-            <FormField label="Max attempts">
-              <input
-                v-model.number="assessmentForm.max_attempts"
-                type="number"
-                min="1"
-              />
-            </FormField>
           </div>
+          <!-- The database stores yes or no, not a number: the old "Max
+               attempts" box saved 1 as "once" and anything else as "any
+               number", without saying so (OPENBRAIN-73). -->
+          <label class="check-row">
+            <input
+              v-model="assessmentForm.allow_multiple_attempts"
+              type="checkbox"
+              data-testid="quiz-allow-retakes"
+            />
+            <span
+              >Students can take it more than once (otherwise their first score
+              stands)</span
+            >
+          </label>
           <div class="form-actions">
             <Button variant="ghost" size="sm" @click="closeAssessmentEditor"
               >Cancel</Button
             >
-            <Button variant="solid" size="sm" @click="saveAssessment">{{
-              editingAssessment ? "Save changes" : "Create assessment"
-            }}</Button>
+            <Button
+              variant="solid"
+              size="sm"
+              :loading="assessmentBusy"
+              @click="saveAssessment"
+              >{{ editingAssessment ? "Save changes" : "Create quiz" }}</Button
+            >
           </div>
         </div>
       </BaseCard>
 
       <EmptyState
         v-else-if="assessments.length === 0"
-        title="No assessments yet"
-        message="Create assessments to evaluate your students."
-        action-label="Create assessment"
+        title="No quizzes yet"
+        message="Write a quiz to check what your students have learnt."
+        action-label="Create quiz"
         @action="openAssessmentEditor()"
       />
 
@@ -852,13 +1004,14 @@ onMounted(() => {
               <Button
                 variant="danger"
                 size="sm"
-                @click="deleteAssessment(assessment.id)"
+                :aria-label="`Delete ${assessment.title}`"
+                @click="deletingAssessment = assessment"
                 >Delete</Button
               >
             </div>
           </div>
           <div class="meta-row">
-            <span>{{ assessment.questionCount }} questions</span>
+            <span>{{ countOf(assessment.questionCount, "question") }}</span>
             <span>{{ assessment.time_limit_minutes }} min</span>
             <span>Pass: {{ displayPct(assessment.passing_score) }}</span>
           </div>
@@ -876,6 +1029,18 @@ onMounted(() => {
           </div>
         </BaseCard>
       </div>
+
+      <ConfirmDialog
+        :model-value="!!deletingAssessment"
+        :title="`Delete “${deletingAssessment?.title || 'this quiz'}”?`"
+        confirm-label="Delete quiz"
+        variant="danger"
+        :loading="assessmentBusy"
+        @confirm="confirmDeleteAssessment"
+        @cancel="deletingAssessment = null"
+      >
+        {{ assessmentDeleteWarning(deletingAssessment) }}
+      </ConfirmDialog>
     </section>
 
     <!-- ANALYTICS -->
@@ -898,8 +1063,8 @@ onMounted(() => {
       />
       <EmptyState
         v-else-if="courseAnalytics.length === 0"
-        title="No analytics data yet"
-        message="Students need to start engaging with your courses."
+        title="Nothing to show yet"
+        message="Figures appear here once students start reading."
       />
 
       <div v-else class="card-grid">
@@ -1090,6 +1255,26 @@ onMounted(() => {
   gap: 8px;
 }
 
+/* A failed save or delete, or what was just done: one plain line where a
+   browser box used to be (OPENBRAIN-73). The same rule as .section-notice in
+   styles/dashboard-sections.css, which this page does not import whole
+   because its layout classes share names with this page's own. */
+.section-notice {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid rgb(var(--color-warn) / 0.5);
+  border-radius: var(--radius-control);
+  background: rgb(var(--color-warn) / 0.08);
+  color: rgb(var(--color-ink));
+  font-family: var(--font-ui);
+  font-size: var(--ui-size-13);
+  line-height: 1.4;
+}
+.section-notice.is-done {
+  border-color: rgb(var(--color-complete) / 0.5);
+  background: rgb(var(--color-complete) / 0.08);
+}
+
 /* Rail footer (overrides default back-link to add Sign out) */
 .rail-rule {
   border: 0;
@@ -1151,6 +1336,10 @@ onMounted(() => {
 
 /* Bare select (used outside FormField, e.g. filter/target-course bars) */
 .bare-select {
+  /* A select is as wide as its longest option: a long course title pushed
+     the page sideways on a phone (OPENBRAIN-73). */
+  max-width: 100%;
+  min-width: 0;
   border: 1px solid rgb(var(--color-line));
   border-radius: var(--radius-control);
   background: transparent;
@@ -1181,12 +1370,13 @@ onMounted(() => {
 /* Filters bar */
 .filters-bar {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   align-items: center;
 }
 .search-grow {
-  flex: 1;
-  min-width: 240px;
+  flex: 1 1 240px;
+  min-width: 0;
 }
 
 /* Library: module add bar + cards */

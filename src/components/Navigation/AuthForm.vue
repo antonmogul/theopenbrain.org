@@ -338,7 +338,7 @@ async function handleForgot() {
           Already have an account?
           <button
             @click="emit('set-view', 'login')"
-            class="text-violet hover:underline"
+            class="af-link text-violet hover:underline"
           >
             Sign in
           </button>
@@ -409,7 +409,7 @@ async function handleForgot() {
           Don't have an account?
           <button
             @click="emit('set-view', 'register')"
-            class="text-violet hover:underline"
+            class="af-link text-violet hover:underline"
           >
             Create account
           </button>
@@ -417,7 +417,7 @@ async function handleForgot() {
         <p class="text-light">
           <button
             @click="emit('set-view', 'forgot')"
-            class="text-violet hover:underline"
+            class="af-link text-violet hover:underline"
           >
             Forgot password?
           </button>
@@ -473,7 +473,7 @@ async function handleForgot() {
           Back to
           <button
             @click="emit('set-view', 'login')"
-            class="text-violet hover:underline"
+            class="af-link text-violet hover:underline"
           >
             sign in
           </button>
@@ -554,6 +554,14 @@ async function handleForgot() {
 }
 
 /* ---- Panel variant (Tailwind dark/violet, copied from MenuAuth) ---- */
+/* Under a finger the panel's text buttons are 32px lines, not 26. */
+@media (pointer: coarse) {
+  .af-panel .af-link {
+    display: inline-block;
+    min-height: 32px;
+  }
+}
+
 /* Scoped to .af-panel so the base `all: unset` can't bleed onto the drawer
    variant's inputs (which carry their own .af-drawer .auth-input rules). */
 .af-panel .auth-input {

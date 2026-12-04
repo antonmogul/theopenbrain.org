@@ -54,14 +54,14 @@ const cardsReviewed = computed(
           <polyline points="20 6 9 17 4 12"></polyline>
         </svg>
       </div>
-      <h2 class="stats-title">Session Complete!</h2>
+      <h2 class="stats-title">Session complete</h2>
       <p class="performance-message">{{ performanceMessage }}</p>
     </div>
 
     <div class="stats-grid">
       <div class="stat-card">
         <span class="stat-value">{{ cardsReviewed }}</span>
-        <span class="stat-label">Cards Reviewed</span>
+        <span class="stat-label">Cards reviewed</span>
       </div>
 
       <div
@@ -79,7 +79,7 @@ const cardsReviewed = computed(
 
       <div class="stat-card incorrect">
         <span class="stat-value">{{ stats.incorrect }}</span>
-        <span class="stat-label">Needs Review</span>
+        <span class="stat-label">Needs review</span>
       </div>
 
       <div v-if="stats.skipped > 0" class="stat-card skipped">
@@ -89,7 +89,7 @@ const cardsReviewed = computed(
 
       <div class="stat-card time">
         <span class="stat-value">{{ formatDuration(stats.duration) }}</span>
-        <span class="stat-label">Study Time</span>
+        <span class="stat-label">Study time</span>
       </div>
     </div>
 
@@ -113,7 +113,7 @@ const cardsReviewed = computed(
           <polyline points="23 4 23 10 17 10"></polyline>
           <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
         </svg>
-        Study Again
+        Study again
       </button>
 
       <button
@@ -121,7 +121,7 @@ const cardsReviewed = computed(
         class="btn-primary"
         data-testid="continue-learning"
       >
-        Continue Learning
+        Back to my dashboard
       </button>
     </div>
   </div>

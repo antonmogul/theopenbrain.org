@@ -202,7 +202,7 @@ function getOptionClass(option) {
           correct: showResult && isAnswerCorrect,
           incorrect: showResult && !isAnswerCorrect && selectedAnswer,
         }"
-        placeholder="Type your answer..."
+        placeholder="Type your answer…"
         data-testid="short-answer-input"
       />
 

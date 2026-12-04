@@ -111,13 +111,13 @@ describe("useProfessorAssessments", () => {
     expect(assessmentForm.value.passing_score).toBe(80);
   });
 
-  it("saveAssessment POSTs created_by and derives allow_multiple_attempts from max_attempts", async () => {
+  it("saveAssessment POSTs created_by, and one attempt unless the box is ticked", async () => {
     authedRequest.mockResolvedValue([]);
     const { assessmentForm, openAssessmentEditor, saveAssessment } =
       useProfessorAssessments(profile, courses);
     openAssessmentEditor();
     assessmentForm.value.title = "Quiz 1";
-    assessmentForm.value.max_attempts = 3;
+    expect(assessmentForm.value.allow_multiple_attempts).toBe(false);
 
     await saveAssessment();
 
@@ -125,14 +125,62 @@ describe("useProfessorAssessments", () => {
     expect(postCall[1].method).toBe("POST");
     const body = JSON.parse(postCall[1].body);
     expect(body.created_by).toBe("prof-1");
-    expect(body.allow_multiple_attempts).toBe(true);
+    expect(body.allow_multiple_attempts).toBe(false);
+
+    authedRequest.mockClear();
+    openAssessmentEditor();
+    assessmentForm.value.title = "Quiz 2";
+    assessmentForm.value.allow_multiple_attempts = true;
+    await saveAssessment();
+    expect(
+      JSON.parse(
+        authedRequest.mock.calls.find((c) => c[0] === "quizzes")[1].body
+      ).allow_multiple_attempts
+    ).toBe(true);
   });
+
+  // The old "Max attempts" box read a column that does not exist, so opening
+  // a quiz and saving it turned "any number of attempts" into "one".
+  it.each([
+    [true, true],
+    [null, true],
+    [undefined, true],
+    [false, false],
+  ])(
+    "editing keeps the stored attempts setting (%s stays %s)",
+    async (stored, sent) => {
+      authedRequest.mockResolvedValue([]);
+      const { openAssessmentEditor, assessmentForm, saveAssessment } =
+        useProfessorAssessments(profile, courses);
+      openAssessmentEditor({
+        id: "q9",
+        title: "X",
+        course_id: "course-1",
+        allow_multiple_attempts: stored,
+      });
+      expect(assessmentForm.value.allow_multiple_attempts).toBe(sent);
+
+      await saveAssessment();
+
+      const body = JSON.parse(
+        authedRequest.mock.calls.find((c) => c[0] === "quizzes?id=eq.q9")[1]
+          .body
+      );
+      expect(body.allow_multiple_attempts).toBe(sent);
+      expect(body).not.toHaveProperty("max_attempts");
+    }
+  );
 
   it("saveAssessment PATCHes when editing (no created_by)", async () => {
     authedRequest.mockResolvedValue([]);
     const { openAssessmentEditor, assessmentForm, saveAssessment } =
       useProfessorAssessments(profile, courses);
-    openAssessmentEditor({ id: "q9", title: "X", max_attempts: 1 });
+    openAssessmentEditor({
+      id: "q9",
+      title: "X",
+      course_id: "course-1",
+      allow_multiple_attempts: false,
+    });
     assessmentForm.value.title = "Renamed";
 
     await saveAssessment();
@@ -144,33 +192,129 @@ describe("useProfessorAssessments", () => {
     const body = JSON.parse(patchCall[1].body);
     expect(body.title).toBe("Renamed");
     expect(body.created_by).toBeUndefined();
-    // max_attempts 1 → not multiple
     expect(body.allow_multiple_attempts).toBe(false);
   });
 
-  it("deleteAssessment aborts when confirm is declined", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(false);
-    const { deleteAssessment } = useProfessorAssessments(profile, courses);
+  describe("saving a quiz (OPENBRAIN-73)", () => {
+    it("asks for a title in the page and sends nothing", async () => {
+      const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+      const { openAssessmentEditor, saveAssessment, assessmentNotice } =
+        useProfessorAssessments(profile, courses);
+      openAssessmentEditor();
 
-    await deleteAssessment("q1");
+      expect(await saveAssessment()).toBe(false);
 
-    expect(authedRequest).not.toHaveBeenCalled();
+      expect(assessmentNotice.value).toBe("Give the quiz a title.");
+      expect(authedRequest).not.toHaveBeenCalled();
+      expect(alert).not.toHaveBeenCalled();
+    });
+
+    it("asks for a course when the professor has none", async () => {
+      courses.value = [];
+      const {
+        openAssessmentEditor,
+        assessmentForm,
+        saveAssessment,
+        assessmentNotice,
+      } = useProfessorAssessments(profile, courses);
+      openAssessmentEditor();
+      assessmentForm.value.title = "Quiz 1";
+
+      expect(await saveAssessment()).toBe(false);
+
+      expect(assessmentNotice.value).toBe(
+        "Choose the course this quiz belongs to."
+      );
+      expect(authedRequest).not.toHaveBeenCalled();
+    });
+
+    it("keeps the form open and says so in plain words when the save fails", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+      authedRequest.mockRejectedValue(
+        Object.assign(new Error('API Error 500: {"message":"x"}'), {
+          status: 500,
+        })
+      );
+      const {
+        openAssessmentEditor,
+        assessmentForm,
+        saveAssessment,
+        assessmentNotice,
+        assessmentBusy,
+        showAssessmentEditor,
+      } = useProfessorAssessments(profile, courses);
+      openAssessmentEditor();
+      assessmentForm.value.title = "Quiz 1";
+
+      expect(await saveAssessment()).toBe(false);
+
+      expect(assessmentNotice.value).toBe("The quiz didn't save. Try again.");
+      expect(showAssessmentEditor.value).toBe(true);
+      expect(assessmentForm.value.title).toBe("Quiz 1");
+      expect(assessmentBusy.value).toBe(false);
+      expect(alert).not.toHaveBeenCalled();
+    });
   });
 
-  it("deleteAssessment removes questions, attempts, and quiz in order", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
-    authedRequest.mockResolvedValue([]);
-    const { deleteAssessment } = useProfessorAssessments(profile, courses);
+  describe("deleting a quiz (OPENBRAIN-73)", () => {
+    const deletes = () =>
+      authedRequest.mock.calls.filter((c) => c[1]?.method === "DELETE");
 
-    await deleteAssessment("q1");
+    it("is one request for the quiz row, with no browser box", async () => {
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      authedRequest.mockImplementation((endpoint, options) =>
+        Promise.resolve(options?.method === "DELETE" ? [{ id: "q1" }] : [])
+      );
+      const { deleteAssessment, assessmentDone, assessmentNotice } =
+        useProfessorAssessments(profile, courses);
 
-    const deletes = authedRequest.mock.calls.filter(
-      (c) => c[1]?.method === "DELETE"
-    );
-    expect(deletes.map((c) => c[0])).toEqual([
-      "quiz_questions?quiz_id=eq.q1",
-      "quiz_attempts?quiz_id=eq.q1",
-      "quizzes?id=eq.q1",
-    ]);
+      expect(await deleteAssessment({ id: "q1", title: "Week 3 quiz" })).toBe(
+        true
+      );
+
+      // The database's cascade takes the questions, attempts and answers,
+      // so nothing is left half deleted.
+      expect(deletes().map((c) => c[0])).toEqual(["quizzes?id=eq.q1"]);
+      expect(deletes()[0][1].headers.Prefer).toBe("return=representation");
+      expect(assessmentDone.value).toBe("“Week 3 quiz” was deleted.");
+      expect(assessmentNotice.value).toBe("");
+      expect(confirm).not.toHaveBeenCalled();
+    });
+
+    it("says nothing was removed when the database deletes no row", async () => {
+      authedRequest.mockResolvedValue([]);
+      const { deleteAssessment, assessmentDone, assessmentNotice } =
+        useProfessorAssessments(profile, courses);
+
+      expect(await deleteAssessment({ id: "q1", title: "Week 3 quiz" })).toBe(
+        false
+      );
+
+      expect(assessmentNotice.value).toBe(
+        "That quiz is already gone, or it isn't yours to delete."
+      );
+      expect(assessmentDone.value).toBe("");
+    });
+
+    it("says nothing was removed when the request fails", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+      authedRequest.mockRejectedValue(
+        Object.assign(new Error("API Error 500"), { status: 500 })
+      );
+      const { deleteAssessment, assessmentNotice, assessmentBusy } =
+        useProfessorAssessments(profile, courses);
+
+      expect(await deleteAssessment({ id: "q1", title: "Week 3 quiz" })).toBe(
+        false
+      );
+
+      expect(assessmentNotice.value).toBe(
+        "The quiz wasn't deleted. Nothing was removed. Try again."
+      );
+      expect(assessmentBusy.value).toBe(false);
+      expect(alert).not.toHaveBeenCalled();
+    });
   });
 });
