@@ -51,6 +51,7 @@ import {
   WIDGET_FIT,
   WIDGET_SCROLLABLE,
   WIDGET_PART,
+  WIDGET_SELECT,
   WIDGET_FIT_CONTENT,
 } from "@/widgets/uploaded/widgetHost";
 import { useMediaQuery } from "@/composables/useMediaQuery";
@@ -123,6 +124,12 @@ provide(
 provide(
   WIDGET_PART,
   computed(() => props.placement?.part || "")
+);
+// A figure drawn in the text (below 1024px) starts in its record's state,
+// as it does in the pane (OPENBRAIN-78; IllustrationInline names it).
+provide(
+  WIDGET_SELECT,
+  computed(() => props.placement?.select || "")
 );
 let stageObserver = null;
 watch(widgetStage, (el) => {

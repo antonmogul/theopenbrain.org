@@ -18,6 +18,7 @@ import {
   WIDGET_FULLSCREEN,
   WIDGET_SCROLLABLE,
   WIDGET_PART,
+  WIDGET_SELECT,
   WIDGET_PANE_GROUND,
   WIDGET_FIT_CONTENT,
 } from "./widgetHost";
@@ -33,6 +34,7 @@ const scrollable = inject(WIDGET_SCROLLABLE, ref(false));
 const fullScreen = inject(WIDGET_FULLSCREEN, ref(false));
 const fitContent = inject(WIDGET_FIT_CONTENT, ref(false));
 const part = inject(WIDGET_PART, ref(""));
+const select = inject(WIDGET_SELECT, ref(""));
 const paneGround = inject(WIDGET_PANE_GROUND, ref(null));
 const maxHeight = computed(() => (fit && fit.value > 0 ? fit.value : null));
 
@@ -73,6 +75,7 @@ const ramp = computed(
       :full-screen="fullScreen"
       :part="part"
       :initial-explanation="slug === 'retina-refraction-errors'"
+      :select="select"
       :eager="eager"
       :pane-ground="paneGround"
       :wait-for-artwork="
