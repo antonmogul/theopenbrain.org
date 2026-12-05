@@ -109,9 +109,11 @@ try {
         hasTouch: width < 640,
         reducedMotion: "no-preference",
       });
-      await context.addInitScript(() =>
-        localStorage.setItem("ob.motionNotice", "1")
-      );
+      // An init script runs in every frame, and an uploaded widget's
+      // sandboxed frame has no storage: only the page takes the flag.
+      await context.addInitScript(() => {
+        if (window.top === window) localStorage.setItem("ob.motionNotice", "1");
+      });
       const page = await context.newPage();
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
