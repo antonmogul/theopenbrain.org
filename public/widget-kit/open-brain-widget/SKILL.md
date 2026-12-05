@@ -59,8 +59,13 @@ outside resources allowed are:
 - fonts from Google Fonts (`fonts.googleapis.com` / `fonts.gstatic.com`).
 
 Anything else is blocked by the book and the widget fails its checks: other
-CDNs, APIs, `fetch`, images or audio by URL, iframes, links that navigate
-the page. Don't rely on `localStorage`: the frame may not keep it.
+CDNs, APIs, `fetch`, images or audio by URL, iframes (so no PDF or page from
+another site shown inside the widget), links that navigate the page. Don't
+rely on `localStorage`: the frame may not keep it.
+
+A link to another site is fine: write an ordinary
+`<a href="https://…">` and the book opens it in a new tab when the reader
+presses it. Only full `https://` addresses open.
 
 ## Keep it small
 
@@ -148,6 +153,9 @@ opened on its own, in Claude or in a browser.
   chapter's colours are known or change (the CSS variables are already set).
 - `OB.reducedMotion`: `true` when the reader asked for less motion.
 - `OB.resize()`: call after a layout change the browser can't see.
+- `OB.open(url)`: opens an `https://` address in a new tab, for a control
+  that is not an `<a>`. Call it from the reader's press; the book opens
+  nothing a widget asks for by itself.
 - `OB.maxHeight` and `OB.onFit(fn)`: the fixed height, when there is one
   (see point 2 above); `null` means grow with the content.
 - `OB.fullScreen`: `true` when the reader opened the widget full screen (the

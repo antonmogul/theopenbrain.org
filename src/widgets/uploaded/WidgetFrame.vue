@@ -15,6 +15,10 @@
  * A widget that stays taller anyway (uploaded before the kit had `fit`) is
  * shown shrunk to the box, whole, rather than cut off.
  *
+ * A link pressed in the widget arrives as an `open` message and the host
+ * opens it in a new tab (OPENBRAIN-79): the sandbox has no `allow-popups`,
+ * so the frame cannot. `openLink` holds the rules.
+ *
  * With `fullScreen` (the dialog the band's expand button opens,
  * OPENBRAIN-178) the document is built saying so, and the widget lays itself
  * out for a screen of its own.
@@ -32,7 +36,9 @@ import {
   fitHeight,
   fitMessage,
   fitScale,
+  scaleMessage,
   themeMessage,
+  widgetLinkTarget,
   motionChoiceOf,
   safePaneGround,
 } from "./widgetHost";
@@ -147,6 +153,7 @@ function decide() {
         )
       : 0;
   if (props.fitContent) nextTick(sendFit);
+  sendScale();
 }
 
 function redecide() {
@@ -155,6 +162,7 @@ function redecide() {
   frameHeight.value = 0;
   deciding = !!(props.maxHeight > 0);
   if (deciding && report.value.height) decideTimer = setTimeout(decide, 300);
+  sendScale();
 }
 
 function sendTheme() {
@@ -163,6 +171,7 @@ function sendTheme() {
     "*"
   );
   sendFit();
+  sendScale();
 }
 
 function sendFit() {
@@ -174,6 +183,29 @@ function sendFit() {
     ),
     "*"
   );
+}
+
+// The scale the frame is drawn at, so its canvases can be drawn with
+// pixels to spare while it is shrunk (widgetHost's bridge).
+function sendScale() {
+  frame.value?.contentWindow?.postMessage(scaleMessage(scale.value), "*");
+}
+
+/*
+ * A link out of the widget. The frame's sandbox opens nothing, so the host
+ * opens the tab, on its own terms: a full https address, only while the
+ * reader's press is still live (a widget cannot open a tab by itself; where
+ * the browser cannot say, its own pop-up blocker decides), one a second,
+ * and the new page gets no handle on the book (noopener) and no referrer.
+ */
+let lastOpened = 0;
+function openLink(url) {
+  const href = widgetLinkTarget(url);
+  const now = Date.now();
+  if (!href || now - lastOpened < 1000) return;
+  if (navigator.userActivation?.isActive === false) return;
+  lastOpened = now;
+  window.open(href, "_blank", "noopener,noreferrer");
 }
 
 function onMessage(e) {
@@ -221,6 +253,9 @@ function onMessage(e) {
     r.errors = [...r.errors, m.message].slice(-20);
   } else if (m.type === "blocked") {
     if (!r.blocked.includes(m.url)) r.blocked = [...r.blocked, m.url];
+  } else if (m.type === "open") {
+    openLink(m.url);
+    return;
   } else if (m.type === "escape") {
     // Escape pressed in the full-screen frame: the page never saw it. Hand
     // it on as the key press it was, from the frame (a key press has an

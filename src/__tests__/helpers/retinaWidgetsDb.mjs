@@ -6,9 +6,16 @@ export const migration = "20261120066200_retina_widgets_db.sql";
 export const sql = readFileSync(`supabase/migrations/${migration}`, "utf8");
 // Historical replay tests compare the file as 066200 published it, before
 // the separate guarded phone-fit repair.
+// RetINaBox before its links block (OPENBRAIN-79), which every older replay
+// below starts from.
+export const beforeLinks = (html) =>
+  html.replace(
+    /<!-- Open Brain book \(OPENBRAIN-79\):[^\n]+ -->\n<style>\n[\s\S]*?<\/script>\n(?=<\/head>)/,
+    ""
+  );
 // The file as 066210 left it, before the phone blocks of OPENBRAIN-71.
 export const atRailParts = (html) =>
-  html.replace(
+  beforeLinks(html).replace(
     /<style>\n\/\* Open Brain rail fit \(OPENBRAIN-103\)[\s\S]*?<\/style>\n(?=<\/head>)/,
     ""
   );
