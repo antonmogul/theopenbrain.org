@@ -83,8 +83,8 @@ const steps = computed(() => breakSectionDirections(props.content));
         <img
           v-else-if="colorBlindness"
           class="color-plate"
-          src="/publicAssets/images/eyeDots.svg"
-          alt="Colour vision test plate"
+          src="/publicAssets/images/the-retina/boxes/ishihara-style-plates.svg"
+          alt="Ishihara-style colour-blindness plates (illustration, not a diagnostic test)"
         />
       </div>
       <header class="break-header">

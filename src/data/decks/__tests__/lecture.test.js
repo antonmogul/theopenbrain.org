@@ -165,7 +165,7 @@ describe("chapterOutline", () => {
       media: "image",
       eyebrow: "Figure 18",
       image: {
-        src: "/publicAssets/images/illuImages/animationColorOpponency.png",
+        src: "/publicAssets/images/the-retina/figures/colour-opponency.png",
       },
     });
     expect(opponency.caption).toMatch(/^Stare at the cross/);

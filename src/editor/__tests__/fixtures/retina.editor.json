@@ -487,9 +487,9 @@
       "rail": true,
       "box_card": {
         "image": {
-          "alt": "Colour-blindness test plates with coloured numbers",
+          "alt": "Ishihara-style colour-blindness plates (illustration, not a diagnostic test)",
           "fit": "contain",
-          "src": "/publicAssets/images/eyeDots.svg",
+          "src": "/publicAssets/images/the-retina/boxes/ishihara-style-plates.svg",
           "position": "50% 50%"
         },
         "quote": "",
@@ -4775,7 +4775,7 @@
       "media_type": "image",
       "lottie_file_url": null,
       "video_file_url": null,
-      "image_file_url": "/publicAssets/images/illuImages/animationColorOpponency.png",
+      "image_file_url": "/publicAssets/images/the-retina/figures/colour-opponency.png",
       "youtube_id": null,
       "gsap_config": null,
       "css_class_name": null,
@@ -4787,7 +4787,7 @@
         "fullHeight": true,
         "figureNumber": 18
       },
-      "file_size_bytes": 30720,
+      "file_size_bytes": 64740,
       "scientific_domain": "circuits",
       "load_priority": "low"
     },
