@@ -401,6 +401,56 @@ export function fitScale(reported, maxHeight) {
   return Math.max(0.5, Math.round((max / h) * 1000) / 1000);
 }
 
+/**
+ * The width, as a percentage of its box, a frame shrunk to `scale` is laid
+ * out at so that the picture still spans the box (OPENBRAIN-83). A frame
+ * shrunk to fit a height is shrunk in both directions: laid out at its
+ * box's width it is drawn narrower than the box, with empty ground either
+ * side (RetINaBox on a laptop was 1060px of a 1470px track). Laid out wider
+ * by the same factor, it is drawn exactly as wide as the box.
+ */
+export function fitWidthPercent(scale) {
+  const s = Number(scale);
+  return s > 0 && s < 1 ? Math.round(100000 / s) / 1000 : 100;
+}
+
+/**
+ * Whether a frame laid out wider (fitWidthPercent) may stay so, judged from
+ * a size report. A wider layout can be a taller one (artwork that grows
+ * with its column), which would undo the fit the shrink was for:
+ *
+ *   "wait"    the report is from before the frame was widened
+ *   "keep"    the widget still fits the frame's height at the new width, or
+ *             never did (`whole` false: the shrink stopped at its floor and
+ *             the widget scrolls either way)
+ *   "refuse"  it grew past the frame: go back to the box's width
+ *
+ * @param {{ viewport: number, before: number, scale: number,
+ *   content: number, frameHeight: number, whole: boolean }} trial
+ *   `before` is the widget's viewport width when the shrink was decided.
+ */
+export function widenedFit({
+  viewport,
+  before,
+  scale,
+  content,
+  frameHeight,
+  whole,
+} = {}) {
+  const s = Number(scale);
+  const was = Number(before) || 0;
+  if (!(s > 0 && s < 1)) return "keep";
+  // Past half-way from the old width to the new: a report made after it.
+  if (!(Number(viewport) > was * (1 + (1 / s - 1) / 2))) return "wait";
+  if (!whole) return "keep";
+  // The shrink is rounded to three places, so a frame can be a hair short
+  // of the height it was decided from: that is not growth.
+  const slack = Math.max(2, (Number(frameHeight) || 0) * 0.005);
+  return Number(content) > (Number(frameHeight) || 0) + slack
+    ? "refuse"
+    : "keep";
+}
+
 /** The provide/inject key for the height a widget must fit (IllustrationWidget → UploadedWidgetEmbed). */
 export const WIDGET_FIT = Symbol("widgetFit");
 /** Viewport stages keep full width and allow tall tools to scroll naturally. */

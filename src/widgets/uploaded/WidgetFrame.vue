@@ -36,11 +36,13 @@ import {
   fitHeight,
   fitMessage,
   fitScale,
+  fitWidthPercent,
   scaleMessage,
   themeMessage,
   widgetLinkTarget,
   motionChoiceOf,
   safePaneGround,
+  widenedFit,
 } from "./widgetHost";
 
 const props = defineProps({
@@ -131,9 +133,24 @@ const doc = computed(() =>
  * report that taller size and shrink again, without end. The box resizing
  * starts a new decision; a report that doesn't come within a moment (a
  * widget whose content didn't change) is decided from the last one.
+ *
+ * The box of a shrunk frame never scrolls (the .widget-box--scaled rule
+ * below): the frame is drawn at the box's height but laid out taller, and
+ * that layout height made the box a scroller, so a wheel over a pinned
+ * RetINaBox moved the tool half out of its own box (Stuart, 7 Dec,
+ * OPENBRAIN-83).
+ *
+ * On a rail (`fitContent`) a shrunk frame is also laid out wider by the
+ * same factor (`wide`, fitWidthPercent), so the picture spans the track
+ * instead of standing in the middle of it. The first report at the new
+ * width proves it (widenedFit): a widget that grew taller with the room
+ * goes back to the box's width and is not tried again until the box
+ * resizes.
  */
 const scale = ref(1);
 const frameHeight = ref(0); // the layout height while scaled
+const wide = ref(false);
+let widening = null; // { before, whole } until the wider layout is proven
 let deciding = !!(props.maxHeight > 0);
 let decideTimer = null;
 
@@ -152,14 +169,38 @@ function decide() {
           fitHeight(contentHeight, sizing()) / s
         )
       : 0;
+  wide.value = props.fitContent && s < 1;
+  widening = wide.value
+    ? {
+        before: report.value.viewport,
+        // The shrink shows all of the widget (it did not stop at its floor).
+        whole: contentHeight * s <= props.maxHeight + 2,
+      }
+    : null;
   if (props.fitContent) nextTick(sendFit);
   sendScale();
+}
+
+function proveWide(m) {
+  const verdict = widenedFit({
+    viewport: m.viewport,
+    before: widening.before,
+    scale: scale.value,
+    content: Math.max(m.height, m.contentHeight || 0),
+    frameHeight: frameHeight.value,
+    whole: widening.whole,
+  });
+  if (verdict === "wait") return;
+  widening = null;
+  if (verdict === "refuse") wide.value = false;
 }
 
 function redecide() {
   clearTimeout(decideTimer);
   scale.value = 1;
   frameHeight.value = 0;
+  wide.value = false;
+  widening = null;
   deciding = !!(props.maxHeight > 0);
   if (deciding && report.value.height) decideTimer = setTimeout(decide, 300);
   sendScale();
@@ -246,6 +287,7 @@ function onMessage(e) {
     height.value = fitHeight(m.height, sizing());
     report.value = r;
     if (deciding) decide();
+    else if (widening) proveWide(m);
   } else if (m.type === "ready") {
     r.ready = true;
     sendTheme();
@@ -324,7 +366,7 @@ onBeforeUnmount(() => {
 <template>
   <div
     class="widget-box"
-    :class="{ 'widget-box--scaled': scale < 1 }"
+    :class="{ 'widget-box--scaled': scale < 1, 'widget-box--wide': wide }"
     :style="{
       height: `${height}px`,
       width: width ? `${width}px` : '100%',
@@ -341,6 +383,7 @@ onBeforeUnmount(() => {
       :loading="eager ? 'eager' : 'lazy'"
       referrerpolicy="no-referrer"
       :style="{
+        width: wide ? `${fitWidthPercent(scale)}%` : undefined,
         height: `${scale < 1 ? frameHeight : height}px`,
         transform: scale < 1 ? `scale(${scale})` : undefined,
       }"
@@ -363,7 +406,19 @@ onBeforeUnmount(() => {
   border: 0;
   background: var(--widget-ground, #1c1c1c);
 }
+/* A shrunk frame is drawn at the box's height but laid out taller, and a
+   box that could scroll would scroll over that layout height: clip, which
+   is no scroll container at all (hidden for engines without it). */
+.widget-box--scaled {
+  overflow: hidden;
+  overflow: clip;
+}
 .widget-box--scaled .widget-frame {
   transform-origin: top center;
+}
+/* Laid out wider than the box and drawn from its left edge: the picture is
+   the box's width. */
+.widget-box--wide .widget-frame {
+  transform-origin: top left;
 }
 </style>
