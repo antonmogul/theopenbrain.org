@@ -138,9 +138,9 @@ describe("RailPart", () => {
     );
     // Two images in the part: the text beside them is one column.
     expect(w.find("[data-rail-part]").classes()).toContain("rp--pictures");
-    // Its expand button opens it full screen, where the legend shows.
+    // A press on the picture opens it full screen, where the legend shows.
     expect(w.find(".stub-dialog").exists()).toBe(false);
-    await figures[0].find(".rf-expand").trigger("click");
+    await figures[0].find(".rf-zoom").trigger("click");
     expect(w.find(".stub-dialog img").attributes("src")).toBe(
       "/publicAssets/images/foundations/woodcut.jpg"
     );
@@ -157,7 +157,7 @@ describe("RailPart", () => {
     expect(fig.findAll("[data-rail-plate]")).toHaveLength(1);
     expect(fig.findAll("button")).toHaveLength(1);
     expect(fig.find("button").attributes("aria-label")).toBe(
-      "Expand to full screen"
+      "Open Figure K full screen"
     );
     expect(fig.find(".rf-bar summary").text()).toBe("Legend");
     expect(fig.find("figcaption.sr-only").text()).toBe(
@@ -167,7 +167,7 @@ describe("RailPart", () => {
     expect(w.find("[data-rail-part]").classes()).not.toContain("rp--pictures");
   });
 
-  it("shows a set of two as two plates, each with its own expand button (the doctor with an icepick)", async () => {
+  it("shows a set of two as two plates, each pressed on its own (the doctor with an icepick)", async () => {
     const w = mountPart({ figures: ["figE"] });
     await nextTick();
     const fig = w.find('[data-rail-figure-id="figE"]');
@@ -182,8 +182,8 @@ describe("RailPart", () => {
     expect(
       fig.findAll("button").map((b) => b.attributes("aria-label"))
     ).toEqual([
-      "Expand image 1 of 2 to full screen",
-      "Expand image 2 of 2 to full screen",
+      "Open Figure E, image 1 of 2, full screen",
+      "Open Figure E, image 2 of 2, full screen",
     ]);
     expect(w.find("[data-rail-part]").classes()).toContain("rp--pictures");
     // The second opens the viewer on the second image, with its legend.
@@ -235,7 +235,7 @@ describe("RailPart", () => {
       expect(kept.exists()).toBe(true);
       expect(kept.find("img").attributes("src")).toContain("k.jpg");
       // The card's button presses this one: the full-screen view opens.
-      await kept.find(".rf-expand").trigger("click");
+      await kept.find(".rf-zoom").trigger("click");
       expect(w.find(".stub-dialog").exists()).toBe(true);
       w.unmount();
     });

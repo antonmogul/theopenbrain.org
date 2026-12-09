@@ -1077,9 +1077,11 @@ async function main() {
                   if (!plate.getClientRects().length) continue;
                   const bar = plate.querySelector("[data-rail-figure-bar]");
                   const art = plate.querySelector(".rf-frame");
+                  // The picture is pressed to open it full screen
+                  // (OPENBRAIN-82): its button lies over the frame.
                   if (
-                    !bar?.querySelector(".rf-expand") ||
-                    !art ||
+                    !bar ||
+                    !art?.querySelector("button.rf-zoom") ||
                     bar.getBoundingClientRect().top <
                       art.getBoundingClientRect().bottom - 1
                   )

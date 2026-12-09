@@ -619,7 +619,7 @@ describe("BreakoutBox rail", () => {
       expect(w.find("[data-rail-part] [data-rail-figure]").exists()).toBe(
         false
       );
-      const kept = w.find("[data-rail-card-figure] .rf-expand");
+      const kept = w.find("[data-rail-card-figure] .rf-zoom");
       const pressed = vi.fn();
       kept.element.addEventListener("click", pressed);
       await card.find("[data-card-expand]").trigger("click");
