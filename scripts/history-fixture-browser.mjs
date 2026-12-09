@@ -193,9 +193,11 @@ async function viewportDialog(page, selector = ".demo-panel") {
 }
 function openerFor(state) {
   return state.page.getByRole("button", {
+    // A gallery of stills is opened by a press on its picture
+    // (OPENBRAIN-82): one button, named for the plate on show.
     name:
       state.name === "figure-6"
-        ? "Expand to full screen"
+        ? /^Open Figure 6, image \d+ of 10, full screen$/
         : state.name === "skull-3d"
           ? "Open 3D comparison"
           : "Open interactive",

@@ -156,8 +156,8 @@ const darkPaneFrame = illustrationFrame(IllustrationPlaceholder, {
 /** On the dark pane: a gallery of ten, opening as the grid, its toolbar
  *  below the artwork. A tile opens the image; "Legend" at the end of the
  *  toolbar shows that image's legend over the artwork's foot on hover or
- *  focus, and under the title on a click. Expand opens the same view full
- *  screen, on the same dark ground. */
+ *  focus, and under the title on a click. A press on the open image shows
+ *  the same view full screen, on the same dark ground (OPENBRAIN-82). */
 export const OnTheDarkPane = {
   render: darkPaneFrame,
   args: {

@@ -99,17 +99,24 @@ describe("InlineImages", () => {
     expect(legend.classes()).not.toContain("fig-legend--folds");
   });
 
-  it("offers the full-screen view beside the legend's control", async () => {
+  // OPENBRAIN-82: the picture is pressed to open it full screen, so the
+  // row under it has no expand button.
+  it("opens full screen from a press on the picture", async () => {
     await mountImage(PARAGRAPH, true);
-    const expand = wrapper.find(".fig-legend-row .fig-fs-btn");
-    expect(expand.attributes("aria-label")).toBe("Expand to full screen");
+    expect(wrapper.find(".fig-fs-btn").exists()).toBe(false);
+    const picture = wrapper.find("[data-inline-image] .figimg-zoom");
+    expect(picture.element.tagName).toBe("BUTTON");
+    expect(picture.attributes("aria-label")).toMatch(/^Open .+ full screen$/);
   });
 
-  it("without a caption keeps the expand button and has no legend", async () => {
+  it("without a caption has no row under the picture at all", async () => {
     await mountImage({ id: "p2", img: "bars" }, true);
     expect(wrapper.find(".fig-legend-btn").exists()).toBe(false);
     expect(wrapper.find(".fig-legend").exists()).toBe(false);
-    expect(wrapper.find(".fig-legend-row .fig-fs-btn").exists()).toBe(true);
+    expect(wrapper.find(".fig-legend-row").exists()).toBe(false);
+    expect(wrapper.find("[data-inline-image] .figimg-zoom").exists()).toBe(
+      true
+    );
   });
 
   it("keeps the original block in the two-column reader", async () => {
@@ -135,8 +142,11 @@ describe("InlineImages", () => {
     expect(figure.find(".fig-toolbar .fig-name").text()).toBe(
       "Absorption spectra"
     );
-    // The expand button is the toolbar's; the row under the art is the legend's.
-    expect(figure.find(".fig-toolbar .fig-fs-btn").exists()).toBe(true);
+    // No expand icon by the label: the picture is pressed (OPENBRAIN-82).
+    expect(figure.find(".fig-toolbar .fig-fs-btn").exists()).toBe(false);
+    expect(figure.find(".figimg-zoom").attributes("aria-label")).toBe(
+      "Open Figure 9 full screen"
+    );
     expect(figure.find(".fig-legend-row--bare").exists()).toBe(false);
     expect(figure.find(".fig-legend").text()).toBe(PARAGRAPH.imgCap);
   });

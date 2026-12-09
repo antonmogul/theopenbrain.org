@@ -27,6 +27,12 @@
  * a fixed height in the pane and the fullscreen dialog (`fit`), and a fixed
  * aspect ratio inline in the text column (flow), for the same reason.
  *
+ * A still picture is itself the way to full screen (OPENBRAIN-82; Maura,
+ * 8 Dec: "make the image itself clickable to go full screen"): with
+ * `zoomable`, a button exactly over the picture as it is painted, which
+ * emits `zoom`. A film has none: a press on it plays it, and its shell
+ * keeps the expand button.
+ *
  * The thumbnails are all one size: each picture fills its thumbnail, cropped
  * around its focal point (`focus` on the image, the centre without one), so
  * the row's gaps are even whatever shapes the plates are (OPENBRAIN-87;
@@ -85,7 +91,12 @@ const props = defineProps({
      (`fit`) and not in the dialog. */
   fill: { type: String, default: "" },
   paperBlend: { type: Boolean, default: false },
+  /* A still picture opens full screen when it is pressed: it carries a
+     button, and `zoom` says which image. Off in the dialog, which is
+     already the full screen. */
+  zoomable: { type: Boolean, default: false },
 });
+const emit = defineEmits(["zoom"]);
 
 /* The shown image, two-way so the shell can open its fullscreen dialog on
    the same plate the pane is showing. */
@@ -153,6 +164,61 @@ const fills = computed(() => !!props.fill && props.fit && !props.large);
 const figureName = computed(
   () => [props.label, props.title].filter(Boolean).join(": ") || "Figure"
 );
+
+/* ── The picture as the way to full screen ───────────────────────────── */
+/* Only what is drawn as a still: a film is played by a press. */
+const zooms = (img) =>
+  props.zoomable &&
+  !!img?.src &&
+  img.play !== "player" &&
+  !loopSrc(img) &&
+  !fileLoop(img);
+/* "FIG 06" as it is said: "Figure 6"; "FIG A" is "Figure A". */
+const spokenLabel = computed(() => {
+  const [, n] = /^FIG\s+0*(\w+)$/i.exec(props.label.trim()) || [];
+  return n ? `Figure ${n}` : "";
+});
+function zoomLabel(i) {
+  const what = spokenLabel.value || props.title || "the image";
+  return isSet.value
+    ? `Open ${what}, image ${i + 1} of ${count.value}, full screen`
+    : `Open ${what} full screen`;
+}
+/* Each picture's own size, known once it has loaded: the button is then
+   the size the picture is painted at, not the size of the box it is
+   fitted in (the styles do the sum). */
+const naturalSizes = ref({});
+function onStillLoad(event) {
+  const { currentSrc, src, naturalWidth: w, naturalHeight: h } = event.target;
+  const key = event.target.getAttribute("src") || currentSrc || src;
+  if (w > 0 && h > 0)
+    naturalSizes.value = { ...naturalSizes.value, [key]: { w, h } };
+}
+function zoomBox(img) {
+  const size = naturalSizes.value[img?.src];
+  // A picture that fills its box is the box.
+  if (!size || fills.value) return undefined;
+  return {
+    "--zoom-ratio": String(size.w / size.h),
+    "--zoom-w": `${size.w}px`,
+    "--zoom-h": `${size.h}px`,
+  };
+}
+/* A drag or a swipe that ends on the picture is not a press. */
+let zoomPress = null;
+function onZoomDown(e) {
+  zoomPress = { x: e.clientX, y: e.clientY };
+}
+function onZoom(i, e) {
+  const from = zoomPress;
+  zoomPress = null;
+  // A keyboard press has no pointer and no place (detail 0).
+  if (from && e?.detail > 0) {
+    if (Math.hypot(e.clientX - from.x, e.clientY - from.y) > 8) return;
+  }
+  stopAutoplay();
+  emit("zoom", i);
+}
 
 function captionFor(img) {
   return img?.caption || props.caption;
@@ -576,6 +642,7 @@ onBeforeUnmount(() => {
         :alt="altFor(first)"
         decoding="async"
         draggable="false"
+        @load="onStillLoad"
       />
       <img
         v-if="washes(first)"
@@ -600,6 +667,15 @@ onBeforeUnmount(() => {
           </feComponentTransfer>
         </filter>
       </svg>
+      <span v-if="zooms(first)" class="figimg-zoom-box" :style="zoomBox(first)">
+        <button
+          type="button"
+          class="figimg-zoom"
+          :aria-label="zoomLabel(0)"
+          @pointerdown="onZoomDown"
+          @click="onZoom(0, $event)"
+        ></button>
+      </span>
     </div>
     <p v-if="shownCaption" class="figimg-caption">
       {{ shownCaption }}
@@ -736,6 +812,7 @@ onBeforeUnmount(() => {
             :alt="altFor(current)"
             decoding="async"
             draggable="false"
+            @load="onStillLoad"
           />
           <img
             v-if="washes(current)"
@@ -751,6 +828,21 @@ onBeforeUnmount(() => {
           />
         </div>
       </transition>
+      <!-- One button for whichever picture is on show, outside the slides:
+           it keeps focus while the gallery turns under it. -->
+      <span
+        v-if="zooms(current)"
+        class="figimg-zoom-box"
+        :style="zoomBox(current)"
+      >
+        <button
+          type="button"
+          class="figimg-zoom"
+          :aria-label="zoomLabel(safeIndex)"
+          @pointerdown="onZoomDown"
+          @click="onZoom(safeIndex, $event)"
+        ></button>
+      </span>
       <svg
         v-if="wash && washTables"
         class="figimg-wash-defs"
@@ -969,6 +1061,53 @@ onBeforeUnmount(() => {
   width: 0;
   height: 0;
   overflow: hidden;
+}
+/* The picture as a button (OPENBRAIN-82). The box is the stage (or the
+   gallery's slide), a size container, so the button can be exactly as
+   large as the picture is painted in it: fitted to the box by its ratio,
+   and never larger than the picture itself where a lone picture is only
+   ever scaled down. Without a size yet (not loaded, or a picture that
+   fills its box) it is the whole box. The box is a layer of its own, over
+   the picture, so the container changes nothing about how the picture or
+   its washed copy is painted; presses outside the button fall through. */
+.figimg-zoom-box {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  pointer-events: none;
+}
+.figimg-zoom {
+  width: min(
+    100cqw,
+    calc(100cqh * var(--zoom-ratio, 100000)),
+    var(--zoom-w, 100cqw)
+  );
+  height: min(
+    100cqh,
+    calc(100cqw / var(--zoom-ratio, 0.00001)),
+    var(--zoom-h, 100cqh)
+  );
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: zoom-in;
+  pointer-events: auto;
+}
+/* A gallery's picture, and one in the text column, is fitted to its box,
+   small ones enlarged: no cap at the picture's own size. */
+.figimg--gallery .figimg-zoom,
+.figimg--flow .figimg-zoom {
+  --zoom-w: 100cqw;
+  --zoom-h: 100cqh;
+}
+/* Inside the picture's edge: the gallery's stage clips, and on a phone
+   the picture runs to the screen's edges. */
+.figimg-zoom:focus-visible {
+  outline: 3px solid rgb(var(--color-chapter, var(--color-accent)));
+  outline-offset: -3px;
 }
 /* In the text column (fit off): the image sizes the figure, full width,
    so on a phone it runs edge to edge. */

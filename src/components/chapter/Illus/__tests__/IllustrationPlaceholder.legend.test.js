@@ -76,7 +76,9 @@ describe("figure shell: the legend folded in the pane", () => {
   it("keeps a boxed gallery's controls and credit in the bottom toolbar", async () => {
     mountShell(TEN, { inline: true, inPane: false, boxed: true });
     expect(wrapper.findAll(".fig-legend-btn")).toHaveLength(1);
-    expect(toolbar().find(".fig-fs-btn").exists()).toBe(true);
+    // Stills: the picture is pressed to enlarge it, so no expand icon.
+    expect(toolbar().find(".fig-fs-btn").exists()).toBe(false);
+    expect(wrapper.find(".figimg-zoom").exists()).toBe(true);
     expect(toolbar().find(".fig-legend-btn").exists()).toBe(true);
     expect(toolbar().find(".fig-legend").classes()).toContain(
       "fig-legend--folds"
@@ -270,7 +272,13 @@ describe("figure shell: a gallery in the pane", () => {
 
   it("opens the dialog in the pane's view, and the two change together", async () => {
     mountShell({ ...TEN, galleryStart: "grid" });
-    await wrapper.get('[aria-label="Expand to full screen"]').trigger("click");
+    // The grid has no one picture to press: open a plate, press it, and
+    // go back to the grid in the dialog.
+    await wrapper.findAll(".figimg-tile")[0].trigger("click");
+    await flushPromises();
+    await wrapper.get(".figimg-zoom").trigger("click");
+    await flushPromises();
+    panel().querySelector(".figimg-all").click();
     await flushPromises();
     const dialogGallery = () => panel().querySelector(".figimg--gallery");
     expect(dialogGallery().dataset.view).toBe("grid");
@@ -301,7 +309,7 @@ describe("figure shell: a gallery in the pane", () => {
 describe("figure shell: the fullscreen dialog's ground", () => {
   async function open(animation, options) {
     mountShell(animation, options);
-    await wrapper.get('[aria-label="Expand to full screen"]').trigger("click");
+    await wrapper.get(".figimg-zoom").trigger("click");
     await flushPromises();
   }
 
@@ -348,7 +356,7 @@ describe("figure shell: the fullscreen dialog's ground", () => {
       attachTo: document.body,
       global: { stubs: { Transition: true } },
     });
-    await wrapper.get('[aria-label="Expand to full screen"]').trigger("click");
+    await wrapper.get(".figimg-zoom").trigger("click");
     await flushPromises();
     expect(panel().classList.contains("demo-panel--dark")).toBe(true);
   });

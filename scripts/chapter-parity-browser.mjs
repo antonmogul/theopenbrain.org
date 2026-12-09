@@ -372,7 +372,8 @@ for (const engine of [chromium, webkit].filter((e) =>
                   JSON.stringify(geometry)
                 );
             }
-            await shell.locator(".fig-fs-btn").click();
+            // A still picture is pressed; anything else keeps the icon.
+            await shell.locator(".figimg-zoom, .fig-fs-btn").first().click();
             await shot("generic-expanded");
             if (width >= 1024) {
               const paper =

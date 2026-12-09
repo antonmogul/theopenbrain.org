@@ -89,7 +89,7 @@ try {
               elements: [
                 shell,
                 ...shell.querySelectorAll(
-                  ".fig-legend, .figimg-img, .fig-fs-btn"
+                  ".fig-legend, .figimg-img, .figimg-zoom"
                 ),
               ].map((el) => ({
                 className: el.className,
@@ -126,7 +126,7 @@ try {
             path: `${output}/figure-${width}-${index}-${figures.length}.png`,
           });
           await shell
-            .getByRole("button", { name: "Expand to full screen" })
+            .getByRole("button", { name: /^Open .+ full screen$/ })
             .click();
           await expect(page.getByRole("dialog")).toBeVisible();
           await page.keyboard.press("Escape");
