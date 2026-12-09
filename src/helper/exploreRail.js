@@ -27,7 +27,8 @@
  * one pixel across, after a short lead-in (RAIL_LEAD of the screen) and
  * with the same again before the box lets go. A part that is a full
  * screen (an interactive) holds the track for a moment once it fills the
- * view (railTravel, OPENBRAIN-79). The track is a real
+ * view (railTravel, OPENBRAIN-79), the first part included
+ * (OPENBRAIN-83). The track is a real
  * horizontal scroll container, so a sideways swipe, the arrow keys and
  * keyboard focus move it natively; the page then follows the track, so
  * the two never disagree. Under reduced motion nothing pins and the track
@@ -241,8 +242,13 @@ export function boxIsRail(section, chapterSlug) {
  *   hold  the rest
  *   go    picking up out of it
  *
- * A rest at the very start of the track is dropped (the lead-in already is
- * one); a rest at its end simply has nothing after it.
+ * A rest at the very start of the track (a box that opens on a full-screen
+ * part) has nothing to slow from: it is the hold and, where the track goes
+ * on, the picking up. It used to be dropped, "the lead-in already is one",
+ * but a box that opens on a title card spends its lead-in bringing the
+ * part in from the side, and a box whose only part is a tool let go of it
+ * a few hundred px after it arrived (Stuart, 7 Dec, on RetINaBox;
+ * OPENBRAIN-83). A rest at the track's end simply has nothing after it.
  *
  * @param {{ max?: number, holds?: number[], dwell?: number, ease?: number }} opts
  * @returns {{ legs: { kind: "run"|"slow"|"hold"|"go", s0: number, s1: number,
@@ -254,9 +260,9 @@ export function railTravel({ max = 0, holds = [], dwell = 0, ease = 0 } = {}) {
   const flat = Math.max(0, Number(dwell) || 0);
   const soft = Math.max(0, Number(ease) || 0);
   const at = flat
-    ? [...new Set((holds || []).map((x) => clamp(Number(x) || 0, 0, end)))]
-        .filter((x) => x > 0)
-        .sort((a, b) => a - b)
+    ? [
+        ...new Set((holds || []).map((x) => clamp(Number(x) || 0, 0, end))),
+      ].sort((a, b) => a - b)
     : [];
   const legs = [];
   let x = 0;
@@ -321,12 +327,14 @@ export function railXForScrolled(
 
 /**
  * Px past the pin the page is at when the track is at `x`. At a rest that
- * is where the rest begins, so a reader brought to a part gets all of it.
+ * is where the rest begins, so a reader brought to a part gets all of it
+ * (the start of the track is the end of the lead-in, rest or no rest).
  */
 export function railScrolledForX(x, { lead = 0, max = 0, travel = null } = {}) {
   if (!travel?.legs?.length)
     return lead + clamp(Number(x) || 0, 0, Math.max(0, max));
   const at = clamp(Number(x) || 0, 0, travel.max);
+  if (!(at > 0)) return lead;
   for (const leg of travel.legs)
     if (leg.kind !== "hold" && at <= leg.x1) return lead + sOnLeg(leg, at);
   return lead + travel.length;

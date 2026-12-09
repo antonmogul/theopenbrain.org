@@ -246,7 +246,7 @@ describe("a track that rests on its full-screen parts", () => {
       );
     // No dwell, no rests, whatever is listed.
     expect(railTravel({ max: 1700, holds: [800] }).legs).toHaveLength(1);
-    expect(railTravel({ max: 0, holds: [0], dwell: 200 }).legs).toEqual([]);
+    expect(railTravel({ max: 0, holds: [0] }).legs).toEqual([]);
   });
 
   it("holds each part for a moment: the track stays while the page moves on", () => {
@@ -337,15 +337,72 @@ describe("a track that rests on its full-screen parts", () => {
     expect(close.length).toBe(s);
   });
 
-  it("drops a rest at the very start: the lead-in already is one", () => {
+  /* A box that opens on a full-screen part (OPENBRAIN-83). The rest at the
+     start used to be dropped, "the lead-in already is one"; but a title
+     card spends the lead-in bringing the part in from the side. */
+  it("rests at the very start too: the hold, then the picking up", () => {
     const start = railTravel({
       max: 1000,
       holds: [0, 600],
       dwell: 200,
       ease: 50,
     });
-    expect(start.legs.filter((leg) => leg.kind === "hold")).toHaveLength(1);
-    expect(start.legs[0]).toMatchObject({ kind: "run", x0: 0, x1: 550 });
+    expect(start.legs.map((leg) => leg.kind)).toEqual([
+      "hold",
+      "go",
+      "run",
+      "slow",
+      "hold",
+      "go",
+      "run",
+    ]);
+    expect(start.legs[0]).toEqual({
+      kind: "hold",
+      s0: 0,
+      s1: 200,
+      x0: 0,
+      x1: 0,
+    });
+    expect(start.legs[1]).toMatchObject({ kind: "go", s0: 200, x0: 0, x1: 50 });
+    const g = { lead: 150, max: 1000, travel: start };
+    // The track stays for the lead-in and then for the rest.
+    for (const s of [0, 150, 151, 250, 350])
+      expect(railXForScrolled(s, g)).toBe(0);
+    expect(railXForScrolled(351, g)).toBeGreaterThan(0);
+    // Brought to the first part, the reader gets all of its rest: it lands
+    // where the lead-in ends, as on a track with no rests.
+    expect(railScrolledForX(0, g)).toBe(150);
+    expect(railScrolledForX(-20, g)).toBe(150);
+    // Just past the start is just past the rest.
+    expect(railScrolledForX(1, g)).toBeGreaterThan(350);
+    expect(railXForScrolled(railScrolledForX(1, g), g)).toBeCloseTo(1, 6);
+    // Never backwards, never faster than the page.
+    let before = 0;
+    for (let s = 0; s <= 150 + start.length + 100; s += 5) {
+      const now = railXForScrolled(s, g);
+      expect(now).toBeGreaterThanOrEqual(before);
+      expect(now - before).toBeLessThanOrEqual(5 + 1e-9);
+      before = now;
+    }
+    expect(before).toBe(1000);
+  });
+
+  /* The Retina's RetINaBox box at 1470 x 749: one part, a tool as wide as
+     the track, so the track has nowhere to go (max 0). Its only motion is
+     the rest. */
+  it("holds a box that is one full-screen part before it lets go", () => {
+    const dwell = Math.round(749 * RAIL_DWELL);
+    const ease = Math.round(749 * RAIL_DWELL_EASE);
+    const one = railTravel({ max: 0, holds: [0], dwell, ease });
+    expect(one.legs).toEqual([
+      { kind: "hold", s0: 0, s1: dwell, x0: 0, x1: 0 },
+    ]);
+    expect(one.length).toBe(dwell);
+    expect(one.max).toBe(0);
+    const g = { lead: 974, max: 0, travel: one };
+    for (const s of [-100, 0, 974, 974 + dwell, 974 + dwell + 500])
+      expect(railXForScrolled(s, g)).toBe(0);
+    expect(railScrolledForX(0, g)).toBe(974);
   });
 });
 
@@ -549,6 +606,11 @@ describe("railLandingY", () => {
     expect(railXForScrolled(y - (2000 - 64), g)).toBe(3840);
     // The first part is where it always was.
     expect(railLandingY(t.parts[0], { scrollY: 0 })).toBe(2000 - 64 + 180);
+    // And still is on a track whose first part rests (OPENBRAIN-83); the
+    // parts after it land later by that rest and its picking up.
+    t.scroller.setAttribute("data-rail-holds", "0 1920 3840");
+    expect(railLandingY(t.parts[0], { scrollY: 0 })).toBe(2000 - 64 + 180);
+    expect(railLandingY(t.parts[2], { scrollY: 0 }) - y).toBe(240 + 95);
   });
 
   it("lands a named pinned box at readable card copy, independent of its sticky top", () => {
