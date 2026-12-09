@@ -239,7 +239,7 @@ function expandCardPicture() {
     cardExpanded.value = true;
     return;
   }
-  trackEl.value?.querySelector("[data-rail-card-figure] .rf-expand")?.click();
+  trackEl.value?.querySelector("[data-rail-card-figure] .rf-zoom")?.click();
 }
 // The track's half of the contract in helper/exploreRail.js.
 const trackAttrs = computed(() =>

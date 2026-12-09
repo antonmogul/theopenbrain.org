@@ -1,15 +1,23 @@
 /*
  * RailFigure (OPENBRAIN-194): a picture on a side-scrolling box's track is
  * just the picture. Its images as plates, its label and title under them
- * (OPENBRAIN-83), a button on
- * each that opens the book's viewer full screen (where the legend is), and
+ * (OPENBRAIN-83), each
+ * pressed to open the book's viewer full screen (where the legend is;
+ * OPENBRAIN-82: the picture is the button, the row has no expand icon), and
  * the legends kept in the document for screen readers. No Legend control,
  * thumbnails, play/pause or view-all.
  */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
 import { ref } from "vue";
 import RailFigure from "../RailFigure.vue";
+
+const source = readFileSync(
+  resolve(process.cwd(), "src/components/chapter/text/RailFigure.vue"),
+  "utf8"
+);
 
 const stubs = {
   DemoModal: {
@@ -37,7 +45,7 @@ const mountFigure = (props, mode = "track") =>
   });
 
 describe("RailFigure", () => {
-  it("is a labelled image with its expand button on the label's row", async () => {
+  it("is a labelled image that is pressed to open it full screen", async () => {
     const w = mountFigure({
       label: "FIG F",
       title: "Freeman's transorbital lobotomy",
@@ -48,8 +56,10 @@ describe("RailFigure", () => {
       "FIG F: Freeman's transorbital lobotomy"
     );
     expect(w.find(".rf-bar .rf-label").text()).toBe("FIG F");
-    expect(w.find(".rf-bar button").attributes("aria-label")).toBe(
-      "Expand to full screen"
+    // OPENBRAIN-82: no expand icon on the row; the picture is the button.
+    expect(w.find(".rf-bar button").exists()).toBe(false);
+    expect(w.find(".rf-frame button").attributes("aria-label")).toBe(
+      "Open Figure F full screen"
     );
     expect(w.findAll("button")).toHaveLength(1);
     // Without an alt of its own the image is described by its legend.
@@ -77,11 +87,11 @@ describe("RailFigure", () => {
       caption: "The figure's legend.",
     });
     expect(w.attributes("data-rail-plates")).toBe("2");
-    expect(w.findAll(".rf-bar button")).toHaveLength(2);
-    const buttons = w.findAll("[data-rail-plate] button");
+    expect(w.findAll(".rf-bar button")).toHaveLength(0);
+    const buttons = w.findAll("[data-rail-plate] .rf-frame button");
     expect(buttons.map((b) => b.attributes("aria-label"))).toEqual([
-      "Expand image 1 of 2 to full screen",
-      "Expand image 2 of 2 to full screen",
+      "Open Figure E, image 1 of 2, full screen",
+      "Open Figure E, image 2 of 2, full screen",
     ]);
     // Both legends are read, each once.
     expect(w.find("figcaption.sr-only").text()).toBe(
@@ -104,13 +114,43 @@ describe("RailFigure", () => {
       "Hippocrates’ view on epilepsy"
     );
     expect(w.classes()).toContain("rf--bare");
-    expect(w.find(".rf-frame button").exists()).toBe(false);
+    expect(w.find(".rf-frame button").attributes("aria-label")).toBe(
+      "Open Hippocrates’ view on epilepsy full screen"
+    );
+    // The picture keeps its own description beside the button.
+    expect(w.find(".rf-frame img").attributes("alt")).toBe("A bust");
     expect(w.attributes("aria-label")).toBe("Hippocrates’ view on epilepsy");
     w.unmount();
   });
 
+  it("does not open when the press was the end of a drag of the track", async () => {
+    const w = mountFigure({
+      label: "FIG F",
+      images: [{ src: "/img/f.jpg", alt: "", caption: "" }],
+    });
+    const picture = w.find(".rf-zoom");
+    await picture.trigger("pointerdown", { clientX: 300, clientY: 200 });
+    await picture.trigger("click", { clientX: 180, clientY: 204, detail: 1 });
+    expect(w.find(".stub-dialog").exists()).toBe(false);
+    await picture.trigger("pointerdown", { clientX: 300, clientY: 200 });
+    await picture.trigger("click", { clientX: 302, clientY: 201, detail: 1 });
+    expect(w.find(".stub-dialog").exists()).toBe(true);
+    w.unmount();
+  });
+
+  it("opens from the keyboard", async () => {
+    const w = mountFigure({
+      label: "FIG F",
+      images: [{ src: "/img/f.jpg", alt: "", caption: "" }],
+    });
+    // Enter or Space on a button is a click with no pointer (detail 0).
+    await w.find(".rf-zoom").trigger("click", { detail: 0 });
+    expect(w.find(".stub-dialog").exists()).toBe(true);
+    w.unmount();
+  });
+
   it.each(["track", "swipe"])(
-    "keeps each numbered plate's name, expand and credit together in %s",
+    "keeps each numbered plate's name and credit together in %s",
     (mode) => {
       const w = mountFigure(
         {
@@ -140,13 +180,34 @@ describe("RailFigure", () => {
         "Credit: Paris.",
         "Credit: Lund.",
       ]);
+      // Each plate is named by its own number as a button.
+      expect(
+        plates.map((p) => p.find(".rf-frame button").attributes("aria-label"))
+      ).toEqual(["Open Figure D full screen", "Open Figure E full screen"]);
       for (const plate of plates) {
-        expect(plate.find(".rf-frame button").exists()).toBe(false);
-        expect(plate.find(".rf-bar button").exists()).toBe(true);
+        expect(plate.find(".rf-bar button").exists()).toBe(false);
       }
       w.unmount();
     }
   );
+
+  // Descartes' plates D and E: the figure has no label, each plate has its
+  // own. The title must not take the label's column there (on production
+  // "FIG D" lay under the title, 9 Dec).
+  it("keeps a plate's own number clear of its title", () => {
+    const w = mountFigure({
+      images: [{ src: "/d.jpg", figureNumber: "D", title: "Paris skull" }],
+    });
+    expect(w.classes()).toContain("rf--bare");
+    expect(
+      w.find(".rf-heading").attributes("data-rail-plate-label")
+    ).toBeDefined();
+    expect(source).toMatch(
+      /\.rf--bare \.rf-heading:not\(\[data-rail-plate-label\]\) \.rf-name \{\s*grid-column: 1 \/ 3;/
+    );
+    expect(source).not.toMatch(/\.rf--bare \.rf-name \{/);
+    w.unmount();
+  });
 
   it("sizes a plate by its image once it has loaded", async () => {
     const w = mountFigure({ images: two, label: "FIG E" });
@@ -184,8 +245,9 @@ describe("RailFigure", () => {
       expect(
         plates.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy();
-      // The expand button is on that row, after the picture in tab order.
-      expect(bar.querySelector("button.rf-expand")).not.toBeNull();
+      // The row has no button of its own: the picture is pressed.
+      expect(bar.querySelector("button")).toBeNull();
+      expect(plates.querySelector("button.rf-zoom")).not.toBeNull();
       w.unmount();
     }
   });

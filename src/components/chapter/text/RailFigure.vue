@@ -5,8 +5,11 @@
  *
  * One to three still images as plates, without gallery thumbnails or
  * playback controls. Every plate has a row underneath with its figure
- * number, title, expand control and folded legend/credit details
- * (OPENBRAIN-88). Unnumbered Explore images use that same row.
+ * number, title and folded legend/credit details (OPENBRAIN-88).
+ * Unnumbered Explore images use that same row. The picture itself is the
+ * button that opens it full screen (OPENBRAIN-82; Maura, 8 Dec: "make the
+ * image itself clickable to go full screen ... including the ones in
+ * breakout boxes"); the row has no expand icon.
  *
  * Two layouts, by the box's mode (BreakoutBox provides it as exploreRail):
  * - "track": the plates side by side, as tall as the track allows, the
@@ -58,16 +61,26 @@ const figureName = computed(
 );
 /* Each plate may carry its own figure number (Descartes: D and E). */
 const plateLabel = (image) => railFigureLabel(image);
-const plateName = (image) =>
-  [plateLabel(image), image?.title].filter(Boolean).join(": ");
 const legendOf = (image) => image?.caption || props.caption || "";
 const legends = computed(() => [
   ...new Set(props.images.map(legendOf).filter(Boolean)),
 ]);
-const expandLabel = (i) =>
-  props.images.length > 1
-    ? `Expand image ${i + 1} of ${props.images.length} to full screen`
-    : "Expand to full screen";
+/* "FIG E" as it is said: "Figure E"; "FIG 03" is "Figure 3". */
+const spoken = (label) => {
+  const [, n] = /^FIG\s+0*(\w+)$/i.exec(String(label || "").trim()) || [];
+  return n ? `Figure ${n}` : "";
+};
+/* The picture's name as a button: "Open Figure E full screen". A plate
+   with a number of its own is named by it; plates that share one say
+   which image they are. */
+function openLabel(image, i) {
+  const own = spoken(plateLabel(image));
+  if (own) return `Open ${own} full screen`;
+  const what = spoken(props.label) || props.title || props.name || "the image";
+  return props.images.length > 1
+    ? `Open ${what}, image ${i + 1} of ${props.images.length}, full screen`
+    : `Open ${what} full screen`;
+}
 
 /* Each image's width / height, known once it has loaded: the plates are
    sized by it (the CSS here, and the track's fit). */
@@ -97,6 +110,20 @@ const shown = ref(false);
 const index = ref(0);
 const view = ref("single");
 const ground = ref("dark");
+/* A drag of the track that ends on the picture is not a press. */
+let press = null;
+function onPressDown(e) {
+  press = { x: e.clientX, y: e.clientY };
+}
+function onPress(i, e) {
+  const from = press;
+  press = null;
+  // A keyboard press has no pointer and no place (detail 0).
+  if (from && e?.detail > 0) {
+    if (Math.hypot(e.clientX - from.x, e.clientY - from.y) > 8) return;
+  }
+  open(i);
+}
 function open(i) {
   const pane = root.value
     ?.closest?.(".chapter-reader")
@@ -141,36 +168,21 @@ function open(i) {
             draggable="false"
             @load="onLoad(i, $event)"
           />
+          <!-- Over the picture, not around it: the picture keeps its own
+               description for a screen reader. -->
+          <button
+            type="button"
+            class="rf-zoom"
+            :aria-label="openLabel(image, i)"
+            @pointerdown="onPressDown"
+            @click="onPress(i, $event)"
+          ></button>
         </div>
         <footer
           class="rf-bar"
           :class="{ 'rf-bar--legend': !!legendOf(image) }"
           data-rail-figure-bar
         >
-          <button
-            class="rf-expand"
-            type="button"
-            title="Expand to full screen"
-            :aria-label="
-              plateName(image)
-                ? `Expand ${plateName(image)} to full screen`
-                : expandLabel(i)
-            "
-            @click="open(i)"
-          >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 14 14"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.4"
-              stroke-linecap="round"
-              aria-hidden="true"
-            >
-              <path d="M1 5V1h4M13 5V1H9M1 9v4h4M13 9v4H9" />
-            </svg>
-          </button>
           <p
             class="rf-heading"
             :data-rail-plate-label="plateLabel(image) ? '' : undefined"
@@ -251,14 +263,14 @@ function open(i) {
   position: relative;
   flex: none;
   display: grid;
-  grid-template-columns: 14px auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 0.5rem;
   align-items: start;
   width: 100%;
   padding-top: 0.75rem;
 }
 .rf-bar--legend {
-  grid-template-columns: 14px auto minmax(0, 1fr) 4.75rem;
+  grid-template-columns: auto minmax(0, 1fr) 4.75rem;
 }
 .rf-heading {
   display: contents;
@@ -269,7 +281,7 @@ function open(i) {
   text-transform: uppercase;
 }
 .rf-label {
-  grid-area: 1 / 2;
+  grid-area: 1 / 1;
   min-width: 3.125rem;
   flex: none;
   font-size: var(--figure-bar-size);
@@ -277,33 +289,16 @@ function open(i) {
   color: var(--bx-fig-label, var(--figure-label-paper));
 }
 .rf-name {
-  grid-area: 1 / 3;
+  grid-area: 1 / 2;
   font-size: var(--figure-bar-size);
   letter-spacing: 0.06em;
 }
-.rf-expand {
-  grid-area: 1 / 1;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  margin: -7px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--bx-fig-label, currentColor);
-  cursor: pointer;
-}
-.rf-expand:hover {
-  background: var(--bx-wash, rgb(var(--color-ink) / 0.06));
-}
-.rf-expand:focus-visible,
 .rf-details summary:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: -2px;
 }
 .rf-details {
-  grid-area: 2 / 3 / auto / -1;
+  grid-area: 2 / 2 / auto / -1;
   font: 400 var(--figure-bar-size) / 1.4 var(--font-mono);
 }
 .rf-details summary {
@@ -343,8 +338,11 @@ function open(i) {
   max-height: 12rem;
   overflow-y: auto;
 }
-.rf--bare .rf-name {
-  grid-column: 2 / 4;
+/* A picture with no label takes the label's column too. A plate that has
+   a number of its own (Descartes: D and E) keeps it clear of its name,
+   though the figure itself has none. */
+.rf--bare .rf-heading:not([data-rail-plate-label]) .rf-name {
+  grid-column: 1 / 3;
 }
 .rf-plates {
   display: flex;
@@ -370,10 +368,26 @@ function open(i) {
   max-height: 100%;
 }
 .rf-frame {
+  position: relative;
   width: 100%;
   min-height: 0;
   aspect-ratio: var(--rf-ratio, 1);
   max-height: var(--rp-plates-h, 100%);
+}
+/* The picture is pressed to open it full screen: a button over the whole
+   frame, with nothing drawn until it has focus. */
+.rf-zoom {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+.rf-zoom:focus-visible {
+  outline: 3px solid var(--bx-fig-label, currentColor);
+  outline-offset: -3px;
 }
 .rf-img {
   display: block;
@@ -445,9 +459,6 @@ function open(i) {
   .rf-frame {
     width: 100%;
     max-height: none;
-  }
-  .rf-expand {
-    display: none;
   }
 }
 </style>
