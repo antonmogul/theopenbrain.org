@@ -3,6 +3,7 @@ import {
   figureFill,
   figureFocus,
   figureImages,
+  figureIsStills,
   figureLoop,
   usesFigureShell,
   stepIndex,
@@ -309,5 +310,30 @@ describe("an image's own figure number (OPENBRAIN-202)", () => {
       },
       { src: "/b.jpg", caption: "", alt: "" },
     ]);
+  });
+});
+
+// OPENBRAIN-82: a figure of still pictures is pressed to open it full
+// screen and has no expand icon; anything with a film in it keeps the icon.
+describe("figureIsStills", () => {
+  it("is true for one still or a set of stills", () => {
+    expect(figureIsStills([{ src: "/a.jpg" }])).toBe(true);
+    expect(figureIsStills([{ src: "/a.jpg" }, { src: "/b.jpg" }])).toBe(true);
+  });
+
+  it("is false for a film, a loop, or a set with one in it", () => {
+    expect(figureIsStills([{ src: "/p.webp", youtube: "abc" }])).toBe(false);
+    expect(figureIsStills([{ src: "/p.webp", loop: { mp4: "/l.mp4" } }])).toBe(
+      false
+    );
+    expect(
+      figureIsStills([{ src: "/a.jpg" }, { src: "/p.webp", youtube: "abc" }])
+    ).toBe(false);
+  });
+
+  it("is false where there is no artwork", () => {
+    expect(figureIsStills([])).toBe(false);
+    expect(figureIsStills(null)).toBe(false);
+    expect(figureIsStills(undefined)).toBe(false);
   });
 });

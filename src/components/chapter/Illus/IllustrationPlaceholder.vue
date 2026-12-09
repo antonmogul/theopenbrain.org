@@ -1,9 +1,10 @@
 <script setup>
 // Typed figure/diagram placeholder for the left illustration column.
 //
-// Fills the figure pane with a framed "diagram container": a toolbar at the top
-// (figure label + name on the left, a fullscreen-expand button on the right) and
-// the diagram area below. While a chapter's figures have no real artwork yet,
+// Fills the figure pane with a framed "diagram container": a toolbar (figure
+// label + name, and a fullscreen-expand button unless the figure is still
+// pictures, which open full screen when they are pressed: OPENBRAIN-82) and
+// the diagram area. While a chapter's figures have no real artwork yet,
 // the diagram area shows a labelled placeholder ("Artwork pending"). The shell
 // is what every real diagram slots into: once the row carries artwork
 // (config.images, or image_file_url for a single image; see
@@ -51,6 +52,7 @@ import FigureImages from "@/components/chapter/Illus/FigureImages.vue";
 import {
   figureFill,
   figureImages,
+  figureIsStills,
   galleryStartView,
 } from "@/helper/figureCycle";
 import { useFigureLegend } from "@/composables/useFigureLegend";
@@ -71,8 +73,8 @@ const props = defineProps({
      hand-over): its art box opens in the chapter's colour. See `veiled`. */
   sectionWash: { type: Boolean, default: false },
   /* An image in the text with no number or title of its own (InlineImages,
-     OPENBRAIN-70): no toolbar row. The expand button moves to the row under
-     the artwork, beside the legend's control. Only with `inline`. */
+     OPENBRAIN-70): no toolbar row. Its legend's control is in a row under
+     the artwork (with the expand button, for a film). Only with `inline`. */
   bare: { type: Boolean, default: false },
 });
 
@@ -106,6 +108,10 @@ const title = computed(() => props.animation.title || "Untitled figure");
 const dialogLabel = computed(() => (props.bare ? "" : figureLabel.value));
 const dialogName = computed(() => (props.bare ? "Illustration" : title.value));
 const images = computed(() => figureImages(props.animation));
+// Still pictures open full screen when they are pressed (FigureImages'
+// `zoomable`), so the row has no expand button; a figure with a film in it,
+// and one whose artwork is still to come, keeps the button (OPENBRAIN-82).
+const pressToExpand = computed(() => figureIsStills(images.value));
 const caption = computed(
   () => props.animation.caption || props.animation.description || ""
 );
@@ -238,11 +244,34 @@ function openFullscreen() {
     }
     return;
   }
+  openDialog();
+}
+// The book's own dialog, and never the browser's full screen: what a press
+// on a still picture opens.
+let pressedPicture = false;
+function openDialog() {
+  const from = document.activeElement;
+  pressedPicture =
+    !!from?.classList?.contains("figimg-zoom") &&
+    !!shellElement.value?.contains(from);
   dialogGround.value = paneGround();
   isFullscreen.value = true;
 }
-function closeFullscreen() {
+// The dialog hands focus back to what opened it. "View all" in the dialog
+// turns the pane to its grid too, and the picture's button goes with the
+// picture: focus then returns to the picture on show, or to the control
+// that brings one back.
+async function closeFullscreen() {
   isFullscreen.value = false;
+  if (!pressedPicture) return;
+  pressedPicture = false;
+  await nextTick();
+  await nextTick();
+  const active = document.activeElement;
+  if (active && active !== document.body && active.isConnected) return;
+  shellElement.value
+    ?.querySelector(".figimg-zoom, .figimg-all")
+    ?.focus({ preventScroll: true });
 }
 </script>
 
@@ -263,6 +292,7 @@ function closeFullscreen() {
         :class="{
           'fig-toolbar--pane': inPane,
           'fig-toolbar--folded': legendFloats,
+          'fig-toolbar--plain': pressToExpand,
         }"
         @pointerleave="onToolbarLeave"
         @keydown.esc="closeLegend"
@@ -276,6 +306,7 @@ function closeFullscreen() {
           </p>
         </div>
         <button
+          v-if="!pressToExpand"
           class="fig-fs-btn"
           type="button"
           title="Expand to full screen"
@@ -373,6 +404,8 @@ function closeFullscreen() {
           :wash="!inline && !sectionWash && wantsTintFade(animation)"
           :fill="fill"
           :paper-blend="animation.paperBlend === true"
+          zoomable
+          @zoom="openDialog"
           :data-section-zoom="veiled ? '' : undefined"
           :style="
             veiled ? { '--section-zoom': 1 + 0.08 * tint.current() } : undefined
@@ -404,9 +437,14 @@ function closeFullscreen() {
       <!-- In the text column: the legend's control under the artwork, and
            the legend under it once it is opened. -->
       <div
-        v-if="inline && !barLegend && images.length && (legend || bare)"
+        v-if="
+          inline &&
+          !barLegend &&
+          images.length &&
+          (legend || (bare && !pressToExpand))
+        "
         class="fig-legend-row"
-        :class="{ 'fig-legend-row--bare': bare }"
+        :class="{ 'fig-legend-row--bare': bare && !pressToExpand }"
         @keydown.esc="closeLegend"
       >
         <button
@@ -434,7 +472,7 @@ function closeFullscreen() {
           </svg>
         </button>
         <button
-          v-if="bare"
+          v-if="bare && !pressToExpand"
           class="fig-fs-btn"
           type="button"
           title="Expand to full screen"
@@ -685,8 +723,9 @@ function closeFullscreen() {
     padding: 0 0.75rem;
   }
 }
-/* A bare image (no toolbar): the legend's control and the expand button
-   share the row under the artwork, the legend under both when open. */
+/* A bare film (no toolbar): the legend's control and the expand button
+   share the row under the artwork, the legend under both when open. A
+   bare still has no expand button, so its row is the legend's alone. */
 .fig-legend-row--bare {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1023,6 +1062,13 @@ function closeFullscreen() {
 .fig-shell--boxed .fig-label {
   color: var(--bx-fig-label, var(--figure-label-paper));
 }
+/* Still pictures have no expand icon (they open when pressed,
+   OPENBRAIN-82): the label leads the row, from the padding's edge. It
+   takes the icon's column with its own, so the title starts after the
+   label's 50px and one gap. */
+.fig-toolbar--plain .fig-label {
+  grid-column: 1 / 3;
+}
 :is(.figure-pane--dark, .figure-pane--paper) .fig-name,
 .fig-shell--boxed .fig-name {
   grid-row: 1;
@@ -1095,6 +1141,13 @@ function closeFullscreen() {
   background: rgb(var(--color-figure-ground) / 0.94);
   line-height: 1.45;
   backdrop-filter: blur(8px);
+}
+/* Without the icon the title starts 22px sooner, and so does the panel's
+   text (14px padding, the label's 50px, one gap). */
+:is(.figure-pane--dark, .figure-pane--paper)
+  .fig-toolbar--plain
+  .fig-legend--folds.is-open {
+  padding-left: 4.5rem;
 }
 :root[data-theme="dark"]
   :is(.figure-pane--dark, .figure-pane--paper)

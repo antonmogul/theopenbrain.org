@@ -42,7 +42,7 @@ describe("figure shell selected legend", () => {
     await w.find('[aria-label="Previous image"]').trigger("click");
     expect(w.find(".fig-legend").text()).toContain("Friction machine");
     await w.find('[aria-label="Next image"]').trigger("click");
-    await w.find('[aria-label="Expand to full screen"]').trigger("click");
+    await w.find(".figimg-zoom").trigger("click");
     const modal = w.find("[data-modal]");
     expect(modal.find(".figimg-legend").text()).toContain(
       "Atmospheric electricity"

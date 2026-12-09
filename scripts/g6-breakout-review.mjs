@@ -78,7 +78,7 @@ try {
       const panel = container.getBoundingClientRect().toJSON();
       const elements = [
         ...container.querySelectorAll(
-          ".fig-shell, .fig-toolbar, .fig-legend, .figimg-img, .fig-fs-btn"
+          ".fig-shell, .fig-toolbar, .fig-legend, .figimg-img, .figimg-zoom"
         ),
       ].map((el) => ({
         className: el.className,
@@ -118,7 +118,7 @@ try {
     );
     await noOverflow();
     await screenshot(`nested-figure-${width}`);
-    await panel.getByRole("button", { name: "Expand to full screen" }).click();
+    await panel.getByRole("button", { name: /^Open .+ full screen$/ }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);

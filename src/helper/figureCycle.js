@@ -140,6 +140,23 @@ export function figureFill(animation) {
   return figureFocus(animation.focus);
 }
 
+/**
+ * Whether a figure is still pictures and nothing else (OPENBRAIN-82;
+ * Maura, 8 Dec: "Remove the full screen icon next to 'FIG 01' and make the
+ * image itself clickable to go full screen"; Anton: still images only). A
+ * press on a still opens it full screen, so its shell needs no expand
+ * button. One film in the set, a video the reader plays or a silent loop,
+ * and the button stays: a press on a film is the film's own.
+ * @param {{ youtube?: string, loop?: object }[]} images from figureImages()
+ */
+export function figureIsStills(images) {
+  return (
+    Array.isArray(images) &&
+    images.length > 0 &&
+    images.every((image) => !image.youtube && !image.loop)
+  );
+}
+
 /** A YouTube video id (11 characters), or "" for anything else. */
 export function youtubeId(value) {
   return typeof value === "string" && /^[\w-]{11}$/.test(value) ? value : "";
