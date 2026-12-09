@@ -18,8 +18,12 @@
  * [data-rail-screen]) holds the pinned track for a moment once it fills
  * the view: `travel` (railTravel) is the page-to-track mapping with those
  * rests in it, used by everything that maps one to the other, and the
- * pause spacer is longer by what they take (`rest`). A box with no such
- * part has no `travel` and moves a pixel for a pixel, as before.
+ * pause spacer is longer by what they take (`rest`). That goes for a box's
+ * first part as well (OPENBRAIN-83), and so for a box that is one such
+ * part behind a title card, whose track has nowhere to go: the page holds
+ * the part for the rest before the box lets go. (Without a card such a box
+ * is not driven at all and keeps the box's ordinary pause.) A box with no
+ * full-screen part has no `travel` and moves a pixel for a pixel, as before.
  *
  * "swipe" (below it): the page never drives the track and the track never
  * moves the page. It is a native swipe with scroll snapping, a page at a
@@ -293,14 +297,19 @@ export function useExploreRail({
         Number(scroller.dataset.railVisualOffset || 0);
       return Math.min(max.value, Math.max(0, Math.round(x)));
     });
-    // The page-driven track rests on each full-screen part (OPENBRAIN-79).
-    // Not under reduced motion or in swipe mode, where the page does not
-    // drive the track at all.
+    // The page-driven track rests on each full-screen part (OPENBRAIN-79),
+    // the first one too (OPENBRAIN-83: a box that is one tool held it for
+    // its lead-in only). Not under reduced motion or in swipe mode, where
+    // the page does not drive the track at all.
     const holds =
       how.value === "track" && !reduced.value
-        ? starts.filter(
-            (x, i) => x > 0 && partEls[i].hasAttribute("data-rail-screen")
-          )
+        ? [
+            ...new Set(
+              starts.filter((x, i) =>
+                partEls[i].hasAttribute("data-rail-screen")
+              )
+            ),
+          ]
         : [];
     if (holds.length) {
       const screen = window.innerHeight || 0;
