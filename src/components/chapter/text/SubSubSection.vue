@@ -137,6 +137,12 @@
             <slot name="after-paragraph" :paragraph-id="subSubParagraph.id" />
           </template>
         </template>
+        <!-- The same rule for a paragraph that is the whole sub-subsection: its figure before its image (OPENBRAIN-81, Direction selectivity before the Starburst picture). -->
+        <IllustrationInline
+          v-if="inlineFigureFor(subSubSection)"
+          :key="'inline' + subSubSection.id"
+          :animation-id="subSubSection.animation.id"
+        />
         <InlineImages :paragraph="subSubSection" v-if="subSubSection.img" />
         <BreakImages
           v-if="subSubSection.type === 'breakVideo'"
@@ -155,11 +161,6 @@
           :key="subSubSection.id"
           v-if="subSubSection.animationFull"
           :paragraph="subSubSection"
-        />
-        <IllustrationInline
-          v-if="inlineFigureFor(subSubSection)"
-          :key="'inline' + subSubSection.id"
-          :animation-id="subSubSection.animation.id"
         />
       </div>
       <StartEndIcon :paragraph="subSubSection" art="end" />
