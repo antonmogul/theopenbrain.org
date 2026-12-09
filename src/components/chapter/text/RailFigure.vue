@@ -258,7 +258,7 @@ function open(i) {
   padding-top: 0.75rem;
 }
 .rf-bar--legend {
-  grid-template-columns: 14px auto minmax(0, 1fr) 4.5rem;
+  grid-template-columns: 14px auto minmax(0, 1fr) 4.75rem;
 }
 .rf-heading {
   display: contents;
@@ -272,13 +272,13 @@ function open(i) {
   grid-area: 1 / 2;
   min-width: 3.125rem;
   flex: none;
-  font-size: var(--ui-size-11);
+  font-size: var(--figure-bar-size);
   letter-spacing: 0.12em;
-  color: var(--bx-fig-label, rgb(var(--color-mute)));
+  color: var(--bx-fig-label, var(--figure-label-paper));
 }
 .rf-name {
   grid-area: 1 / 3;
-  font-size: var(--ui-size-12);
+  font-size: var(--figure-bar-size);
   letter-spacing: 0.06em;
 }
 .rf-expand {
@@ -304,7 +304,7 @@ function open(i) {
 }
 .rf-details {
   grid-area: 2 / 3 / auto / -1;
-  font: 400 var(--ui-size-11) / 1.4 var(--font-mono);
+  font: 400 var(--figure-bar-size) / 1.4 var(--font-mono);
 }
 .rf-details summary {
   position: absolute;
@@ -320,7 +320,7 @@ function open(i) {
   padding: 0 0.5rem;
   list-style: none;
   border: 1px solid transparent;
-  font: 600 0.65625rem / 1 var(--font-mono);
+  font: 600 var(--figure-bar-size) / 1 var(--font-mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--bx-ink-soft, currentColor);
@@ -333,7 +333,7 @@ function open(i) {
   color: var(--bx-ink, currentColor);
 }
 .rf-details[open] summary {
-  color: var(--bx-fig-label, currentColor);
+  color: var(--bx-legend-lit, currentColor);
 }
 .rf-details[open] summary svg {
   transform: rotate(180deg);
@@ -421,12 +421,12 @@ function open(i) {
 }
 .rf-fs-label {
   margin-right: 0.75rem;
-  font-size: var(--ui-size-12);
+  font-size: var(--figure-bar-size);
   letter-spacing: 0.12em;
-  color: rgb(var(--color-warn));
+  color: var(--figure-label-dark);
 }
 .rf-fs-name {
-  font-size: var(--ui-size-13);
+  font-size: var(--figure-bar-size);
   letter-spacing: 0.06em;
 }
 

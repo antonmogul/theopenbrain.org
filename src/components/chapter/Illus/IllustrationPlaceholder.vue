@@ -484,7 +484,7 @@ function closeFullscreen() {
       @close="closeFullscreen"
     >
       <!-- On the dark ground the heading is the pane's toolbar: the label
-           in amber, then the title, both mono. -->
+           in the chapter's colour, then the title, both mono. -->
       <template v-if="dialogGround === 'dark'" #title>
         <span v-if="dialogLabel" class="fs-label">{{ dialogLabel }}</span>
         <span class="fs-name">{{ dialogName }}</span>
@@ -628,7 +628,7 @@ function closeFullscreen() {
   background: transparent;
   color: rgb(var(--color-ink));
   font-family: var(--font-mono);
-  font-size: 0.65625rem;
+  font-size: var(--figure-bar-size);
   font-weight: 600;
   line-height: 1;
   text-transform: uppercase;
@@ -784,15 +784,19 @@ function closeFullscreen() {
   line-height: 1.45;
   color: rgb(var(--color-mute));
 }
+/* The label, the title and the legend's control are one size
+   (--figure-bar-size), and the label is in the chapter's colour, at the
+   step that reads on the ground it is on (--figure-label, index.css;
+   OPENBRAIN-82, Maura, 8 Dec). In the text column that ground is paper. */
 .fig-label {
-  font-size: 0.65625rem;
+  font-size: var(--figure-bar-size);
   text-transform: uppercase;
   letter-spacing: 0.12em;
-  color: rgb(var(--color-mute));
+  color: var(--figure-label, var(--figure-label-paper));
   flex-shrink: 0;
 }
 .fig-name {
-  font-size: 0.71875rem;
+  font-size: var(--figure-bar-size);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: rgb(var(--color-ink));
@@ -939,11 +943,12 @@ function closeFullscreen() {
  * In either pane (IllustrationsComp; OPENBRAIN-66),
  * as the History redesign draws the figure (Figma Yv7WvZSoabK2t5fNtsChvf,
  * Toolbar 2730:8241): the artwork keeps its own ground, and the toolbar
- * below it as one row, the expand icon, then "FIG 05" in --color-warn, then
- * the title with its legend under it, all IBM Plex Mono — label and title
- * SemiBold at the sizes above (the designer traced them), the legend Text
- * at the title's size. Paper uses its own ink and chapter accent; the dark
- * pane keeps white ink and amber. The toolbar's borders are transparent.
+ * below it as one row, the expand icon, then "FIG 05" in the chapter's
+ * colour (--figure-label), then the title with its legend under it, all
+ * IBM Plex Mono — label and title SemiBold, the legend Text, all one size
+ * (--figure-bar-size). Paper uses its own ink; the dark pane keeps white
+ * ink, and amber for the legend's control while it is kept open. The
+ * toolbar's borders are transparent.
  * The legend is folded behind the "Legend" control that ends the row
  * (OPENBRAIN-177). The text column's inline figure never matches these
  * selectors and keeps the paper shell. The fullscreen dialog carries the
@@ -990,7 +995,7 @@ function closeFullscreen() {
 :is(.figure-pane--dark, .figure-pane--paper) .fig-heading {
   display: contents;
 }
-/* The bare 14px icon flush with the padding, in the label's amber; the
+/* The bare 14px icon flush with the padding, in the label's colour; the
    28px hit area reaches 7px around it, into the padding. */
 :is(.figure-pane--dark, .figure-pane--paper) .fig-fs-btn,
 .fig-shell--boxed .fig-fs-btn {
@@ -998,7 +1003,7 @@ function closeFullscreen() {
   grid-column: 1;
   margin: -7px;
   border-color: transparent;
-  color: rgb(var(--figure-toolbar-accent, var(--color-warn)));
+  color: var(--figure-label);
 }
 :is(.figure-pane--dark, .figure-pane--paper) .fig-fs-btn:hover {
   border-color: transparent;
@@ -1014,7 +1019,9 @@ function closeFullscreen() {
   min-width: 3.125rem;
   font-weight: 600;
   line-height: 1.3;
-  color: rgb(var(--figure-toolbar-accent, var(--color-warn)));
+}
+.fig-shell--boxed .fig-label {
+  color: var(--bx-fig-label, var(--figure-label-paper));
 }
 :is(.figure-pane--dark, .figure-pane--paper) .fig-name,
 .fig-shell--boxed .fig-name {
@@ -1029,7 +1036,7 @@ function closeFullscreen() {
   grid-row: 2;
   grid-column: 3 / -1;
   font-family: var(--font-mono);
-  font-size: 0.71875rem;
+  font-size: var(--figure-bar-size);
   line-height: 1.3;
   letter-spacing: 0.06em;
   color: rgb(var(--figure-pane-ink));
@@ -1116,8 +1123,8 @@ function closeFullscreen() {
   display: flex;
   flex-direction: column;
 }
-/* The dark dialog's heading, as the pane's toolbar: label in amber, title
-   after it, IBM Plex Mono SemiBold. */
+/* The dark dialog's heading, as the pane's toolbar: the label in the
+   chapter's colour, the title after it, IBM Plex Mono SemiBold, one size. */
 .fs-label,
 .fs-name {
   font-family: var(--font-mono);
@@ -1127,12 +1134,12 @@ function closeFullscreen() {
 }
 .fs-label {
   margin-right: 0.75rem;
-  font-size: var(--ui-size-12);
+  font-size: var(--figure-bar-size);
   letter-spacing: 0.12em;
-  color: rgb(var(--color-warn));
+  color: var(--figure-label-dark);
 }
 .fs-name {
-  font-size: var(--ui-size-13);
+  font-size: var(--figure-bar-size);
   letter-spacing: 0.06em;
 }
 .fs-glyph {

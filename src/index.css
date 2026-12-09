@@ -988,6 +988,7 @@ sup:hover {
    Paper is the pane as it was: the page background the 2023 Lottie art was
    drawn on, in both themes. */
 .figure-pane--paper {
+  --figure-label: var(--figure-label-paper);
   background: rgb(var(--color-bg));
 }
 /* The dark pane: the figures' own ground, a step lighter than the dark
@@ -998,6 +999,7 @@ sup:hover {
    literal). --figure-pane-ink is the triplet the children mix from. */
 .figure-pane--dark {
   --figure-pane-ink: 255 255 255;
+  --figure-label: var(--figure-label-dark);
   background: rgb(var(--color-figure-ground));
   color: rgb(var(--figure-pane-ink));
 }
@@ -1010,6 +1012,93 @@ sup:hover {
 :root[data-theme="dark"] .figure-pane--dark {
   --figure-pane-ink: var(--color-ink);
   background: rgb(var(--color-bg));
+}
+
+/* A figure's toolbar row (OPENBRAIN-82; Maura, 8 Dec).
+
+   One size for the label, the title and the "Legend" control, wherever the
+   row is drawn (the pane, the text column, a breakout box, a rail plate,
+   the full-screen dialog's heading, a figure widget's own row):
+   --figure-bar-size.
+
+   The label ("FIG 01") is in the chapter's colour, at the step that reads
+   at AA on the ground it stands on (rampFigureLabel in
+   helper/chapterTheme.js derives these and chapterRamps.test.js holds the
+   two together):
+   - on a dark ground (the pane, a widget band, a dark or plate box) the
+     soft step: the main one is 3.20:1 on the pane for fund;
+   - on paper (the text column's white, the paper pane's page ground) the
+     deep step, with ink mixed in for the teal and the amber, whose deep
+     step is 2.74:1 and 2.83:1 on white;
+   - on a pale breakout box (the ramp's pale step) deep with a little more
+     ink.
+   With no ramp it is the interaction accent, lightened on dark and
+   darkened on light until it reads. The grounds set --figure-label (the
+   panes here, the boxes as --bx-fig-label in BreakoutBox.vue). */
+:root {
+  --figure-bar-size: var(--ui-size-11);
+  --figure-label-dark: color-mix(in srgb, rgb(var(--color-accent)) 70%, #fff);
+  --figure-label-paper: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-ink))
+  );
+  --figure-label-pale: var(--figure-label-paper);
+}
+:root[data-chapter] {
+  --figure-label-dark: rgb(var(--color-chapter-soft));
+}
+:root[data-chapter="fund"] {
+  --figure-label-paper: rgb(var(--color-chapter-deep));
+  --figure-label-pale: color-mix(
+    in srgb,
+    rgb(var(--color-chapter-deep)) 95%,
+    rgb(var(--color-ink))
+  );
+}
+:root[data-chapter="perc"] {
+  --figure-label-paper: color-mix(
+    in srgb,
+    rgb(var(--color-chapter-deep)) 70%,
+    rgb(var(--color-ink))
+  );
+  --figure-label-pale: color-mix(
+    in srgb,
+    rgb(var(--color-chapter-deep)) 65%,
+    rgb(var(--color-ink))
+  );
+}
+:root[data-chapter="move"] {
+  --figure-label-paper: rgb(var(--color-chapter-deep));
+  --figure-label-pale: color-mix(
+    in srgb,
+    rgb(var(--color-chapter-deep)) 75%,
+    rgb(var(--color-ink))
+  );
+}
+:root[data-chapter="lear"] {
+  --figure-label-paper: rgb(var(--color-chapter-deep));
+  --figure-label-pale: color-mix(
+    in srgb,
+    rgb(var(--color-chapter-deep)) 95%,
+    rgb(var(--color-ink))
+  );
+}
+:root[data-chapter="deve"] {
+  --figure-label-paper: color-mix(
+    in srgb,
+    rgb(var(--color-chapter-deep)) 70%,
+    rgb(var(--color-ink))
+  );
+  --figure-label-pale: color-mix(
+    in srgb,
+    rgb(var(--color-chapter-deep)) 65%,
+    rgb(var(--color-ink))
+  );
+}
+/* The dark theme's paper is dark: the label there is the dark grounds'. */
+:root[data-theme="dark"] {
+  --figure-label-paper: var(--figure-label-dark);
 }
 
 .icon {

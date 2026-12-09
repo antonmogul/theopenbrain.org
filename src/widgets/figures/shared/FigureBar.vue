@@ -22,8 +22,11 @@
  * - Folded, it stays in the document for screen readers.
  *
  * The `lead` slot takes a control that leads the row (the papyrus's expand
- * button). The label and the control's lit state take `--fbar-accent`; the
- * rest is the widget's ink.
+ * button). The label is in the chapter's colour as it reads on a dark
+ * ground (--figure-label-dark, index.css; a widget can set `--fbar-label`),
+ * the control's lit state takes `--fbar-accent`, and the rest is the
+ * widget's ink. The label, the title, the control and the legend are one
+ * size, the figure shell's (--figure-bar-size; OPENBRAIN-82).
  */
 import { inject, nextTick, useId } from "vue";
 import ScrollTrigger from "gsap/ScrollTrigger";
@@ -132,8 +135,11 @@ const {
 }
 .fbar-fig {
   min-width: 3.125rem;
-  color: var(--fbar-accent, rgb(var(--color-warn, 244 166 33)));
-  font-size: 0.65625rem;
+  color: var(
+    --fbar-label,
+    var(--figure-label-dark, rgb(var(--color-chapter-soft, 191 151 252)))
+  );
+  font-size: var(--figure-bar-size, 0.6875rem);
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -142,7 +148,7 @@ const {
   margin: 0;
   color: inherit;
   font-family: inherit;
-  font-size: 0.71875rem;
+  font-size: var(--figure-bar-size, 0.6875rem);
   font-weight: 600;
   line-height: 1.3;
   letter-spacing: 0.06em;
@@ -163,7 +169,7 @@ const {
   background: transparent;
   color: color-mix(in srgb, var(--fbar-ink) 72%, transparent);
   font-family: inherit;
-  font-size: 0.65625rem;
+  font-size: var(--figure-bar-size, 0.6875rem);
   font-weight: 600;
   line-height: 1;
   letter-spacing: 0.12em;
@@ -200,7 +206,7 @@ const {
   grid-column: -3 / -1;
   max-width: 34.5rem;
   margin: 0;
-  font-size: 0.71875rem;
+  font-size: var(--figure-bar-size, 0.6875rem);
   line-height: 1.3;
   letter-spacing: 0.06em;
 }

@@ -29,3 +29,14 @@ export function contrastRatio(a, b) {
   const ratio = (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
   return Math.round(ratio * 100) / 100;
 }
+
+/** `share` of `a` over `b`, 0 to 1, as CSS mixes two opaque colours
+ *  (`color-mix(in srgb, a <share>, b)`): channel by channel, as "#rrggbb". */
+export function mixHex(a, b, share) {
+  const from = hexToRgb(a);
+  const to = hexToRgb(b);
+  const channels = from.map((v, i) =>
+    Math.round(v * share + to[i] * (1 - share))
+  );
+  return `#${channels.map((n) => n.toString(16).padStart(2, "0")).join("")}`;
+}

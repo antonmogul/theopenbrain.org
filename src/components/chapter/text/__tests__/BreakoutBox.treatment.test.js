@@ -19,8 +19,13 @@ import { computed } from "vue";
 import BreakoutBox from "../BreakoutBox.vue";
 import { extractTokens } from "../../../../../scripts/tokens/extract.mjs";
 import { BOX_TREATMENTS } from "@/helper/breakoutTreatment";
-import { RAMPS } from "@/helper/chapterTheme";
-import { contrastRatio } from "@/helper/contrast";
+import {
+  INK_HEX,
+  RAMPS,
+  RAMP_HEX,
+  rampFigureLabel,
+} from "@/helper/chapterTheme";
+import { contrastRatio, mixHex } from "@/helper/contrast";
 
 const mountBox = ({ section, chapterSlug = null, props = {} } = {}) =>
   mount(BreakoutBox, {
@@ -215,12 +220,22 @@ function paint(value, vars, ground) {
 
 const AA = 4.5;
 const AA_LARGE = 3;
-// Pre-existing, outside OPENBRAIN-157: the pale card's figure label is
-// --color-mute, 2.85:1 on the Movement ramp's pale tint (#9AC0EF). No live
-// chapter is on `move`, and changing the card would change the Retina and
-// Attention boxes, which this ticket leaves alone. Held to its value so a
-// fix, or a worse value, shows up here.
-const KNOWN_GAPS = { "pale/move/figure label": 2.85 };
+
+/** A figure label's colour (OPENBRAIN-82): the chapter's, at the step
+ *  index.css gives the ground (--figure-label-dark / -pale, which
+ *  chapterRamps.test.js holds to rampFigureLabel); any other value is an
+ *  ordinary colour. */
+function figureLabel(value, ramp, vars, ground) {
+  if (value === "var(--figure-label-dark)")
+    return RAMP_HEX[ramp][rampFigureLabel(ramp).dark];
+  if (value === "var(--figure-label-pale)")
+    return mixHex(
+      RAMP_HEX[ramp].deep,
+      INK_HEX,
+      rampFigureLabel(ramp).pale / 100
+    );
+  return paint(value, vars, ground);
+}
 
 describe("BreakoutBox palette: every treatment reads on every ramp", () => {
   const base = declarations(".bx-pause");
@@ -240,13 +255,13 @@ describe("BreakoutBox palette: every treatment reads on every ramp", () => {
         : declarations(`.bx-pause[data-treatment="${treatment}"]`);
     const rule = { ...base, ...own };
     for (const ramp of RAMPS) {
-      it(`${treatment} on ${ramp}: body 4.5:1, kicker and figure label 3:1`, () => {
+      it(`${treatment} on ${ramp}: body and figure label 4.5:1, kicker 3:1`, () => {
         const vars = tokensFor(ramp);
         const bg = paint(rule["--bx-bg"], vars, "#ffffff");
         const ink = paint(rule["--bx-ink"], vars, bg);
         const soft = paint(rule["--bx-ink-soft"], vars, bg);
         const kicker = paint(rule["--bx-kicker"], vars, bg);
-        const label = paint(rule["--bx-fig-label"], vars, bg);
+        const label = figureLabel(rule["--bx-fig-label"], ramp, vars, bg);
         expect(contrastRatio(bg, ink), `ink on ${bg}`).toBeGreaterThanOrEqual(
           AA
         );
@@ -258,13 +273,13 @@ describe("BreakoutBox palette: every treatment reads on every ramp", () => {
           contrastRatio(bg, kicker),
           `kicker on ${bg}`
         ).toBeGreaterThanOrEqual(AA_LARGE);
-        const known = KNOWN_GAPS[`${treatment}/${ramp}/figure label`];
-        if (known) expect(contrastRatio(bg, label)).toBe(known);
-        else
-          expect(
-            contrastRatio(bg, label),
-            `figure label on ${bg}`
-          ).toBeGreaterThanOrEqual(AA_LARGE);
+        // The label is 11px type in the chapter's colour (OPENBRAIN-82),
+        // so it is held to body text's ratio, on every ramp: the pale
+        // card's grey used to be 2.85:1 on the Movement ramp.
+        expect(
+          contrastRatio(bg, label),
+          `figure label on ${bg}`
+        ).toBeGreaterThanOrEqual(AA);
       });
     }
   }

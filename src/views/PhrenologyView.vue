@@ -1163,7 +1163,7 @@ watch(activeRegion, (region) => {
   box-sizing: border-box;
   padding: 0.75rem 2rem 1rem;
   font-family: var(--font-mono, monospace);
-  font-size: 0.71875rem;
+  font-size: var(--figure-bar-size, 0.6875rem);
   line-height: 1.3;
   letter-spacing: 0.06em;
   color: var(--bone);
@@ -1256,7 +1256,7 @@ watch(activeRegion, (region) => {
     background: transparent;
     color: var(--bone);
     font-family: var(--font-mono, monospace);
-    font-size: 0.65625rem;
+    font-size: var(--figure-bar-size, 0.6875rem);
     font-weight: 600;
     line-height: 1;
     letter-spacing: 0.12em;
