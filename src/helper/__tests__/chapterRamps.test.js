@@ -12,13 +12,17 @@ import { describe, expect, it } from "vitest";
 import { extractTokens } from "../../../scripts/tokens/extract.mjs";
 import {
   AA_TEXT,
+  DARK_GROUNDS_HEX,
+  INK_HEX,
+  PAGE_HEX,
   PAPER_HEX,
   RAMPS,
   RAMP_HEX,
+  rampFigureLabel,
   rampGround,
   rampLink,
 } from "@/helper/chapterTheme";
-import { contrastRatio } from "@/helper/contrast";
+import { contrastRatio, mixHex } from "@/helper/contrast";
 import { widgetTokens } from "@/widgets/uploaded/widgetHost";
 
 const read = (p) => readFileSync(resolve(__dirname, "../../..", p), "utf8");
@@ -137,6 +141,155 @@ describe("RAMP_HEX, the one ramp table", () => {
     expect(css).toMatch(
       /\.bc__part-head \{[^}]*color: rgb\(var\(--color-chapter-soft\)\);/
     );
+  });
+
+  // OPENBRAIN-82 (Maura, 8 Dec): "FIG 01" is in the chapter's colour, in
+  // 11px type, on the dark pane, on paper and in every breakout box.
+  describe("a figure's label", () => {
+    const light = tokens.color.light;
+    const deepWithInk = (ramp, share) =>
+      mixHex(RAMP_HEX[ramp].deep, INK_HEX, share / 100);
+
+    it("measures against the grounds brand.css paints", () => {
+      expect(up(INK_HEX)).toBe(light.ink);
+      expect(up(PAGE_HEX)).toBe(light.bg);
+      expect(up(PAPER_HEX)).toBe(light.paper);
+      for (const [name, hex] of Object.entries(DARK_GROUNDS_HEX))
+        expect(up(hex), name).toBe(light[name]);
+    });
+
+    it("is the soft step on every dark ground, which reads at AA where the main one can't", () => {
+      expect(
+        contrastRatio(RAMP_HEX.fund.main, DARK_GROUNDS_HEX["figure-ground"])
+      ).toBeLessThan(AA_TEXT);
+      for (const ramp of RAMPS) {
+        expect(rampFigureLabel(ramp).dark, ramp).toBe("soft");
+        for (const [name, ground] of Object.entries(DARK_GROUNDS_HEX))
+          expect(
+            contrastRatio(RAMP_HEX[ramp].soft, ground),
+            `${ramp} on ${name}`
+          ).toBeGreaterThanOrEqual(AA_TEXT);
+      }
+    });
+
+    it("is the deep step on paper and on a pale box, with only as much ink as AA takes", () => {
+      expect(RAMPS.map((ramp) => rampFigureLabel(ramp).paper)).toEqual([
+        100, 70, 100, 100, 70,
+      ]);
+      expect(RAMPS.map((ramp) => rampFigureLabel(ramp).pale)).toEqual([
+        95, 65, 75, 95, 65,
+      ]);
+      expect(rampFigureLabel("nope")).toBe(null);
+      for (const ramp of RAMPS) {
+        const { paper, pale } = rampFigureLabel(ramp);
+        const grounds = {
+          paper: [PAPER_HEX, PAGE_HEX],
+          pale: [RAMP_HEX[ramp].pale],
+        };
+        for (const [name, share] of Object.entries({ paper, pale })) {
+          for (const ground of grounds[name])
+            expect(
+              contrastRatio(deepWithInk(ramp, share), ground),
+              `${ramp} ${name}`
+            ).toBeGreaterThanOrEqual(AA_TEXT);
+          // No more ink than it takes: the next lighter step misses.
+          if (share < 100)
+            expect(
+              Math.min(
+                ...grounds[name].map((ground) =>
+                  contrastRatio(deepWithInk(ramp, share + 5), ground)
+                )
+              ),
+              `${ramp} ${name}, one step lighter`
+            ).toBeLessThan(AA_TEXT);
+        }
+      }
+    });
+
+    const css = read("src/index.css")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\s+/g, " ")
+      .replace(/\( /g, "(")
+      .replace(/ \)/g, ")");
+    const declared = (selector, name) => {
+      const at = css.indexOf(`${selector} {`);
+      expect(at, selector).toBeGreaterThan(-1);
+      const block = css.slice(at, css.indexOf("}", at));
+      const [, value] = block.match(new RegExp(`${name}: ([^;]+);`)) || [];
+      return value;
+    };
+    const deepAt = (share) =>
+      share === 100
+        ? "rgb(var(--color-chapter-deep))"
+        : `color-mix(in srgb, rgb(var(--color-chapter-deep)) ${share}%, rgb(var(--color-ink)))`;
+
+    it("index.css carries those answers, ramp by ramp", () => {
+      expect(declared(":root[data-chapter]", "--figure-label-dark")).toBe(
+        "rgb(var(--color-chapter-soft))"
+      );
+      for (const ramp of RAMPS) {
+        const selector = `:root[data-chapter="${ramp}"]`;
+        const { paper, pale } = rampFigureLabel(ramp);
+        expect(declared(selector, "--figure-label-paper"), ramp).toBe(
+          deepAt(paper)
+        );
+        expect(declared(selector, "--figure-label-pale"), ramp).toBe(
+          deepAt(pale)
+        );
+      }
+      // Each ground hands its own to the label.
+      expect(declared(".figure-pane--dark", "--figure-label")).toBe(
+        "var(--figure-label-dark)"
+      );
+      expect(declared(".figure-pane--paper", "--figure-label")).toBe(
+        "var(--figure-label-paper)"
+      );
+    });
+
+    it("with no ramp is the accent, lightened on dark and darkened on light until it reads", () => {
+      expect(declared(":root", "--figure-label-dark")).toBe(
+        "color-mix(in srgb, rgb(var(--color-accent)) 70%, #fff)"
+      );
+      expect(declared(":root", "--figure-label-paper")).toBe(
+        "color-mix(in srgb, rgb(var(--color-accent)) 55%, rgb(var(--color-ink)))"
+      );
+      expect(declared(":root", "--figure-label-pale")).toBe(
+        "var(--figure-label-paper)"
+      );
+      const onDark = mixHex(light.accent, "#ffffff", 0.7);
+      for (const [name, ground] of Object.entries(DARK_GROUNDS_HEX))
+        expect(contrastRatio(onDark, ground), name).toBeGreaterThanOrEqual(
+          AA_TEXT
+        );
+      const onLight = mixHex(light.accent, INK_HEX, 0.55);
+      // Without a ramp a pale box stands on the neutral ramp's pale step.
+      for (const ground of [PAPER_HEX, PAGE_HEX, RAMP_HEX.fund.pale])
+        expect(contrastRatio(onLight, ground), ground).toBeGreaterThanOrEqual(
+          AA_TEXT
+        );
+    });
+
+    it("a breakout box hands the label its ground's step, and keeps the ink on the chapter's own colour", () => {
+      const box = read("src/components/chapter/text/BreakoutBox.vue")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/\s+/g, " ");
+      const label = (treatment) => {
+        const selector = treatment
+          ? `.bx-after[data-treatment="${treatment}"] {`
+          : ".bx-pause, .bx-after {";
+        const at = box.indexOf(selector);
+        expect(at, selector).toBeGreaterThan(-1);
+        return box
+          .slice(at, box.indexOf("}", at))
+          .match(/--bx-fig-label: ([^;]+);/)[1];
+      };
+      expect(label("")).toBe("var(--figure-label-pale)");
+      expect(label("dark")).toBe("var(--figure-label-dark)");
+      expect(label("plate")).toBe("var(--figure-label-dark)");
+      expect(label("chapter")).toBe(
+        "rgb(var(--color-chapter-on, 255 255 255))"
+      );
+    });
   });
 
   it("is what the widget kit hands uploaded widgets, plate included", () => {

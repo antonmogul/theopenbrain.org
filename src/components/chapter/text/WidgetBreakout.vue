@@ -865,7 +865,8 @@ const headingId = computed(
   padding: 0; /* .wb-btn's padding is declared later and would squash it */
   border-color: transparent;
   background: transparent;
-  color: rgb(var(--color-warn));
+  /* The figure label's colour, which it leads (OPENBRAIN-82). */
+  color: var(--figure-label-dark);
 }
 /* The phrenology widget draws the button in its own footer (its `actions`
    slot): beside the citation it is the same 28px button, and on a phone,

@@ -12,7 +12,7 @@
  * the migration is applied in production; the DB value wins once it is.
  */
 
-import { contrastRatio } from "./contrast.js";
+import { contrastRatio, mixHex } from "./contrast.js";
 
 // Keep in sync with the [data-chapter="<ramp>"] blocks in src/styles/brand.css.
 export const RAMPS = Object.freeze(["fund", "perc", "move", "lear", "deve"]);
@@ -98,6 +98,50 @@ export function rampLink(ramp) {
   if (contrastRatio(r.main, PAPER_HEX) >= AA_TEXT) return "main";
   if (contrastRatio(r.deep, PAPER_HEX) >= AA_TEXT) return "deep";
   return null;
+}
+
+/**
+ * A figure's label ("FIG 01") in the chapter's colour (OPENBRAIN-82; Maura,
+ * 8 Dec: "'FIG 01' should be in the chapter color"). It is 11px type, so
+ * it takes the step that reads at AA on the ground it stands on:
+ *
+ * - `dark`: the soft step, on every dark ground a figure has (the figure
+ *   pane, the dark surface of a widget band or breakout box, the plate).
+ *   Main can't: fund is 3.20:1 on the pane, move 3.37:1.
+ * - `paper` and `pale`: the deep step, and where even that is too light
+ *   (the teal is 2.74:1 on white, the amber 2.83:1), deep with ink mixed
+ *   in, as little as it takes. Each is that share of deep in percent, in
+ *   steps of 5: 100 is the deep step itself. `paper` holds on the white of
+ *   the text column and on the page ground of the paper pane; `pale` on
+ *   the ramp's own pale step, a pale breakout box's ground.
+ *
+ * Null for no ramp: the label is then the interaction accent. index.css
+ * carries the answers as --figure-label-{dark,paper,pale} and
+ * chapterRamps.test.js holds them to this.
+ */
+export const INK_HEX = "#0a0a0a";
+export const PAGE_HEX = "#f7f5f0";
+export const DARK_GROUNDS_HEX = Object.freeze({
+  "figure-ground": "#272727",
+  "dark-surface": "#1c1c1c",
+  "dark-surface-2": "#2a2a2a",
+});
+export function rampFigureLabel(ramp) {
+  const r = RAMP_HEX[ramp];
+  if (!r) return null;
+  const deepShare = (grounds) => {
+    for (let share = 100; share > 0; share -= 5) {
+      const colour = mixHex(r.deep, INK_HEX, share / 100);
+      if (grounds.every((g) => contrastRatio(colour, g) >= AA_TEXT))
+        return share;
+    }
+    return 0;
+  };
+  return {
+    dark: "soft",
+    paper: deepShare([PAPER_HEX, PAGE_HEX]),
+    pale: deepShare([r.pale]),
+  };
 }
 
 // Human names as the Assets Library labels them (chapter-primary-colors).

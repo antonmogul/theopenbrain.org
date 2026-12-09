@@ -20,10 +20,12 @@ const label = computed(() => railFigureLabel(props.record));
 
 <style scoped>
 /* History's toolbar dimensions, with its leading icon's space reserved.
-   Paper follows OPENBRAIN-66: chapter-deep label, the paper pane's ink. */
+   The label is in the chapter's colour at the step that reads on the
+   ground (index.css --figure-label-*, OPENBRAIN-82), and the label and the
+   title are one size, the figure shell's. */
 .figure-heading {
   --heading-ink: var(--color-ink);
-  --heading-accent: var(--color-chapter-deep);
+  --heading-accent: var(--figure-label-paper);
   flex: none;
   display: grid;
   grid-template-columns: 3.125rem minmax(0, 1fr);
@@ -40,7 +42,7 @@ const label = computed(() => railFigureLabel(props.record));
 .figure-heading--dark,
 .figure-pane--dark .figure-heading {
   --heading-ink: 255 255 255;
-  --heading-accent: var(--color-warn);
+  --heading-accent: var(--figure-label-dark);
   background: rgb(var(--color-dark-surface));
 }
 /* In the pane the row is on the figures' ground (OPENBRAIN-86); in a widget
@@ -51,18 +53,18 @@ const label = computed(() => railFigureLabel(props.record));
 .figure-pane--paper .figure-heading {
   background: rgb(var(--color-bg));
   --heading-ink: var(--color-ink);
-  --heading-accent: var(--color-chapter-deep);
+  --heading-accent: var(--figure-label-paper);
 }
 .figure-heading__label {
-  color: rgb(var(--heading-accent));
-  font-size: 0.65625rem;
+  color: var(--heading-accent);
+  font-size: var(--figure-bar-size);
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 .figure-heading__title {
   min-width: 0;
-  font-size: 0.71875rem;
+  font-size: var(--figure-bar-size);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;

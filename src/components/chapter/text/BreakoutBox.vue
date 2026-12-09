@@ -655,7 +655,8 @@ onBeforeUnmount(() => arrival?.disconnect());
 /* The palette, one set per treatment, on the frame so the pause room and
    the box read the same properties. Pale: the chapter's palest ramp tone
    sets the box apart from the reading page (white), in every chapter's own
-   colour, with ink text and hairlines. */
+   colour, with ink text and hairlines; a figure's label is the chapter's
+   deep step with enough ink to read on that tone (--figure-label-pale). */
 .bx-pause,
 .bx-after {
   --bx-bg: rgb(var(--color-chapter-pale, var(--color-paper)));
@@ -664,7 +665,8 @@ onBeforeUnmount(() => arrival?.disconnect());
   --bx-kicker: rgb(var(--color-ink) / 0.7);
   --bx-rule: rgb(var(--color-ink));
   --bx-hairline: rgb(var(--color-line));
-  --bx-fig-label: rgb(var(--color-mute));
+  --bx-fig-label: var(--figure-label-pale);
+  --bx-legend-lit: rgb(var(--color-mute));
   --bx-quote-rule: rgb(var(--color-chapter, var(--color-ink)));
   --bx-wash: rgb(var(--color-ink) / 0.06);
 }
@@ -672,7 +674,9 @@ onBeforeUnmount(() => arrival?.disconnect());
    (17.0:1), the kicker in the chapter's colour (#8D4CF6 on #1C1C1C is
    3.65:1, the Figma's own pairing; it is 10.5px mono, so this is the one
    place the panel is below AA's 4.5 for small text), figure labels in
-   amber (8.4:1). No rules: the panel's edge is its colour. */
+   the chapter's soft step (OPENBRAIN-82: 6.35:1 at its tightest, lear;
+   amber before), which a legend's control still takes while it is open
+   (--bx-legend-lit). No rules: the panel's edge is its colour. */
 .bx-pause[data-treatment="dark"],
 .bx-after[data-treatment="dark"] {
   --bx-bg: rgb(var(--color-dark-surface));
@@ -681,14 +685,16 @@ onBeforeUnmount(() => arrival?.disconnect());
   --bx-kicker: rgb(var(--color-chapter));
   --bx-rule: transparent;
   --bx-hairline: rgb(255 255 255 / 0.22);
-  --bx-fig-label: rgb(var(--color-warn));
+  --bx-fig-label: var(--figure-label-dark);
+  --bx-legend-lit: rgb(var(--color-warn));
   --bx-quote-rule: rgb(var(--color-chapter));
   --bx-wash: rgb(255 255 255 / 0.08);
 }
 /* Plate (OPENBRAIN-157): the lighter dark, --color-dark-surface-2, the
-   rest as dark. White is 14.35:1 on it, amber 7.1:1; the kicker in the
-   chapter's colour is 3.1:1 at its tightest (fund) and 8.2:1 at its widest
-   (deve), the label's 3:1 on every ramp. */
+   rest as dark. White is 14.35:1 on it, amber 7.1:1, a figure label in
+   the soft step 5.35:1 at its tightest (lear); the kicker in the chapter's
+   colour is 3.1:1 at its tightest (fund) and 8.2:1 at its widest (deve),
+   the label's 3:1 on every ramp. */
 .bx-pause[data-treatment="plate"],
 .bx-after[data-treatment="plate"] {
   --bx-bg: rgb(var(--color-dark-surface-2));
@@ -697,7 +703,8 @@ onBeforeUnmount(() => arrival?.disconnect());
   --bx-kicker: rgb(var(--color-chapter));
   --bx-rule: transparent;
   --bx-hairline: rgb(255 255 255 / 0.22);
-  --bx-fig-label: rgb(var(--color-warn));
+  --bx-fig-label: var(--figure-label-dark);
+  --bx-legend-lit: rgb(var(--color-warn));
   --bx-quote-rule: rgb(var(--color-chapter));
   --bx-wash: rgb(255 255 255 / 0.08);
 }
@@ -718,6 +725,7 @@ onBeforeUnmount(() => arrival?.disconnect());
   --bx-rule: transparent;
   --bx-hairline: rgb(var(--color-chapter-on, 255 255 255) / 0.35);
   --bx-fig-label: rgb(var(--color-chapter-on, 255 255 255));
+  --bx-legend-lit: rgb(var(--color-chapter-on, 255 255 255));
   --bx-quote-rule: rgb(var(--color-chapter-on, 255 255 255));
   --bx-wash: rgb(var(--color-chapter-on, 255 255 255) / 0.1);
 }
