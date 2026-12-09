@@ -126,6 +126,30 @@ describe("figure shell dialog", () => {
     );
   });
 
+  it("gives focus to the new picture when the dialog went to the grid and back", async () => {
+    const opener = await openShell();
+    document.querySelector(".demo-body .figimg-all").click();
+    await flushPromises();
+    document.querySelectorAll(".demo-body .figimg-tile")[1].click();
+    await flushPromises();
+    // The pane followed: its stage, and the picture's button, are new.
+    expect(opener.element.isConnected).toBe(false);
+    // Focus is still in the dialog when it closes (it fades out).
+    document.querySelector(".demo-body .figimg-nav--next").focus();
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    await flushPromises();
+    expect(document.activeElement).toBe(picture().element);
+    expect(picture().attributes("aria-label")).toBe(
+      "Open Figure 6, image 2 of 2, full screen"
+    );
+  });
+
   it("does not open when the press was the end of a drag", async () => {
     const opener = await mountShell();
     await opener.trigger("pointerdown", { clientX: 200, clientY: 100 });

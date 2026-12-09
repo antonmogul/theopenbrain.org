@@ -248,27 +248,29 @@ function openFullscreen() {
 }
 // The book's own dialog, and never the browser's full screen: what a press
 // on a still picture opens.
-let pressedPicture = false;
+let pressedPicture = null;
 function openDialog() {
   const from = document.activeElement;
   pressedPicture =
-    !!from?.classList?.contains("figimg-zoom") &&
-    !!shellElement.value?.contains(from);
+    from?.classList?.contains("figimg-zoom") &&
+    shellElement.value?.contains(from)
+      ? from
+      : null;
   dialogGround.value = paneGround();
   isFullscreen.value = true;
 }
-// The dialog hands focus back to what opened it. "View all" in the dialog
-// turns the pane to its grid too, and the picture's button goes with the
-// picture: focus then returns to the picture on show, or to the control
-// that brings one back.
+// The dialog hands focus back to what opened it, if that is still there.
+// "View all" in the dialog turns the pane to its grid too, and the picture's
+// button goes with the picture: focus then returns to the picture now on
+// show, or to the control that brings one back. Not decided by where focus
+// is at this moment: the dialog is still fading out with focus inside it.
 async function closeFullscreen() {
   isFullscreen.value = false;
-  if (!pressedPicture) return;
-  pressedPicture = false;
+  const opener = pressedPicture;
+  pressedPicture = null;
+  if (!opener) return;
   await nextTick();
-  await nextTick();
-  const active = document.activeElement;
-  if (active && active !== document.body && active.isConnected) return;
+  if (opener.isConnected) return;
   shellElement.value
     ?.querySelector(".figimg-zoom, .figimg-all")
     ?.focus({ preventScroll: true });
