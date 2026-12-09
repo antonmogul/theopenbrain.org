@@ -847,6 +847,13 @@ const headingId = computed(
   border: 0;
   background: transparent;
 }
+/* In a side-scrolling box the band is one screen of the track, and the
+   tool should have all of it it can (Stuart, 7 Dec, on RetINaBox: "as
+   fullscreen as possible"; OPENBRAIN-83): the row under it is only as tall
+   as its button needs. */
+.wb--rail .wb-body--full .wb-foot {
+  padding-block: 0.5rem;
+}
 .wb-body--full .wb-actions {
   display: contents;
 }

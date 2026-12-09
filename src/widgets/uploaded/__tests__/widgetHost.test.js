@@ -8,9 +8,11 @@ import {
   fitHeight,
   fitMessage,
   fitScale,
+  fitWidthPercent,
   initialSelectOf,
   staticChecks,
   themeMessage,
+  widenedFit,
   widgetSlug,
   widgetTokens,
 } from "../widgetHost.js";
@@ -491,6 +493,72 @@ describe("fitScale", () => {
     expect(fitScale(910, 764)).toBe(0.84);
     expect(fitScale(1552, 776)).toBe(0.5);
     expect(fitScale(4000, 776)).toBe(0.5);
+  });
+});
+
+/* A shrunk frame that still spans its box (OPENBRAIN-83). */
+describe("fitWidthPercent", () => {
+  it("is the box's width when the frame is not shrunk", () => {
+    expect(fitWidthPercent(1)).toBe(100);
+    expect(fitWidthPercent(0)).toBe(100);
+    expect(fitWidthPercent(undefined)).toBe(100);
+    expect(fitWidthPercent(1.4)).toBe(100);
+  });
+
+  it("is wider by what the shrink takes, so the picture is the box's width", () => {
+    expect(fitWidthPercent(0.8)).toBe(125);
+    expect(fitWidthPercent(0.5)).toBe(200);
+    // RetINaBox on a 1470 x 749 laptop: 1470px of track drawn from 2039.
+    const percent = fitWidthPercent(0.721);
+    expect(percent).toBe(138.696);
+    expect((1470 * percent * 0.721) / 100).toBeCloseTo(1470, 1);
+  });
+});
+
+describe("widenedFit", () => {
+  // 863px of tool in a 622px track: shrunk to 0.721, laid out 2039px wide.
+  const trial = { before: 1470, scale: 0.721, frameHeight: 863, whole: true };
+
+  it("waits for a report made at the new width", () => {
+    expect(widenedFit({ ...trial, viewport: 1470, content: 863 })).toBe("wait");
+    expect(widenedFit({ ...trial, viewport: 1700, content: 2000 })).toBe(
+      "wait"
+    );
+    expect(widenedFit({ ...trial, viewport: undefined, content: 863 })).toBe(
+      "wait"
+    );
+  });
+
+  it("keeps the wider layout when the tool still fits the frame", () => {
+    expect(widenedFit({ ...trial, viewport: 2039, content: 863 })).toBe("keep");
+    // A classic scrollbar's width short of the frame is still the new width.
+    expect(widenedFit({ ...trial, viewport: 2024, content: 863 })).toBe("keep");
+    // The shrink is rounded: a hair over is not growth.
+    expect(widenedFit({ ...trial, viewport: 2039, content: 866 })).toBe("keep");
+  });
+
+  it("refuses it when the tool grew with the room", () => {
+    expect(widenedFit({ ...trial, viewport: 2039, content: 900 })).toBe(
+      "refuse"
+    );
+  });
+
+  it("keeps it for a tool that never fitted whole", () => {
+    expect(
+      widenedFit({
+        before: 390,
+        scale: 0.5,
+        frameHeight: 1168,
+        whole: false,
+        viewport: 780,
+        content: 1500,
+      })
+    ).toBe("keep");
+  });
+
+  it("has nothing to judge for a frame that is not shrunk", () => {
+    expect(widenedFit({ ...trial, scale: 1, viewport: 1470 })).toBe("keep");
+    expect(widenedFit()).toBe("keep");
   });
 });
 
