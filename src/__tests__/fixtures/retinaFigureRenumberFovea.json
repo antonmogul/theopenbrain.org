@@ -1,0 +1,1002 @@
+{
+  "exported": "2026-12-09",
+  "note": "The live Retina rows that carry a figure or a picture, read with the publishable key (GET) on 9 Dec 2026 and cut down to what the renumbering reads: prose, legends and alt text are shortened, heading and widget blocks are left out, and a figure config keeps its plain values only.",
+  "module": {
+    "id": "2e3f5723-3a17-464a-9083-9128d3e3a9ee",
+    "slug": "the-retina"
+  },
+  "sections": [
+    {
+      "id": "36adafd0-bc6a-4ebc-acc7-8270ea0c083b",
+      "slug": "introduction",
+      "order_index": 0
+    },
+    {
+      "id": "44abc9e0-eda6-4eca-b335-0d2301e26b14",
+      "slug": "story-of-the-eye",
+      "order_index": 1
+    },
+    {
+      "id": "af170006-e4c6-441a-af6b-37cb9200f4da",
+      "slug": "organization-and-cell-types-in-the-retina",
+      "order_index": 2
+    },
+    {
+      "id": "24c4fe32-8a58-461b-b9f1-a1c58e19f6e2",
+      "slug": "photoreceptors-and-phototransduction",
+      "order_index": 3
+    },
+    {
+      "id": "6af621e4-6ff0-4f27-8146-6aa72835c8f8",
+      "slug": "horizontal-cells-and-feedback",
+      "order_index": 4
+    },
+    {
+      "id": "9497f217-b3e2-4688-a7cd-5360e2e779ca",
+      "slug": "bipolar-cells-diversify-photoreceptor-signals",
+      "order_index": 5
+    },
+    {
+      "id": "fa9a9189-d188-47cf-978a-092813998bbc",
+      "slug": "amacrine-and-ganglion-cells-circuits-computations-and-output",
+      "order_index": 6
+    },
+    {
+      "id": "9929c0a4-3574-470e-b8fc-4d5f65b4d763",
+      "slug": "retinal-vision-in-the-real-world",
+      "order_index": 7
+    },
+    {
+      "id": "0a7c7c97-2cdf-41df-b869-c0bdbc1201d3",
+      "slug": "retinal-development",
+      "order_index": 8
+    },
+    {
+      "id": "b996e1c4-d6b4-4542-bfe3-f4f92ffbbedc",
+      "slug": "diseases-disorders-and-treatments",
+      "order_index": 9
+    },
+    {
+      "id": "8a4f70b1-0a50-4f7e-808c-58ef00b0438f",
+      "slug": "looking-forward",
+      "order_index": 10
+    },
+    {
+      "id": "f70d870f-11ad-5dff-acfb-63d8f4409b56",
+      "slug": "box-colour-vision",
+      "order_index": 105
+    }
+  ],
+  "paragraphs": [
+    {
+      "id": "f96d99ae-0771-4784-8949-d73788bb9c90",
+      "section_id": "0a7c7c97-2cdf-41df-b869-c0bdbc1201d3",
+      "order_index": 2,
+      "animation_id": "259f1245-e4ee-4688-9114-b3d0cd2efd1a",
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "In rodents, a group of neuroblasts compose a she"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fd564629-be00-4f8a-b218-0a5437b594d4",
+      "section_id": "0a7c7c97-2cdf-41df-b869-c0bdbc1201d3",
+      "order_index": 4,
+      "animation_id": "1c172a95-1d96-4931-a8e5-9650e9ef9f96",
+      "content": {
+        "blocks": []
+      }
+    },
+    {
+      "id": "42828df2-c097-4ecc-9a06-978899b5ccad",
+      "section_id": "24c4fe32-8a58-461b-b9f1-a1c58e19f6e2",
+      "order_index": 0,
+      "animation_id": "619513cf-24da-42c4-9b6b-a02d3ff4d54c",
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "Photoreceptors are the most evolutionary ancient"
+          },
+          {
+            "src": "/publicAssets/images/the-retina/originals/waveLength.webp",
+            "type": "image",
+            "title": "Absorption spectra",
+            "caption": "The normalized absorption spectra of rod (R) and cone photor",
+            "figureNumber": 9
+          }
+        ],
+        "animationFlags": {
+          "hold": "next"
+        }
+      }
+    },
+    {
+      "id": "bced1220-5563-4751-995d-5ddd31acc061",
+      "section_id": "24c4fe32-8a58-461b-b9f1-a1c58e19f6e2",
+      "order_index": 6,
+      "animation_id": "3d26f62a-03c1-4757-9551-2ca856e1c47c",
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "Counting photons: The photoreceptor is given a d"
+          }
+        ],
+        "animationFlags": {
+          "hold": "next"
+        }
+      }
+    },
+    {
+      "id": "6cb473ef-50d9-4976-b8b0-707be960fbc7",
+      "section_id": "24c4fe32-8a58-461b-b9f1-a1c58e19f6e2",
+      "order_index": 11,
+      "animation_id": "619513cf-24da-42c4-9b6b-a02d3ff4d54c",
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "Light sensitivity and temporal differences betwe"
+          }
+        ],
+        "animationFlags": {
+          "hold": "next"
+        }
+      }
+    },
+    {
+      "id": "65b52ec0-a886-486c-af64-cadc150d2096",
+      "section_id": "36adafd0-bc6a-4ebc-acc7-8270ea0c083b",
+      "order_index": 0,
+      "animation_id": "063275c8-84e1-4557-afe5-967ac2bd0c93",
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "Seeing starts in our eyes. Is this because somet"
+          }
+        ],
+        "animationFlags": {
+          "hold": "next"
+        }
+      }
+    },
+    {
+      "id": "47673b73-0047-42a2-b218-8af9d9cecdc0",
+      "section_id": "44abc9e0-eda6-4eca-b335-0d2301e26b14",
+      "order_index": 0,
+      "animation_id": "12344b49-a707-4ef1-aea8-27cd67b97e94",
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "It is believed that the ancient Greeks were the "
+          }
+        ]
+      }
+    },
+    {
+      "id": "8db9c849-1cbf-4217-a4cd-d0da1597705e",
+      "section_id": "44abc9e0-eda6-4eca-b335-0d2301e26b14",
+      "order_index": 1,
+      "animation_id": "0825f3b9-44cb-4e27-b3a6-1be051d2cde4",
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "Light enters the eye at the cornea, which has a "
+          }
+        ],
+        "animationFlags": {
+          "hold": "next"
+        }
+      }
+    },
+    {
+      "id": "4bb764b8-e8ce-4503-8d09-9db82ccb9958",
+      "section_id": "6af621e4-6ff0-4f27-8146-6aa72835c8f8",
+      "order_index": 0,
+      "animation_id": "15296428-d3b8-4ed9-83bb-19c913d18057",
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "The visual world around you contains a tremendou"
+          }
+        ],
+        "animationFlags": {
+          "hold": "next",
+          "stage": "Horizontal cells"
+        }
+      }
+    },
+    {
+      "id": "85132323-78dc-4bc7-9851-9bd36c8a59c7",
+      "section_id": "8a4f70b1-0a50-4f7e-808c-58ef00b0438f",
+      "order_index": 0,
+      "animation_id": null,
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "It would be remiss if we failed to include a vis"
+          },
+          {
+            "src": "/publicAssets/images/the-retina/originals/ramonYCajal.webp",
+            "type": "image",
+            "title": "Cajal's avian retina",
+            "caption": "Drawing by Santiago Ramon y Cajal of the avian retina, with ",
+            "figureNumber": 34
+          }
+        ]
+      }
+    },
+    {
+      "id": "b9d2316d-f213-4d6d-a0ad-21aa85194e9a",
+      "section_id": "9497f217-b3e2-4688-a7cd-5360e2e779ca",
+      "order_index": 0,
+      "animation_id": "07f91aaf-a191-4b7b-bd46-02985528b180",
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "Bipolar cells receive signals from photoreceptor"
+          },
+          {
+            "src": "/publicAssets/images/the-retina/originals/ONOFFLamina.webp",
+            "type": "image",
+            "title": "ON and OFF layers",
+            "caption": "",
+            "figureNumber": 13
+          }
+        ],
+        "animationFlags": {
+          "hold": "next",
+          "stage": "Bipolar cells"
+        }
+      }
+    },
+    {
+      "id": "0388a8fc-d814-4e10-bae2-ce1f45db5acd",
+      "section_id": "9497f217-b3e2-4688-a7cd-5360e2e779ca",
+      "order_index": 1,
+      "animation_id": "e4b15ec4-00cd-4658-b25e-bee28ff099a5",
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "OFF bipolar cells ‘copy’ photoreceptors. Photore"
+          }
+        ]
+      }
+    },
+    {
+      "id": "3ab539e7-2567-4948-826b-68eb4fb86bb9",
+      "section_id": "9497f217-b3e2-4688-a7cd-5360e2e779ca",
+      "order_index": 2,
+      "animation_id": "e4b15ec4-00cd-4658-b25e-bee28ff099a5",
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "ON bipolar cells ‘invert’ the photoreceptor sign"
+          }
+        ]
+      }
+    },
+    {
+      "id": "62938da4-330a-4782-b82d-b668125596f3",
+      "section_id": "9497f217-b3e2-4688-a7cd-5360e2e779ca",
+      "order_index": 3,
+      "animation_id": "e4b15ec4-00cd-4658-b25e-bee28ff099a5",
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "Bipolar cells encode luminance, not patterns. Th"
+          }
+        ]
+      }
+    },
+    {
+      "id": "0b0abadc-4e4c-44a8-b1a8-c146e1549324",
+      "section_id": "9497f217-b3e2-4688-a7cd-5360e2e779ca",
+      "order_index": 4,
+      "animation_id": "e4b15ec4-00cd-4658-b25e-bee28ff099a5",
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "Bipolar cells temporally filter the visual signa"
+          },
+          {
+            "src": "/publicAssets/images/the-retina/originals/bipolarCellTerminal.webp",
+            "type": "image",
+            "title": "Bipolar cell responses",
+            "caption": "Example bipolar cell responses to a light stimulus that is b",
+            "figureNumber": 15
+          }
+        ]
+      }
+    },
+    {
+      "id": "25028da1-b944-46b7-b049-fc8ebbb86484",
+      "section_id": "9929c0a4-3574-470e-b8fc-4d5f65b4d763",
+      "order_index": 1,
+      "animation_id": "e8e241cd-94c1-4c09-a6cd-256fbdd8ca5e",
+      "content": {
+        "blocks": [],
+        "animationFlags": {
+          "hold": "next"
+        }
+      }
+    },
+    {
+      "id": "f1367906-547e-4bf2-886e-6e8a04cd0902",
+      "section_id": "9929c0a4-3574-470e-b8fc-4d5f65b4d763",
+      "order_index": 4,
+      "animation_id": null,
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "As outlined in the phototransduction section, ph"
+          },
+          {
+            "src": "/publicAssets/images/the-retina/originals/testSpotLuminance.webp",
+            "type": "image",
+            "title": "Light adaptation",
+            "caption": "At a given mean luminance intensity (eg. in a room of a give",
+            "figureNumber": 25
+          }
+        ]
+      }
+    },
+    {
+      "id": "6de23ac0-6658-48c1-8f1a-82a578aef579",
+      "section_id": "af170006-e4c6-441a-af6b-37cb9200f4da",
+      "order_index": 0,
+      "animation_id": "28d2cce6-9ff3-4da2-ad42-4e75bae43e86",
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "The retina is often described in two anatomicall"
+          }
+        ]
+      }
+    },
+    {
+      "id": "10593735-f2ca-45b0-8164-f73b3c2b7d9d",
+      "section_id": "af170006-e4c6-441a-af6b-37cb9200f4da",
+      "order_index": 1,
+      "animation_id": "28d2cce6-9ff3-4da2-ad42-4e75bae43e86",
+      "content": {
+        "blocks": []
+      }
+    },
+    {
+      "id": "b0173343-657f-409f-b4bc-c4518baaefdd",
+      "section_id": "af170006-e4c6-441a-af6b-37cb9200f4da",
+      "order_index": 2,
+      "animation_id": null,
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "The retina is comprised of 5 neuronal classes – "
+          },
+          {
+            "alt": "Cross-section of the retina showing the ",
+            "src": "/publicAssets/images/the-retina/originals/fovea.webp",
+            "type": "image",
+            "title": "The fovea",
+            "caption": "In the fovea the other retinal layers are pushed aside, so l"
+          }
+        ]
+      }
+    },
+    {
+      "id": "2d7e80a7-040c-4d2b-b80d-0f04e5fed163",
+      "section_id": "af170006-e4c6-441a-af6b-37cb9200f4da",
+      "order_index": 5,
+      "animation_id": "28d2cce6-9ff3-4da2-ad42-4e75bae43e86",
+      "content": {
+        "blocks": []
+      }
+    },
+    {
+      "id": "c41015c0-4b87-49d4-9868-8ba943adcaa6",
+      "section_id": "af170006-e4c6-441a-af6b-37cb9200f4da",
+      "order_index": 7,
+      "animation_id": "1c5d75f3-bb81-4f58-b28e-f666d8b3f05d",
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "RW Rodieck formulated the concept of mosaics10. "
+          }
+        ]
+      }
+    },
+    {
+      "id": "2a218100-6700-47f4-bb35-3ef31d27cfdc",
+      "section_id": "af170006-e4c6-441a-af6b-37cb9200f4da",
+      "order_index": 8,
+      "animation_id": "28d2cce6-9ff3-4da2-ad42-4e75bae43e86",
+      "content": {
+        "blocks": []
+      }
+    },
+    {
+      "id": "c8b845f1-30b8-45b8-8dce-dd8ec14d1ab7",
+      "section_id": "af170006-e4c6-441a-af6b-37cb9200f4da",
+      "order_index": 10,
+      "animation_id": null,
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "Photoreceptors: Photoreceptors are vital to reti"
+          },
+          {
+            "fit": "screen",
+            "src": "/publicAssets/images/the-retina/originals/schultze-rods-cones.webp",
+            "type": "image",
+            "title": "Rod and cone",
+            "caption": "Rod, left, and cone, right, from a human retina. Drawing by ",
+            "figureNumber": 6
+          }
+        ]
+      }
+    },
+    {
+      "id": "0e66c973-9cea-4da9-8dd0-ba961a31d67d",
+      "section_id": "af170006-e4c6-441a-af6b-37cb9200f4da",
+      "order_index": 16,
+      "animation_id": "312da34a-4269-43f4-9a47-ec4dcbba4b3b",
+      "content": {
+        "blocks": []
+      }
+    },
+    {
+      "id": "8b3cb725-e2ec-40ec-84da-9fcbfdaf7bfb",
+      "section_id": "b996e1c4-d6b4-4542-bfe3-f4f92ffbbedc",
+      "order_index": 0,
+      "animation_id": "71f33065-e4c1-49fd-ab7c-c50df1b2166f",
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "It is estimated that over 2 billion people suffe"
+          }
+        ],
+        "animationFlags": {
+          "room": 0.25
+        }
+      }
+    },
+    {
+      "id": "fef36b77-19b7-4ca5-869d-81a46186661a",
+      "section_id": "b996e1c4-d6b4-4542-bfe3-f4f92ffbbedc",
+      "order_index": 1,
+      "animation_id": "11fc8bf8-c32e-4c90-8c35-274e7893490e",
+      "content": {
+        "blocks": []
+      }
+    },
+    {
+      "id": "fe833e48-bcc5-4af3-921c-1d62d42dccc9",
+      "section_id": "b996e1c4-d6b4-4542-bfe3-f4f92ffbbedc",
+      "order_index": 3,
+      "animation_id": "04b0d60a-8191-492a-8bf6-a1caffac0159",
+      "content": {
+        "blocks": []
+      }
+    },
+    {
+      "id": "7d7d821e-03de-4336-bad8-827f063f0ebd",
+      "section_id": "b996e1c4-d6b4-4542-bfe3-f4f92ffbbedc",
+      "order_index": 5,
+      "animation_id": "ffa8266d-8b43-4935-a637-497aceafc24d",
+      "content": {
+        "blocks": []
+      }
+    },
+    {
+      "id": "e69745f5-41b1-402a-910a-1bc574c2e99a",
+      "section_id": "b996e1c4-d6b4-4542-bfe3-f4f92ffbbedc",
+      "order_index": 7,
+      "animation_id": "ca840b89-c445-4387-bcf7-93c6c920dca5",
+      "content": {
+        "blocks": []
+      }
+    },
+    {
+      "id": "25c06831-36f4-463e-bc44-1e315a7ba388",
+      "section_id": "b996e1c4-d6b4-4542-bfe3-f4f92ffbbedc",
+      "order_index": 9,
+      "animation_id": "02a58588-b94f-4fad-ad88-ec78b0bf69fd",
+      "content": {
+        "blocks": [],
+        "animationFlags": {
+          "hold": "next"
+        }
+      }
+    },
+    {
+      "id": "1dd1d2ae-f64f-4d19-8ead-f1a343bcae09",
+      "section_id": "f70d870f-11ad-5dff-acfb-63d8f4409b56",
+      "order_index": 0,
+      "animation_id": "4130462e-2aec-40fd-b8e6-71d91842872b",
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "One of the first written accounts of color blind"
+          }
+        ]
+      }
+    },
+    {
+      "id": "08333789-23e1-4864-bb75-de07fc3447d4",
+      "section_id": "fa9a9189-d188-47cf-978a-092813998bbc",
+      "order_index": 0,
+      "animation_id": "69b84f7b-4a6b-4ed1-8ef2-9811da1de31c",
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "The parcellation of photoreceptor-generated sign"
+          }
+        ]
+      }
+    },
+    {
+      "id": "9d0c04b0-f71e-4b4d-8533-ba5c37c7eedc",
+      "section_id": "fa9a9189-d188-47cf-978a-092813998bbc",
+      "order_index": 2,
+      "animation_id": "98d96a41-e9e1-4688-ba88-65cdfa112467",
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "Center-surround: Recording from ganglion cell ax"
+          }
+        ],
+        "animationFlags": {
+          "hold": "next"
+        }
+      }
+    },
+    {
+      "id": "fccf2f42-9f63-4c68-b8d9-24f67b239637",
+      "section_id": "fa9a9189-d188-47cf-978a-092813998bbc",
+      "order_index": 5,
+      "animation_id": "a3cb77ae-4cd4-48c1-bda4-87d9e3d775fd",
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "Color opponency: First described in horizontal c"
+          }
+        ]
+      }
+    },
+    {
+      "id": "03f92733-17dd-46a2-9131-c3c64875dba1",
+      "section_id": "fa9a9189-d188-47cf-978a-092813998bbc",
+      "order_index": 8,
+      "animation_id": "5089d277-4e6b-4b95-a353-613e81d60011",
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "Direction-selectivity: In the human and non-huma"
+          },
+          {
+            "src": "/publicAssets/images/the-retina/originals/GABAergic.webp",
+            "type": "image",
+            "title": "Starburst amacrine cells",
+            "caption": "For a given starburst amacrine cell, its distal processes ar",
+            "figureNumber": 19
+          }
+        ],
+        "animationFlags": {
+          "hold": "next"
+        }
+      }
+    },
+    {
+      "id": "2371e7b0-c86e-4f5b-9fc2-cd07ba6d8e39",
+      "section_id": "fa9a9189-d188-47cf-978a-092813998bbc",
+      "order_index": 9,
+      "animation_id": "5089d277-4e6b-4b95-a353-613e81d60011",
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "At least in the mouse and rabbit retina, there a"
+          }
+        ],
+        "animationFlags": {
+          "hold": "next"
+        }
+      }
+    },
+    {
+      "id": "63f9a3e3-1f34-46a0-b973-92e282d5f386",
+      "section_id": "fa9a9189-d188-47cf-978a-092813998bbc",
+      "order_index": 11,
+      "animation_id": "b4160040-d527-4cce-ab8b-f5e8b23c713e",
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "Object motion sensitivity: An important task of "
+          }
+        ],
+        "animationFlags": {
+          "room": 1
+        }
+      }
+    },
+    {
+      "id": "bfb594df-a813-4762-8dfa-8c81d470d38a",
+      "section_id": "fa9a9189-d188-47cf-978a-092813998bbc",
+      "order_index": 14,
+      "animation_id": "8ddb2eda-f841-4543-bae6-07977e759b67",
+      "content": {
+        "blocks": [],
+        "animationFlags": {
+          "room": 1
+        }
+      }
+    },
+    {
+      "id": "901b315e-65f7-457d-8526-0b537fae86e4",
+      "section_id": "fa9a9189-d188-47cf-978a-092813998bbc",
+      "order_index": 16,
+      "animation_id": "8afd48c2-f051-4a78-8a1f-c204efcfb747",
+      "content": {
+        "blocks": [],
+        "animationFlags": {
+          "hold": "next"
+        }
+      }
+    },
+    {
+      "id": "82e3b741-f487-483d-961b-83710b62557e",
+      "section_id": "fa9a9189-d188-47cf-978a-092813998bbc",
+      "order_index": 19,
+      "animation_id": null,
+      "content": {
+        "blocks": [
+          {
+            "type": "text",
+            "content": "While the axons of all retinal ganglion cells ge"
+          },
+          {
+            "src": "/publicAssets/images/the-retina/originals/retinoRecipientRegions.webp",
+            "type": "image",
+            "title": "Retinal projections",
+            "caption": "Different retinal cell types (shown in different colors) can",
+            "figureNumber": 23
+          }
+        ]
+      }
+    }
+  ],
+  "animations": [
+    {
+      "id": "0825f3b9-44cb-4e27-b3a6-1be051d2cde4",
+      "animation_key": "animationAccommodationVergence",
+      "title": "Accommodation & vergence",
+      "config": {
+        "loop": true,
+        "fullscreen": false,
+        "loopSection": null,
+        "figureNumber": 3
+      }
+    },
+    {
+      "id": "ca840b89-c445-4387-bcf7-93c6c920dca5",
+      "animation_key": "animationAgeRelatedMacularDegeneration",
+      "title": "Age related macular degeneration",
+      "config": {
+        "flip": true,
+        "video": "macular-degeneration",
+        "source": "Eyerounds.org",
+        "videoSrc": "/publicAssets/images/the-retina/originals/macular-degenerati",
+        "fullscreen": false,
+        "figureNumber": 32
+      }
+    },
+    {
+      "id": "11fc8bf8-c32e-4c90-8c35-274e7893490e",
+      "animation_key": "animationCataracts",
+      "title": "Cataracts",
+      "config": {
+        "flip": true,
+        "video": "cataracts",
+        "source": "Xu et al., 2021, Biomed Eng Online",
+        "videoSrc": "/publicAssets/images/the-retina/originals/cataracts-cow.mp4",
+        "fullscreen": false,
+        "figureNumber": 29
+      }
+    },
+    {
+      "id": "a3cb77ae-4cd4-48c1-bda4-87d9e3d775fd",
+      "animation_key": "animationColorOpponency",
+      "title": "Color Opponency",
+      "config": {
+        "caption": "Stare at the cross for 30 seconds, then close your eyes or l",
+        "illuImage": true,
+        "fullHeight": true,
+        "figureNumber": 18
+      }
+    },
+    {
+      "id": "ffa8266d-8b43-4935-a637-497aceafc24d",
+      "animation_key": "animationDiabeticRetinopathy",
+      "title": "Diabetic retinopathy",
+      "config": {
+        "flip": true,
+        "video": "diabetic-retinopathy",
+        "source": "Ramasy et al., 2021, PeerJ Computer Science",
+        "videoSrc": "/publicAssets/images/the-retina/originals/diabetic-retinopat",
+        "fullscreen": false,
+        "figureNumber": 31
+      }
+    },
+    {
+      "id": "063275c8-84e1-4557-afe5-967ac2bd0c93",
+      "animation_key": "animationDragon",
+      "title": "Dragon",
+      "config": {
+        "loop": true,
+        "fullscreen": false,
+        "figureNumber": 1
+      }
+    },
+    {
+      "id": "e8e241cd-94c1-4c09-a6cd-256fbdd8ca5e",
+      "animation_key": "animationEyeMovements",
+      "title": "Eye Movements",
+      "config": {
+        "loop": true,
+        "source": "Artistic reinterpretaton",
+        "fullscreen": false,
+        "figureNumber": 24
+      }
+    },
+    {
+      "id": "12344b49-a707-4ef1-aea8-27cd67b97e94",
+      "animation_key": "animationEyeStructur",
+      "title": "Eye structure",
+      "config": {
+        "highlight": true,
+        "fullscreen": false,
+        "figureNumber": 2,
+        "clickTriggered": true
+      }
+    },
+    {
+      "id": "04b0d60a-8191-492a-8bf6-a1caffac0159",
+      "animation_key": "animationGlaucoma",
+      "title": "Glaucoma",
+      "config": {
+        "flip": true,
+        "video": "glaucoma",
+        "source": "Viewpoint online",
+        "videoSrc": "/publicAssets/images/the-retina/originals/glaucoma-cow.mp4",
+        "fullscreen": false,
+        "figureNumber": 30
+      }
+    },
+    {
+      "id": "1c5d75f3-bb81-4f58-b28e-f666d8b3f05d",
+      "animation_key": "animationLatteralOrganization",
+      "title": "Lateral organization",
+      "config": {
+        "split": true,
+        "multiple": false,
+        "fullscreen": true,
+        "figureNumber": 5
+      }
+    },
+    {
+      "id": "71f33065-e4c1-49fd-ab7c-c50df1b2166f",
+      "animation_key": "animationNormalVision",
+      "title": "Normal vision",
+      "config": {
+        "flip": true,
+        "video": "normal-vision",
+        "videoSrc": "/publicAssets/images/the-retina/originals/normal-vision-cow.",
+        "fullscreen": false,
+        "figureNumber": 28
+      }
+    },
+    {
+      "id": "3d26f62a-03c1-4757-9551-2ca856e1c47c",
+      "animation_key": "animationRetinaCountingPhotons",
+      "title": "Counting photons",
+      "config": {
+        "caption": "Current-voltage relationship from the outer segment of an is",
+        "paperBlend": true,
+        "diagramType": "chart",
+        "placeholder": true,
+        "figureNumber": 10
+      }
+    },
+    {
+      "id": "259f1245-e4ee-4688-9114-b3d0cd2efd1a",
+      "animation_key": "animationRetinaDevelopment",
+      "title": "Retinal development",
+      "config": {
+        "caption": "Neuroblasts divide and migrate as the developing retina gene",
+        "paperBlend": true,
+        "placeholder": true,
+        "figureNumber": 26
+      }
+    },
+    {
+      "id": "4130462e-2aec-40fd-b8e6-71d91842872b",
+      "animation_key": "animationRetinaJohnDalton",
+      "title": "John Dalton",
+      "config": {
+        "caption": "John Dalton (1766–1844). Engraving by William Henry Worthing",
+        "diagramType": "photo",
+        "placeholder": true
+      }
+    },
+    {
+      "id": "07f91aaf-a191-4b7b-bd46-02985528b180",
+      "animation_key": "animationRetinalCellTypes2",
+      "title": "Retinal cell types",
+      "config": {
+        "set": 2,
+        "autoplay": true,
+        "widgetId": "upload:retina-retinal-cell-types",
+        "highlight": true,
+        "fullscreen": false,
+        "iconPraefix": "retinalCellTypes",
+        "figureNumber": 12,
+        "clickTriggered": true
+      }
+    },
+    {
+      "id": "15296428-d3b8-4ed9-83bb-19c913d18057",
+      "animation_key": "animationRetinalCellTypes3",
+      "title": "Retinal cell types",
+      "config": {
+        "set": 1,
+        "autoplay": true,
+        "widgetId": "upload:retina-retinal-cell-types",
+        "highlight": true,
+        "fullscreen": false,
+        "iconPraefix": "retinalCellTypes",
+        "figureNumber": 11,
+        "clickTriggered": true
+      }
+    },
+    {
+      "id": "69b84f7b-4a6b-4ed1-8ef2-9811da1de31c",
+      "animation_key": "animationRetinalCircuitsTransition",
+      "title": "Retinal circuits",
+      "config": {
+        "loop": false,
+        "fullscreen": false,
+        "figureNumber": 16
+      }
+    },
+    {
+      "id": "02a58588-b94f-4fad-ad88-ec78b0bf69fd",
+      "animation_key": "animationRetinitisPigmentosa",
+      "title": "Retinitis pigmentosa",
+      "config": {
+        "flip": true,
+        "video": "retinitis-pigmentosa",
+        "source": "Hamel Orphanet Journal of Rare Diseases 2006 1:40 doi:10.118",
+        "videoSrc": "/publicAssets/images/the-retina/originals/retinitis-pigmento",
+        "fullscreen": false,
+        "figureNumber": 33
+      }
+    },
+    {
+      "id": "1c172a95-1d96-4931-a8e5-9650e9ef9f96",
+      "animation_key": "animationWavesOfActivity",
+      "title": "Spontaneous waves of activity",
+      "config": {
+        "illuImage": true,
+        "placeholder": true,
+        "figureNumber": 27
+      }
+    },
+    {
+      "id": "98d96a41-e9e1-4688-ba88-65cdfa112467",
+      "animation_key": "widget-upload:retina-center-surround",
+      "title": "Center-surround receptive fields",
+      "config": {
+        "widgetId": "upload:retina-center-surround",
+        "figureNumber": 17
+      }
+    },
+    {
+      "id": "5089d277-4e6b-4b95-a353-613e81d60011",
+      "animation_key": "widget-upload:retina-direction-selectivity",
+      "title": "Direction selectivity",
+      "config": {
+        "widgetId": "upload:retina-direction-selectivity"
+      }
+    },
+    {
+      "id": "8afd48c2-f051-4a78-8a1f-c204efcfb747",
+      "animation_key": "widget-upload:retina-light-sensitive-ganglion-cells",
+      "title": "Light-sensitive ganglion cells",
+      "config": {
+        "widgetId": "upload:retina-light-sensitive-ganglion-cells",
+        "figureNumber": 22
+      }
+    },
+    {
+      "id": "b4160040-d527-4cce-ab8b-f5e8b23c713e",
+      "animation_key": "widget-upload:retina-object-motion-sensitivity",
+      "title": "Object motion sensitivity",
+      "config": {
+        "widgetId": "upload:retina-object-motion-sensitivity",
+        "figureNumber": 20
+      }
+    },
+    {
+      "id": "e4b15ec4-00cd-4658-b25e-bee28ff099a5",
+      "animation_key": "widget-upload:retina-on-off-bipolar-cells",
+      "title": "ON and OFF bipolar cells",
+      "config": {
+        "widgetId": "upload:retina-on-off-bipolar-cells",
+        "figureNumber": 14
+      }
+    },
+    {
+      "id": "619513cf-24da-42c4-9b6b-a02d3ff4d54c",
+      "animation_key": "widget-upload:retina-photoreceptors",
+      "title": "Photoreceptors",
+      "config": {
+        "widgetId": "upload:retina-photoreceptors",
+        "figureNumber": 8
+      }
+    },
+    {
+      "id": "28d2cce6-9ff3-4da2-ad42-4e75bae43e86",
+      "animation_key": "widget-upload:retina-retinal-cell-types",
+      "title": "Retinal cell types",
+      "config": {
+        "widgetId": "upload:retina-retinal-cell-types",
+        "figureNumber": 4
+      }
+    },
+    {
+      "id": "8ddb2eda-f841-4543-bae6-07977e759b67",
+      "animation_key": "widget-upload:retina-rod-vs-cone-circuits",
+      "title": "Rod and cone circuits",
+      "config": {
+        "widgetId": "upload:retina-rod-vs-cone-circuits",
+        "figureNumber": 21
+      }
+    },
+    {
+      "id": "312da34a-4269-43f4-9a47-ec4dcbba4b3b",
+      "animation_key": "widget-upload:retina-synaptic-architecture",
+      "title": "Synaptic architecture",
+      "config": {
+        "widgetId": "upload:retina-synaptic-architecture",
+        "figureNumber": 7
+      }
+    }
+  ]
+}
