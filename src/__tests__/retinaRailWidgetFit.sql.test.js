@@ -1,3 +1,4 @@
+import { beforePhoneReview } from "../../scripts/lib/retina-phone-review.mjs";
 // @vitest-environment node
 import { createRequire } from "node:module";
 import { readFileSync, existsSync } from "node:fs";
@@ -9,9 +10,8 @@ const sql = readFileSync(
   "supabase/migrations/20261202030000_retina_rail_widget_fit.sql",
   "utf8"
 );
-const html = readFileSync(
-  "src/widgets/uploads/retina-color-vision.html",
-  "utf8"
+const html = beforePhoneReview(
+  readFileSync("src/widgets/uploads/retina-color-vision.html", "utf8")
 );
 const prior = readFileSync(
   "supabase/migrations/20261127079800_retina_colour_rail_parts.sql",

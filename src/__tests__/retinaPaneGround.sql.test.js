@@ -8,6 +8,7 @@ import {
   PANE_GROUND_STYLE,
 } from "../../scripts/lib/retina-pane-ground.mjs";
 import fixture from "../stories/retinaFullReaderData.json";
+import { beforePhoneReview } from "../../scripts/lib/retina-phone-review.mjs";
 const require = createRequire(import.meta.url);
 const harness = process.env.HISTORY_SQL_HARNESS;
 const sql = readFileSync(
@@ -60,7 +61,9 @@ describe.skipIf(!harness || !existsSync(harness))(
           await db.query("select * from widget_uploads order by slug")
         ).rows;
         for (const row of files)
-          expect(first.find((x) => x.slug === row.slug).html).toBe(row.html);
+          expect(first.find((x) => x.slug === row.slug).html).toBe(
+            beforePhoneReview(row.html)
+          );
         expect(first.at(-1)).toMatchObject({
           slug: "unrelated",
           html: "Keep me",

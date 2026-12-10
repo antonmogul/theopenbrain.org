@@ -475,6 +475,18 @@ html[data-ob-fit].tob-choices .tob-view { align-self: stretch; }
 html[data-ob-pane-ground].tob-site { --tob-stage: var(--ob-pane-ground) !important; }
 html[data-ob-pane-ground].tob-site .tob-canvas { background: var(--ob-pane-ground) !important; }
 </style>
+
+<!-- Open Brain book (OPENBRAIN-209): phone controls and artwork space; desktop unchanged. -->
+<style>
+@media (max-width: 470px) and (max-device-width: 767px) {
+  html.tob-picker-single .tob-picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; gap: 4px; padding: 2px 10px 6px; }
+  html.tob-picker-single .tob-picks::before { grid-column: 1 / -1; padding: 0; }
+  html.tob-picker-single .tob-picks button { min-height: 36px; padding: 3px 5px; font-size: 11px; line-height: 14px; letter-spacing: 0; }
+  html.tob-picker-single .tob-picks button span { white-space: normal; }
+  html.tob-picker-single .tob-canvas { padding: 0 4px 4px; }
+}
+</style>
+<!-- End OPENBRAIN-209 -->
 </head>
 <body>
 

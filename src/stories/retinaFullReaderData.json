@@ -1078,6 +1078,7 @@
             "title": "The sliver we can see",
             "railPart": true,
             "widgetId": "upload:retina-color-vision",
+            "phoneFit": "native",
             "fullScreen": true,
             "placementId": "retina-color-vision",
             "fallbackWidgetId": "color-vision"
@@ -1106,6 +1107,7 @@
             "title": "One wavelength, 3 numbers",
             "railPart": true,
             "widgetId": "upload:retina-color-vision",
+            "phoneFit": "native",
             "fullScreen": true,
             "placementId": "retina-color-vision-cones",
             "fallbackWidgetId": "color-vision"
@@ -1134,6 +1136,7 @@
             "title": "Three lights are enough",
             "railPart": true,
             "widgetId": "upload:retina-color-vision",
+            "phoneFit": "native",
             "fullScreen": true,
             "placementId": "retina-color-vision-lights",
             "fallbackWidgetId": "color-vision"
@@ -1162,6 +1165,7 @@
             "title": "Losing a channel",
             "railPart": true,
             "widgetId": "upload:retina-color-vision",
+            "phoneFit": "native",
             "fullScreen": true,
             "placementId": "retina-color-vision-channel",
             "fallbackWidgetId": "color-vision"
@@ -7015,8 +7019,8 @@
       "title": "Colour vision",
       "ramp": "perc",
       "status": "published",
-      "bytes": 59707,
-      "sha256": "dcdf96192e23e53b343a12fcea66012503312e5560c6b3542fc0852c474acf1e"
+      "bytes": 61408,
+      "sha256": "0a6d8f4d93ccde91771ff2a595e0bd40448a080b1a4e305ae9fd49a04256dbcf"
     },
     {
       "slug": "retina-direction-selectivity",
@@ -7055,8 +7059,8 @@
       "title": "Photoreceptors",
       "ramp": "perc",
       "status": "published",
-      "bytes": 682254,
-      "sha256": "8e998cadddb7b4065e7b2a06373d81b39083568d4d9301ebe0993b1fe1c313ef"
+      "bytes": 682958,
+      "sha256": "f2a82f0a48bf7a5ca6fdcfa0cb07c4b36f9d08827a70fee620de3f88f8ce1270"
     },
     {
       "slug": "retina-phototransduction",
@@ -7119,16 +7123,16 @@
       "title": "The visual cycle",
       "ramp": "perc",
       "status": "published",
-      "bytes": 691262,
-      "sha256": "360f1ba9f40aab2ad76b933392fdd8c6440cdff299f992b06455245d91fdda12"
+      "bytes": 691852,
+      "sha256": "49187210abf61445dddf21930231f40b252392410ebeed6e7c683497d22b5e89"
     },
     {
       "slug": "retina-extinction-grid",
       "title": "See your fovea in action",
       "ramp": "perc",
       "status": "published",
-      "bytes": 8646,
-      "sha256": "0b3f86fc1e39b099c269a0c6fc3ab8f998f3a19835587dec47fda9a6370873d9"
+      "bytes": 9228,
+      "sha256": "c74a4f225cad39c3073df047947e1fde075105e49235a6a16dbd907f29179894"
     }
   ],
   "states": [

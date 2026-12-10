@@ -1,0 +1,26 @@
+[
+  {
+    "slug": "retina-extinction-grid",
+    "migration": "20261210090100_retina_extinction_grid_phone.sql",
+    "beforeMd5": "33fef25f3967b8bfbca674676f268ac7",
+    "afterMd5": "162fb493db01afc4ac275213096c3fb2"
+  },
+  {
+    "slug": "retina-photoreceptors",
+    "migration": "20261210090200_retina_photoreceptors_phone.sql",
+    "beforeMd5": "351f11573e858c2393d8c660c7ab41fd",
+    "afterMd5": "5e386a53bf4dbb64f00e6eb189efb77f"
+  },
+  {
+    "slug": "retina-visual-cycle",
+    "migration": "20261210090300_retina_visual_cycle_phone.sql",
+    "beforeMd5": "91fae5fe0064c3a77ab5f5f9a4ef4978",
+    "afterMd5": "c9a2b33ecb8e07d101c376abd3870ff7"
+  },
+  {
+    "slug": "retina-color-vision",
+    "migration": "20261210090400_retina_color_vision_phone.sql",
+    "beforeMd5": "55d59f9f29b5e1e4aaa67197a503d456",
+    "afterMd5": "07574831b223fb830d5d171e30fa4b13"
+  }
+]

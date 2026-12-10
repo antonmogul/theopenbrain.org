@@ -9,6 +9,7 @@ import manifest from "./fixtures/retinaPhoneWidgets.json";
 import fixture from "../stories/retinaFullReaderData.json";
 import { atPhoneFit } from "./helpers/retinaWidgetsDb.mjs";
 import { beforePaneGround } from "../../scripts/lib/retina-pane-ground.mjs";
+import { beforePhoneReview } from "../../scripts/lib/retina-phone-review.mjs";
 const require = createRequire(import.meta.url);
 const harness = process.env.HISTORY_SQL_HARNESS;
 const sql = readFileSync(
@@ -48,7 +49,7 @@ it("guards the published bytes and adds one marked phone block per file", () => 
     expect(html.match(/Open Brain book \(OPENBRAIN-71\)/g)).toHaveLength(1);
     // Phones only: the figure pane is this narrow on a 1024px laptop too,
     // and must keep the layout it has.
-    const block = html.slice(html.indexOf("(OPENBRAIN-71)"));
+    const block = beforePhoneReview(html).slice(html.indexOf("(OPENBRAIN-71)"));
     expect(block.match(/@media[^{]+/g)).toEqual([
       "@media (max-width: 470px) and (max-device-width: 767px) ",
     ]);
