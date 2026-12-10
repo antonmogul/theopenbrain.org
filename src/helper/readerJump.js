@@ -219,7 +219,7 @@ let stopLanding = null;
  * asked again in case the page moved, it scrolls on, a few times at most;
  * the reader's own wheel, touch, click or key lets it go.
  */
-export function scrollToY(topOf, { remember = false } = {}) {
+export function scrollToY(topOf, { remember = false, instant = false } = {}) {
   const y = () => {
     const top = Number(topOf());
     return Number.isFinite(top) ? Math.max(0, Math.round(top)) : null;
@@ -234,7 +234,7 @@ export function scrollToY(topOf, { remember = false } = {}) {
     }
   }
   stopLanding?.();
-  const smooth = !reducedMotionPreferred();
+  const smooth = !instant && !reducedMotionPreferred();
   // "auto" follows html:focus-within's smooth behaviour after a button
   // receives focus. Reduced motion must bypass that CSS as well.
   window.scrollTo({ top: first, behavior: smooth ? "smooth" : "instant" });
@@ -288,6 +288,7 @@ export function jumpToElement(
     focus = false,
     focusVisible,
     remember = true,
+    instant = false,
   } = {}
 ) {
   if (!el?.getBoundingClientRect) return false;
@@ -315,7 +316,7 @@ export function jumpToElement(
       if (align === "reading-line") return docTop - viewport / 2;
       return docTop - inset;
     },
-    { remember }
+    { remember, instant }
   );
   if (flash) flashElement(el);
   if (focus) focusElement(el, { focusVisible });
@@ -386,6 +387,7 @@ export function holdLanding(
     if (timer === null) return;
     clearInterval(timer);
     timer = null;
+    if (stopLanding === stop) stopLanding = null;
     for (const type of READER_INPUT)
       window.removeEventListener(type, stop, true);
     onStop?.(!!event?.type);
@@ -394,10 +396,9 @@ export function holdLanding(
     if (!el.isConnected) return stop();
     const top = want();
     const now = window.scrollY || window.pageYOffset || 0;
-    // "instant" for a place: "auto" follows html:focus-within's smooth
-    // scrolling, and a place kept through a rotation must not animate.
-    if (Math.abs(now - top) > 2)
-      window.scrollTo({ top, behavior: place ? "instant" : "auto" });
+    // A held landing is a correction, never another animated journey.
+    // "auto" inherits html:focus-within's smooth scrolling after a tap.
+    if (Math.abs(now - top) > 2) window.scrollTo({ top, behavior: "instant" });
   };
   stopLanding?.();
   land();
@@ -408,5 +409,6 @@ export function holdLanding(
   }, HOLD_EVERY_MS);
   for (const type of READER_INPUT)
     window.addEventListener(type, stop, { capture: true, passive: true });
+  stopLanding = stop;
   return stop;
 }

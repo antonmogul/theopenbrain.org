@@ -402,6 +402,19 @@ html[data-ob-fit].tob-choices .tob-view { align-self: stretch; }
 html[data-ob-pane-ground].tob-site { --tob-stage: var(--ob-pane-ground) !important; }
 html[data-ob-pane-ground].tob-site .tob-canvas { background: var(--ob-pane-ground) !important; }
 </style>
+
+<!-- Open Brain book (OPENBRAIN-209): phone controls and artwork space; desktop unchanged. -->
+<style>
+@media (max-width: 470px) and (max-device-width: 767px) {
+  .tob-legend ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+  .tob-legend li:nth-child(5) { order: 1; grid-column: 1 / -1; }
+  .tob-legend { padding: 6px 10px 8px; }
+  .tob-legend .tob-chip { padding: 5px 6px; gap: 5px; min-height: 34px; font-size: 11px; }
+  .tob-legend .tob-chip svg { width: 18px; height: 18px; }
+  .tob-canvas { padding-block: 4px; }
+}
+</style>
+<!-- End OPENBRAIN-209 -->
 </head>
 <body>
 
