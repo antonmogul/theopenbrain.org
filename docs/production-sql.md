@@ -6,6 +6,12 @@
 | ----------------------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `20261210080100_retina_phone_content.sql` | **Pending; deploy the OPENBRAIN-208 reader first.** | Eight phone-only placements, Retinal circuits hidden inline, the exact fovea legend and Vision Science Research Network name; preserves desktop triggers, figures, prose, creator overrides and breakout sections. Tested with isolated PGlite in `retinaPhoneContent.sql.test.js`. |
 
+## Pending — OPENBRAIN-207
+
+| Migration                                   | State       | Notes                                                                                                                                                                       |
+| ------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261210070100_retina_phone_box_cards.sql` | **Pending** | Deploy host first; no new assets. Sets only absent card keys: Colour vision `darken: false`, Blind spot phone instruction. Preserves authored keys and all paragraph order. |
+
 ## Pending: Retina phone widget review (OPENBRAIN-209)
 
 | Migration                                         | Status  | Deploy dependency      |

@@ -643,6 +643,19 @@ describe("railLandingY", () => {
 });
 
 describe("revealInRail", () => {
+  it("returns a named phone box to its landing without changing content jumps", () => {
+    const t = track({ pinned: "0" });
+    const box = document.createElement("aside");
+    box.dataset.boxCard = "landing";
+    t.scroller.parentElement.appendChild(box);
+    box.appendChild(t.scroller);
+    t.scroller.scrollLeft = 1310;
+    expect(revealInRail(box)).toBe(true);
+    expect(t.scroller.scrollLeft).toBe(0);
+    expect(revealInRail(t.parts[1])).toBe(true);
+    expect(t.scroller.scrollLeft).toBe(1310);
+    expect(railLandingY(box)).toBeNull();
+  });
   it("moves a track the page does not drive, and only that", () => {
     const loose = track({ pinned: "0" });
     expect(revealInRail(loose.parts[1])).toBe(true);

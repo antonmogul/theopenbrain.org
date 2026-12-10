@@ -53,6 +53,7 @@ import {
 } from "@/helper/breakoutTreatment";
 import {
   RAIL_MIN_HEIGHT_QUERY,
+  SWIPE_LANDING_CHAPTERS,
   boxIsRail,
   railLayoutOf,
 } from "@/helper/exploreRail";
@@ -204,6 +205,8 @@ const {
 });
 const cardVariant = computed(() => {
   if (!cardPicture.value) return null;
+  if (swipeOn.value && SWIPE_LANDING_CHAPTERS.includes(slugOfChapter()))
+    return "landing";
   const still = mode.value === "swipe" || reduced.value;
   if (!still) return "pinned";
   // A still card takes the picture off the track, which only a plate can
@@ -220,9 +223,10 @@ const cardVariant = computed(() => {
    (the box's own heading stays for screen readers and as the box's name)
    and its lead picture (the first part leaves that plate off the track:
    RailPart reads this; the card's expand button opens it full screen). */
-const stillCard = computed(
-  () => cardVariant.value === "simple" || cardVariant.value === "static"
+const stillCard = computed(() =>
+  ["simple", "static", "landing"].includes(cardVariant.value)
 );
+const phoneLanding = computed(() => cardVariant.value === "landing");
 const ownsLead = computed(
   () =>
     !!cardPicture.value?.src &&
@@ -278,6 +282,11 @@ function keepGoing() {
    out of sight); for a still card, the box below it. */
 let entering = false;
 function intoBox() {
+  if (phoneLanding.value) {
+    next();
+    trackEl.value?.focus?.({ preventScroll: true });
+    return;
+  }
   if (cardVariant.value === "pinned") {
     entering = true;
     enter();
@@ -383,13 +392,14 @@ onBeforeUnmount(() => arrival?.disconnect());
       <!-- The title card as a still block before the box (reduced motion,
            phones): helper/boxTitleCard.js. -->
       <BoxTitleCard
-        v-if="cardVariant && cardVariant !== 'pinned'"
+        v-if="cardVariant && !['pinned', 'landing'].includes(cardVariant)"
         class="bx-card bx-card--still"
         :title="section.title"
         :excerpt="cardExcerpt"
         :picture="cardPicture"
         :layers="ownCard?.layers || []"
         :variant="cardVariant"
+        :darken="ownCard?.darken"
         expandable
         @more="intoBox"
         @skip="keepGoing"
@@ -411,6 +421,7 @@ onBeforeUnmount(() => arrival?.disconnect());
           'bx--tailed': hasTail,
           'bx--carded': stillCard,
           'bx--screens': hasScreens,
+          'bx--landing': phoneLanding,
         }"
         :aria-labelledby="titleId"
         :data-box-card="cardVariant || undefined"
@@ -427,6 +438,7 @@ onBeforeUnmount(() => arrival?.disconnect());
           :picture="cardPicture"
           :layers="ownCard?.layers || []"
           variant="pinned"
+          :darken="ownCard?.darken"
           @more="intoBox"
           @skip="keepGoing"
         />
@@ -447,7 +459,20 @@ onBeforeUnmount(() => arrival?.disconnect());
              page's scroll moves while the box is pinned, or the reader
              swipes, a page at a time. -->
         <div ref="trackEl" class="bx-body" v-bind="trackAttrs">
-          <slot />
+          <div v-if="phoneLanding" class="bx-landing-row">
+            <BoxTitleCard
+              :title="section.title"
+              :picture="cardPicture"
+              :layers="ownCard?.layers || []"
+              :darken="ownCard?.darken"
+              :phone-hint="ownCard?.phoneHint"
+              variant="landing"
+              @more="intoBox"
+              @skip="keepGoing"
+            />
+            <slot />
+          </div>
+          <slot v-else />
           <!-- A swipe track's snap points, one per page (a column of text
                cannot be a snap target itself). -->
           <template v-if="swipeOn && stopCount > 1">
@@ -540,7 +565,7 @@ onBeforeUnmount(() => arrival?.disconnect());
              track's page (a swipe does too); "Keep going" carries on down
              the chapter. -->
         <nav
-          v-if="swipeOn && stopCount > 1"
+          v-if="swipeOn && stopCount > 1 && (!phoneLanding || !atStart)"
           ref="navEl"
           class="bx-swipe-nav"
           :class="{ 'bx-swipe-nav--arrived': arrived }"
@@ -1351,6 +1376,38 @@ onBeforeUnmount(() => arrival?.disconnect());
   height: 1px;
   scroll-snap-align: start;
   pointer-events: none;
+}
+/* Retina's cover and its content share one native scroller. The controls
+   overlay the reserved foot of content pages, so entering never changes
+   the box's height. No touch interception: a widget owns its gestures. */
+.bx.bx--landing:not(.bx--floating) {
+  position: relative;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.bx.bx--landing:not(.bx--floating) .bx-body {
+  margin-top: 0;
+}
+.bx--landing .bx-body > .bx-landing-row {
+  flex-direction: row;
+}
+.bx-landing-row > :deep(div:not(.tc)) {
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  height: calc(100% - 112px);
+}
+.bx.bx--landing .bx-swipe-nav {
+  position: absolute;
+  inset: auto 0 0;
+  height: 104px;
+  box-sizing: border-box;
+  margin-top: 0;
+  background: var(--bx-bg);
+}
+.bx--landing .bx-cue {
+  flex: 1 1 0;
+  min-width: 0;
 }
 .bx-swipe-nav {
   position: relative;

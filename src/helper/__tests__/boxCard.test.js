@@ -5,6 +5,12 @@ import {
   layerTransform,
 } from "../boxCard.mjs";
 describe("box card motion and data", () => {
+  it("keeps card-specific darkening and plain phone guidance without coercing malformed flags", () => {
+    expect(
+      normalizeBoxCard({ darken: false, phoneHint: "Hold at arm’s length." })
+    ).toEqual({ darken: false, phoneHint: "Hold at arm’s length." });
+    expect(normalizeBoxCard({ darken: "false", phoneHint: {} })).toEqual({});
+  });
   it("follows a step without overshoot and converges at different frame rates", () => {
     for (const hz of [30, 60, 120]) {
       let position = 0,

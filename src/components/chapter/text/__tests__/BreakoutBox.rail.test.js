@@ -131,6 +131,40 @@ function layOut(track, { client, scroll }) {
 }
 
 describe("BreakoutBox rail", () => {
+  it("puts a Retina phone cover inside its track but keeps the desktop card pinned", async () => {
+    const box = {
+      ...section,
+      rail: true,
+      box_card: {
+        image: { src: "/cover.webp" },
+        darken: false,
+        phoneHint: "Turn your phone.",
+      },
+    };
+    desktop = false;
+    const w = mountBox({ box, chapterSlug: "the-retina" });
+    await flushPromises();
+    expect(w.get("aside").attributes("data-box-card")).toBe("landing");
+    expect(w.find(".bx-card--still").exists()).toBe(false);
+    const track = w.get("[data-rail-scroller]");
+    expect(
+      track.get("[data-box-title-card]").attributes("data-card-variant")
+    ).toBe("landing");
+    expect(track.get(".tc-hint").text()).toBe("Turn your phone.");
+    expect(track.find(".tc-scrim").exists()).toBe(false);
+    w.unmount();
+    desktop = true;
+    const layer = addStageLayer();
+    const desktopBox = mountBox({ box, chapterSlug: "the-retina" });
+    await flushPromises();
+    expect(
+      layer.querySelector("[data-box-title-card]").dataset.cardVariant
+    ).toBe("pinned");
+    expect(
+      layer.querySelector("[data-rail-scroller] [data-box-title-card]")
+    ).toBeNull();
+    desktopBox.unmount();
+  });
   it("omits dead part navigation when there is one stop", async () => {
     const layer = addStageLayer();
     const w = mountBox({
