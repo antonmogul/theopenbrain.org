@@ -67,12 +67,14 @@ jobs:
         # reach it (11 Nov 2026: every job retried for twenty minutes, then
         # failed), install the browser alone. The runner image already carries
         # the libraries headless Chromium needs, and a missing one fails the
-        # first browser step loudly rather than passing by accident.
+        # first browser step loudly rather than passing by accident. A reachable
+        # archive can still lack packages (Ubuntu 26.04 font packages, 10 Dec).
         run: |
-          if curl -fsSI --max-time 15 http://azure.archive.ubuntu.com/ubuntu/ > /dev/null; then
-            npx playwright install --with-deps chromium
+          if curl -fsSI --max-time 15 http://azure.archive.ubuntu.com/ubuntu/ > /dev/null &&
+             npx playwright install --with-deps chromium; then
+            :
           else
-            echo "::warning::Ubuntu's archive is unreachable; installing Chromium without system packages"
+            echo "::warning::Ubuntu system packages are unavailable; installing Chromium without them"
             npx playwright install chromium
           fi
       - name: Assert fitted Retina artwork stays visible at phone, tablet and desktop widths
