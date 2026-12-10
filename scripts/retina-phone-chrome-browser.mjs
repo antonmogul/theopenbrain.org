@@ -16,7 +16,7 @@ try {
   ]) {
     const context = await browser.newContext({
       ...(width < 768
-        ? devices[width === 375 ? "iPhone SE" : "iPhone 13 mini"]
+        ? devices[width === 375 ? "iPhone SE" : "iPhone 13 Mini"]
         : {}),
       viewport: { width, height },
     });
