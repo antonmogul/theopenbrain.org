@@ -325,7 +325,7 @@ export function useChapterTimeline({
    * transition spacer: readingStartOf). `pointer`: the reader clicked or
    * tapped, so the focus it moves shows no focus ring.
    */
-  function jumpTo(target, { pointer = false } = {}) {
+  function jumpTo(target, { pointer = false, instant = false } = {}) {
     if (typeof window === "undefined") return;
     const { index, anchorId } =
       target !== null && typeof target === "object"
@@ -338,6 +338,7 @@ export function useChapterTimeline({
         align: "top",
         focus: true,
         focusVisible,
+        instant,
       });
       return;
     }
@@ -353,7 +354,7 @@ export function useChapterTimeline({
         measure();
         return tops.length ? scrollYForIndex(tops, i, readerTopInset()) : NaN;
       },
-      { remember: true }
+      { remember: true, instant }
     );
     if (!landed) return;
     const el = findReaderAnchor(item.id);
