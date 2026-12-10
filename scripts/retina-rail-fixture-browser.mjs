@@ -151,6 +151,19 @@ for (const { width, run } of Array.from({ length: repeat }, (_, index) =>
       .locator("iframe");
     await expect(lastFrame).toHaveCount(0);
     result.lastPartMountedBeforeNavigation = false;
+    // Retina now opens on a cover inside the same scroller. Enter through
+    // its real control before using the content-page navigation below.
+    await expect(color).toHaveAttribute("data-box-card", "landing");
+    const documentY = await page.evaluate(() => scrollY);
+    await color.locator("[data-card-more]").click();
+    await expect
+      .poll(() =>
+        track.evaluate((el) => Math.abs(el.scrollLeft - el.clientWidth))
+      )
+      .toBeLessThanOrEqual(1);
+    expect(
+      Math.abs((await page.evaluate(() => scrollY)) - documentY)
+    ).toBeLessThanOrEqual(1);
   }
   for (let i = 1; i < 5; i++) {
     console.log(`${width}: checking Colour vision part ${i}`);
