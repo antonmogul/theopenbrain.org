@@ -13,6 +13,7 @@
 import { computed, inject, onMounted, ref } from "vue";
 import WidgetFrame from "./WidgetFrame.vue";
 import { fetchUploadedWidget } from "./useUploadedWidgets";
+import { useMediaQuery } from "@/composables/useMediaQuery";
 import {
   WIDGET_FIT,
   WIDGET_FULLSCREEN,
@@ -21,6 +22,7 @@ import {
   WIDGET_SELECT,
   WIDGET_PANE_GROUND,
   WIDGET_FIT_CONTENT,
+  WIDGET_PHONE_FIT,
 } from "./widgetHost";
 
 const props = defineProps({
@@ -33,6 +35,13 @@ const fit = inject(WIDGET_FIT, null);
 const scrollable = inject(WIDGET_SCROLLABLE, ref(false));
 const fullScreen = inject(WIDGET_FULLSCREEN, ref(false));
 const fitContent = inject(WIDGET_FIT_CONTENT, ref(false));
+const phoneFit = inject(WIDGET_PHONE_FIT, ref(""));
+const phone = useMediaQuery(
+  "(max-width: 470px) and (max-device-width: 767px) and (pointer: coarse)"
+);
+// Read the host screen, never the fitter's virtual iframe viewport: widening
+// that viewport can cross a widget's phone breakpoint and reverse its layout.
+const nativePhone = computed(() => phone.value && phoneFit.value === "native");
 const part = inject(WIDGET_PART, ref(""));
 const select = inject(WIDGET_SELECT, ref(""));
 const paneGround = inject(WIDGET_PANE_GROUND, ref(null));
@@ -70,8 +79,8 @@ const ramp = computed(
       :ramp="ramp"
       :title="widget.title"
       :max-height="maxHeight"
-      :shrink-to-fit="!scrollable"
-      :fit-content="fitContent"
+      :shrink-to-fit="!scrollable && !nativePhone"
+      :fit-content="fitContent && !nativePhone"
       :full-screen="fullScreen"
       :part="part"
       :initial-explanation="slug === 'retina-refraction-errors'"

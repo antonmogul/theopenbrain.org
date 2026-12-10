@@ -56,6 +56,7 @@ import {
   WIDGET_SCROLLABLE,
   WIDGET_PART,
   WIDGET_FIT_CONTENT,
+  WIDGET_PHONE_FIT,
 } from "@/widgets/uploaded/widgetHost";
 import { STAGE_LAYER_ID } from "@/helper/stageLayer";
 
@@ -192,6 +193,7 @@ describe("WidgetBreakout — inline stage", () => {
       ...breakout,
       widgetId: "upload:built",
       kind: "inline",
+      phoneFit: "native",
     });
     await flushPromises();
     expect(wrapper.vm.$.provides[WIDGET_SCROLLABLE].value).toBe(true);
@@ -200,6 +202,7 @@ describe("WidgetBreakout — inline stage", () => {
     expect(wrapper.vm.$.provides[WIDGET_SCROLLABLE].value).toBe(false);
     expect(wrapper.vm.$.provides[WIDGET_FIT_CONTENT].value).toBe(true);
     expect(wrapper.vm.$.provides[WIDGET_PART].value).toBe("");
+    expect(wrapper.vm.$.provides[WIDGET_PHONE_FIT].value).toBe("native");
     expect(wrapper.find(".wb-head").exists()).toBe(false);
     const label = wrapper.find(".wb-stage").attributes("aria-labelledby");
     expect(wrapper.find(`[id="${label}"]`).text()).toBe(breakout.title);

@@ -544,6 +544,16 @@ describe("scrollToY", () => {
     });
   });
 
+  it("lands an explicit instant jump once without a resumed animation", () => {
+    scrollToY(() => 3000, { instant: true });
+    scrollEnd(100);
+    expect(window.scrollTo).toHaveBeenCalledTimes(1);
+    expect(window.scrollTo).toHaveBeenCalledWith({
+      top: 3000,
+      behavior: "instant",
+    });
+  });
+
   it("does nothing for a target that isn't a number", () => {
     expect(scrollToY(() => NaN)).toBe(false);
     expect(scrollToY(() => undefined)).toBe(false);
@@ -681,19 +691,41 @@ describe("holdLanding (a chapter opened at a #hash, OPENBRAIN-145)", () => {
     return el;
   }
 
+  it("cancels a held landing when a newer jump takes over", () => {
+    holdLanding(anchored(() => 3000));
+    scrollToY(() => 9000, { instant: true });
+    vi.advanceTimersByTime(500);
+    expect(window.scrollY).toBe(9000);
+    expect(window.scrollTo).toHaveBeenCalledTimes(2);
+  });
+
+  it("replaces the previous hold instead of running two correction timers", () => {
+    const stopped = vi.fn();
+    holdLanding(
+      anchored(() => 3000),
+      { onStop: stopped }
+    );
+    const stop = holdLanding(anchored(() => 9000));
+    vi.advanceTimersByTime(500);
+    expect(stopped).toHaveBeenCalledOnce();
+    expect(window.scrollY).toBe(9000 - 72);
+    expect(window.scrollTo).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
   it("lands instantly at the top inset and re-lands when the anchor moves", () => {
     let docTop = 3000;
     const stop = holdLanding(anchored(() => docTop));
     expect(window.scrollTo).toHaveBeenCalledWith({
       top: 3000 - 72,
-      behavior: "auto",
+      behavior: "instant",
     });
     // Late layout pushes the anchor 600px down: held, instantly.
     docTop = 3600;
     vi.advanceTimersByTime(100);
     expect(window.scrollTo).toHaveBeenLastCalledWith({
       top: 3600 - 72,
-      behavior: "auto",
+      behavior: "instant",
     });
     expect(window.scrollTo).toHaveBeenCalledTimes(2);
     // Nothing moved: no scroll.
@@ -737,7 +769,7 @@ describe("holdLanding (a chapter opened at a #hash, OPENBRAIN-145)", () => {
     const stop = holdLanding(section);
     expect(window.scrollTo).toHaveBeenLastCalledWith({
       top: 1700 - 72,
-      behavior: "auto",
+      behavior: "instant",
     });
     stop();
   });

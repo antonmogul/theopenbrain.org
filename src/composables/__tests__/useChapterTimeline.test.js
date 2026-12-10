@@ -569,6 +569,19 @@ describe("useChapterTimeline: position", () => {
 });
 
 describe("useChapterTimeline: jumpTo", () => {
+  it("lands a phone scrubber selection instantly while retaining focus", async () => {
+    renderChapter();
+    const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    const { jumpTo } = setup();
+    await settle();
+    jumpTo(3, { pointer: true, instant: true });
+    expect(scroll).toHaveBeenCalledWith({
+      top: 1300 - readerTopInset(),
+      behavior: "instant",
+    });
+    expect(document.activeElement).toBe(document.getElementById("p3"));
+  });
+
   it("scrolls the item under the top bar and flashes it", async () => {
     renderChapter();
     const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
