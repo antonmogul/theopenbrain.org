@@ -380,6 +380,7 @@ onBeforeUnmount(() => {
   background: rgb(243 239 230 / 0.2);
 }
 @media (max-width: 640px) {
+  .deck-stage__widget-hint,
   .deck-stage__label,
   .deck-stage__sep,
   .deck-stage__overlay button[title] {
