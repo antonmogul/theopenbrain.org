@@ -19,6 +19,8 @@
  * - "simple" (the phone's swipe track): the same still block with the
  *   picture, the title and Skip only, at most most of one screen (svh:
  *   a block in the flow never follows the address bar, OPENBRAIN-185).
+ * - "landing" (Retina phones): the first page inside the swipe track,
+ *   with Explore more and Skip; a supplied loop plays unless motion is off.
  *
  * A still card is the only place its title and picture are shown: the box
  * under it hides its own heading and leaves the picture off its track
@@ -43,7 +45,7 @@ const props = defineProps({
   /** { src, alt }: the box's lead picture. */
   picture: { type: Object, required: true },
   layers: { type: Array, default: () => [] },
-  /** "pinned" | "static" | "simple". */
+  /** "pinned" | "static" | "simple" | "landing". */
   variant: { type: String, default: "static" },
   /** A pinned card's place in its scroll, 0 to 1, for a card nothing
    *  drives (stories, tests). BreakoutBox calls drive() instead. */
@@ -51,6 +53,8 @@ const props = defineProps({
   /** A still card whose picture is not on the track after it: a button
    *  opens the picture full screen (BreakoutBox answers `expand`). */
   expandable: { type: Boolean, default: false },
+  darken: { type: Boolean, default: true },
+  phoneHint: { type: String, default: "" },
 });
 defineEmits(["more", "skip", "expand"]);
 
@@ -105,7 +109,7 @@ defineExpose({ drive });
   <div
     ref="root"
     class="tc"
-    :class="`tc--${variant}`"
+    :class="[`tc--${variant}`, { 'tc--clear': !darken }]"
     data-box-title-card
     :data-card-variant="variant"
     :data-card-state="variant === 'pinned' ? state : undefined"
@@ -115,7 +119,7 @@ defineExpose({ drive });
       <video
         v-if="
           picture.video &&
-          variant === 'pinned' &&
+          (variant === 'pinned' || variant === 'landing') &&
           !reduced &&
           !paused &&
           state !== 'done'
@@ -155,7 +159,7 @@ defineExpose({ drive });
           draggable="false"
         />
       </template>
-      <span class="tc-scrim" aria-hidden="true"
+      <span v-if="darken" class="tc-scrim" aria-hidden="true"
         ><span class="tc-scrim-in"></span
       ></span>
     </div>
@@ -165,7 +169,9 @@ defineExpose({ drive });
     >
       <div class="tc-copy-in">
         <button
-          v-if="picture.video && variant === 'pinned' && !reduced"
+          v-if="
+            picture.video && ['pinned', 'landing'].includes(variant) && !reduced
+          "
           type="button"
           class="tc-more"
           @click="paused = !paused"
@@ -174,11 +180,14 @@ defineExpose({ drive });
         </button>
         <p class="tc-title" aria-hidden="true">{{ title }}</p>
         <p
-          v-if="excerpt && variant !== 'simple'"
+          v-if="excerpt && !['simple', 'landing'].includes(variant)"
           class="tc-excerpt"
           aria-hidden="true"
         >
           {{ excerpt }}
+        </p>
+        <p v-if="phoneHint && variant === 'landing'" class="tc-hint">
+          {{ phoneHint }}
         </p>
         <button
           v-if="variant !== 'simple'"
@@ -187,7 +196,8 @@ defineExpose({ drive });
           data-card-more
           @click="$emit('more')"
         >
-          more<span class="sr-only">: read {{ title }}</span>
+          {{ variant === "landing" ? "Explore more →" : "more"
+          }}<span class="sr-only">: read {{ title }}</span>
         </button>
       </div>
       <button
@@ -331,6 +341,30 @@ defineExpose({ drive });
 }
 .tc-more::after {
   content: "…";
+}
+.tc--landing .tc-more::after {
+  content: none;
+}
+.tc-hint {
+  margin: 0;
+  max-width: 28rem;
+  font: 400 var(--ui-size-14) / 1.4 var(--font-ui);
+}
+/* Clear plates keep their actual colours; only the words have a ground. */
+.tc--clear .tc-copy-in {
+  padding: 1rem;
+  background: rgb(var(--color-dark-surface));
+}
+.tc--landing {
+  flex: none;
+  width: 100cqw;
+  height: 100%;
+}
+.tc--landing .tc-copy {
+  padding: 2rem 1.25rem 1.5rem;
+}
+.tc--landing .tc-title {
+  font-size: clamp(1.5rem, 6vw, 2rem);
 }
 .tc-skip {
   --color-ink: 255 255 255;

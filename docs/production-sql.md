@@ -1,5 +1,11 @@
 # Production SQL: how migrations reach the database
 
+## Pending — OPENBRAIN-207
+
+| Migration                                   | State       | Notes                                                                                                                                                                       |
+| ------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261210070100_retina_phone_box_cards.sql` | **Pending** | Deploy host first; no new assets. Sets only absent card keys: Colour vision `darken: false`, Blind spot phone instruction. Preserves authored keys and all paragraph order. |
+
 ## Pending: Retina phone widget review (OPENBRAIN-209)
 
 | Migration                                         | Status  | Deploy dependency      |
