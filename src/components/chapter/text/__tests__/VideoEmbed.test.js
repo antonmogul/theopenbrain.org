@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import VideoEmbed from "../VideoEmbed.vue";
 import { breakVideos } from "@/stories/breakVideoFixtures";
@@ -23,6 +23,33 @@ describe("shared chapter video presentation", () => {
     expect(w.get("video").attributes()).toHaveProperty("playsinline");
     expect(w.get("source").attributes("src")).toBe("/baden.mp4");
     w.unmount();
+  });
+  it("loads a newly mounted local source before play without restarting on redraw", async () => {
+    const calls = [];
+    const load = vi
+      .spyOn(HTMLMediaElement.prototype, "load")
+      .mockImplementation(() => calls.push("load"));
+    const play = vi
+      .spyOn(HTMLMediaElement.prototype, "play")
+      .mockImplementation(() => {
+        calls.push("play");
+        return Promise.resolve();
+      });
+    const video = { src: "/neitz.mp4", posterPlay: "chapter", title: "Neitz" };
+    const w = mount(VideoEmbed, { props: { video } });
+    try {
+      expect(calls).toEqual([]);
+      await w.get("button").trigger("click");
+      const player = w.get("video").element;
+      expect(calls).toEqual(["load", "play"]);
+      await w.setProps({ video: { ...video, title: "Maureen and Jay Neitz" } });
+      expect(w.get("video").element).toBe(player);
+      expect(calls).toEqual(["load", "play"]);
+    } finally {
+      w.unmount();
+      load.mockRestore();
+      play.mockRestore();
+    }
   });
   it("shows one corner play control on a clean poster and keeps keyboard playback", async () => {
     const w = mount(VideoEmbed, {
