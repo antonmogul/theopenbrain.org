@@ -102,6 +102,10 @@ export const RAIL_BOXES_BY_SLUG = Object.freeze({
   ]),
 });
 
+// Retina already opts its boxes into rails in the CMS. On phones their
+// cover is the first swipe page, rather than a block above the track.
+export const SWIPE_LANDING_CHAPTERS = Object.freeze(["the-retina"]);
+
 /** The pinned track needs this much screen height: under it the track
  *  would be a few lines tall, and the box runs down the page. */
 export const RAIL_MIN_HEIGHT_QUERY = "(min-height: 560px)";
@@ -540,6 +544,12 @@ export function railLandingY(el, win = globalThis.window) {
  * itself). Returns whether it moved a track.
  */
 export function revealInRail(el) {
+  // A box-name jump returns to its phone landing, even after exploring.
+  if (el?.matches?.('[data-box-card="landing"]')) {
+    const track = el.querySelector("[data-rail-scroller]");
+    if (track) track.scrollLeft = 0;
+    return !!track;
+  }
   const scroller = railOf(el);
   if (!scroller || scroller.getAttribute("data-rail-pinned") === "1")
     return false;

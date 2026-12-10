@@ -432,6 +432,7 @@
       "art": null,
       "rail": true,
       "box_card": {
+        "phoneHint": "For this test, hold your phone at arm’s length in landscape.",
         "image": {
           "alt": "Perimetry showing the blind spot in each eye",
           "fit": "contain",
@@ -511,6 +512,7 @@
       "art": null,
       "rail": true,
       "box_card": {
+        "darken": false,
         "image": {
           "alt": "Ishihara-style colour-blindness plates (illustration, not a diagnostic test)",
           "fit": "contain",

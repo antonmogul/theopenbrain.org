@@ -111,6 +111,27 @@ export const Static = {
   render: still("100%"),
 };
 
+/** Retina phone landing: plates retain their authored colours. */
+export const RetinaLanding = {
+  args: {
+    variant: "landing",
+    progress: null,
+    darken: false,
+    title: "Colour vision",
+    excerpt: "",
+    picture: {
+      src: "/publicAssets/images/the-retina/boxes/ishihara-style-plates.svg",
+      alt: "Colour vision test plates",
+      fit: "contain",
+    },
+  },
+  render: (args) => ({
+    components: { BoxTitleCard },
+    setup: () => ({ args }),
+    template: `<div style="width:min(390px,100%);height:567px;container-type:size"><BoxTitleCard v-bind="args" /></div>`,
+  }),
+};
+
 /** A phone's swipe track: the picture, the title and Skip, above the
  *  pages. */
 export const Phone = {

@@ -30,6 +30,10 @@ export function normalizeBoxCard(value) {
     }));
   return {
     ...(typeof value.enabled === "boolean" ? { enabled: value.enabled } : {}),
+    ...(typeof value.darken === "boolean" ? { darken: value.darken } : {}),
+    ...(typeof value.phoneHint === "string"
+      ? { phoneHint: value.phoneHint.slice(0, 300) }
+      : {}),
     ...(image ? { image } : {}),
     ...(layers.length ? { layers } : {}),
     ...(typeof value.quote === "string"
