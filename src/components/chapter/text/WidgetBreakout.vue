@@ -53,6 +53,7 @@ import {
   WIDGET_PART,
   WIDGET_SELECT,
   WIDGET_FIT_CONTENT,
+  WIDGET_PHONE_FIT,
 } from "@/widgets/uploaded/widgetHost";
 import { useMediaQuery } from "@/composables/useMediaQuery";
 import { READER_NARROW_QUERY } from "@/helper/readerLayout";
@@ -111,6 +112,10 @@ const fullScreen = computed(() => kind.value === "inline");
 const widgetStage = ref(null);
 const stageHeight = ref(0);
 provide(WIDGET_FIT, stageHeight);
+provide(
+  WIDGET_PHONE_FIT,
+  computed(() => props.placement?.phoneFit || "")
+);
 provide(
   WIDGET_FIT_CONTENT,
   computed(() => props.railPart)

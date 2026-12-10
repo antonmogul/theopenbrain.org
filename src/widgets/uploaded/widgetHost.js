@@ -489,6 +489,8 @@ export function initialSelectOf(record) {
 }
 /** Fit nested controls as well as the document in a horizontal rail. */
 export const WIDGET_FIT_CONTENT = Symbol("widgetFitContent");
+// Placement opt-in: keep a phone's actual width and native scroll behaviour.
+export const WIDGET_PHONE_FIT = Symbol("widgetPhoneFit");
 
 /**
  * Checks we can make from the file alone (the Studio adds the ones that

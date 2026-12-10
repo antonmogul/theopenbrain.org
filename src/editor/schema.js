@@ -234,6 +234,7 @@ export const WIDGET_ATTRS = [
   "placementId",
   "route",
   "fullScreen",
+  "phoneFit",
   "narrowKind",
   "fallbackWidgetId",
   "launchCard",
