@@ -92,6 +92,7 @@ export function extractChapter1Meta(blocks) {
         credit: block.credit || "",
         route: block.route || "",
         ...(block.part ? { part: block.part } : {}),
+        ...(block.phoneFit === "native" ? { phoneFit: "native" } : {}),
         ...(block.railPart === true ? { railPart: true } : {}),
         ...(block.narrowKind ? { narrowKind: block.narrowKind } : {}),
         ...(block.fallbackWidgetId

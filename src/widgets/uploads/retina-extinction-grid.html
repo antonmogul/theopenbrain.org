@@ -50,6 +50,21 @@
 <style>
 @media (prefers-reduced-motion: reduce) { #panel { transition: none; } }
 </style>
+
+<!-- Open Brain book (OPENBRAIN-209): phone controls and artwork space; desktop unchanged. -->
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  if (!matchMedia('(max-width: 470px) and (max-device-width: 767px)').matches) return;
+  function defaults() {
+    document.getElementById('scale').value = '0.8';
+    document.getElementById('dot').value = '1.10';
+    document.getElementById('scale').dispatchEvent(new Event('input'));
+  }
+  defaults();
+  document.getElementById('reset').addEventListener('click', defaults);
+});
+</script>
+<!-- End OPENBRAIN-209 -->
 </head>
 <body>
 <canvas id="c" role="img" aria-label="Diagonal grid of grey lines with a small dot at every intersection. Dots away from where you look seem to vanish."></canvas>
