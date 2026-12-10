@@ -154,7 +154,7 @@
                 <IllustrationInline
                   v-if="inlineFigureFor(paragraph)"
                   :key="'inline' + paragraph.id"
-                  :animation-id="paragraph.animation.id"
+                  :animation-id="inlineFigureFor(paragraph)"
                 />
               </template>
               <!-- Interactive widget placed in the prose (OPENBRAIN-21).
@@ -213,7 +213,7 @@
               <IllustrationInline
                 v-if="!rail && !paragraph.explore && inlineFigureFor(paragraph)"
                 :key="'inline' + paragraph.id"
-                :animation-id="paragraph.animation.id"
+                :animation-id="inlineFigureFor(paragraph)"
               />
               <InlineImages
                 :paragraph="paragraph"

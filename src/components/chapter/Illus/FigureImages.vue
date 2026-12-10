@@ -123,7 +123,14 @@ const loopSrc = (img) => {
 const fileLoop = (img) => (img?.loop && !reducedMotion.value ? img.loop : null);
 // Autoplay needs `muted` as the attribute too (iOS Safari reads the
 // attribute, not Vue's property), and play() once the sources are in.
-const primeLoop = primeInlineLoop;
+async function primeLoop(el) {
+  if (!el) return;
+  const started = await primeInlineLoop(el);
+  // iOS can refuse autoplay (for example in Low Power Mode). Leave a
+  // native Play control instead of an apparently broken still. Retry once
+  // the media is ready; an early play can race source selection in Safari.
+  el.controls = !started;
+}
 
 /*
  * The chapter-colour wash (OPENBRAIN-80, helper/figureTint.js): a second
@@ -586,6 +593,7 @@ onBeforeUnmount(() => {
         class="figimg-player"
         :video="{
           youtubeId: first.youtube,
+          src: first.video,
           title: altFor(first),
           poster: first.src,
           posterPlay: first.posterPlay,
@@ -622,6 +630,8 @@ onBeforeUnmount(() => {
         disablepictureinpicture
         disableremoteplayback
         preload="auto"
+        @loadeddata="primeLoop($event.target)"
+        @play="$event.target.controls = false"
       >
         <source
           v-if="fileLoop(first).webm"
@@ -741,7 +751,7 @@ onBeforeUnmount(() => {
         <span class="figimg-tile-n" aria-hidden="true">{{
           tileNumber(i)
         }}</span>
-        <PlayMark v-if="img.youtube" class="figimg-tile-video" />
+        <PlayMark v-if="img.youtube || img.video" class="figimg-tile-video" />
       </button>
     </div>
 
@@ -760,6 +770,7 @@ onBeforeUnmount(() => {
             class="figimg-player"
             :video="{
               youtubeId: current.youtube,
+              src: current.video,
               title: altFor(current),
               poster: current.src,
               posterPlay: current.posterPlay,
@@ -793,6 +804,8 @@ onBeforeUnmount(() => {
             disablepictureinpicture
             disableremoteplayback
             preload="auto"
+            @loadeddata="primeLoop($event.target)"
+            @play="$event.target.controls = false"
           >
             <source
               v-if="fileLoop(current).webm"
@@ -924,7 +937,10 @@ onBeforeUnmount(() => {
             loading="lazy"
             draggable="false"
           />
-          <PlayMark v-if="img.youtube" class="figimg-thumbnail-video" />
+          <PlayMark
+            v-if="img.youtube || img.video"
+            class="figimg-thumbnail-video"
+          />
         </button>
       </div>
 

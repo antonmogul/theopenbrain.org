@@ -72,6 +72,28 @@ describe("FigureImages", () => {
     expect(wrapper.findAll(".ve-play")).toHaveLength(1);
   });
 
+  it("plays a local interview inline only after its poster is pressed", async () => {
+    wrapper = mount(FigureImages, {
+      props: {
+        images: [
+          {
+            src: "/neitz.webp",
+            video: "/neitz.mp4",
+            play: "player",
+            posterPlay: "chapter",
+            alt: "Maureen and Jay Neitz",
+          },
+        ],
+      },
+    });
+    expect(wrapper.find("video").exists()).toBe(false);
+    await wrapper.get("button.ve-poster").trigger("click");
+    const video = wrapper.get("video");
+    expect(video.get("source").attributes("src")).toBe("/neitz.mp4");
+    expect(video.attributes()).toHaveProperty("playsinline");
+    expect(video.element.controls).toBe(true);
+  });
+
   it("crops a thumbnail and a poster around the image's focal point (OPENBRAIN-87)", async () => {
     const video = {
       src: "/brenda.webp",

@@ -72,7 +72,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="sp">
+  <div class="sp" :class="{ 'sp--numbered': numbered }">
     <h4 v-if="!numbered" class="sp-title">{{ content.title }}</h4>
     <div class="sp-halves" aria-hidden="true">
       <div class="sp-left">
@@ -254,6 +254,24 @@ onBeforeUnmount(() => {
   }
   .sp-info {
     font-size: 0.8125rem;
+  }
+}
+/* On phones the host supplies the title row. Give that unused title space
+   and the oversized caption band back to both pictures, on one screen. */
+@media (max-width: 1023px) {
+  .sp {
+    --sp-caption-h: 5rem;
+  }
+  .sp--numbered .sp-halves {
+    padding-top: 0;
+  }
+  .sp-stage-left {
+    padding: 0;
+  }
+  .sp-stage-right {
+    width: calc(100% - 0.5rem);
+    height: calc(100% - 0.5rem);
+    margin: 0.25rem;
   }
 }
 </style>

@@ -794,7 +794,7 @@ onBeforeUnmount(() => {
                 <IllustrationInline
                   v-if="inlineFigureFor(paragraph)"
                   :key="'inline' + paragraph.id"
-                  :animation-id="paragraph.animation.id"
+                  :animation-id="inlineFigureFor(paragraph)"
                 />
               </span>
             </template>

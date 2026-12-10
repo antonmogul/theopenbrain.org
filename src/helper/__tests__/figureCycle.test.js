@@ -10,6 +10,29 @@ import {
 } from "../figureCycle";
 
 describe("figureImages", () => {
+  it("accepts local player files, excluding them from still-image zoom", () => {
+    const images = figureImages({
+      images: [
+        {
+          src: "/poster.webp",
+          video: "/publicAssets/videos/neitz.mp4",
+          posterPlay: "chapter",
+          loop: { mp4: "/other.mp4" },
+        },
+      ],
+    });
+    expect(images[0]).toMatchObject({
+      video: "/publicAssets/videos/neitz.mp4",
+      play: "player",
+      posterPlay: "chapter",
+    });
+    expect(images[0].loop).toBeUndefined();
+    expect(figureIsStills(images)).toBe(false);
+    for (const video of ["//other.test/film.mp4", "javascript:alert(1)"])
+      expect(
+        figureImages({ images: [{ src: "/poster.webp", video }] })[0].video
+      ).toBeUndefined();
+  });
   it("normalises objects and bare strings, dropping entries without a src", () => {
     expect(
       figureImages({

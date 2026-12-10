@@ -218,7 +218,7 @@ describe("OpenerHero with a head cover", () => {
     await flushPromises();
     expect(w.attributes("data-reactive-cover")).toBe("ready");
     expect(w.find(".opener-hero__cover").attributes("style")).toContain(
-      "background-image: none"
+      "--hero-image: none"
     );
     const arrow = w.find(".opener-hero__arrow");
     expect(arrow.classes()).toContain("opener-hero__arrow--ink");
