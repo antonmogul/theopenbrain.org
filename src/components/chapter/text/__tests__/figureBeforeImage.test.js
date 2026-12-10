@@ -17,7 +17,9 @@ describe("inline figure before inline image", () => {
   it.each(PLACES)("%s: %s", (file, row) => {
     const source = readFileSync(`src/components/chapter/text/${file}`, "utf8");
     const template = source.slice(0, source.indexOf("<script"));
-    const figure = template.lastIndexOf(`:animation-id="${row}.animation.id"`);
+    const figure = template.lastIndexOf(
+      `:animation-id="inlineFigureFor(${row})"`
+    );
     const image = template.search(
       new RegExp(`<InlineImages\\s+:paragraph="${row}"`)
     );

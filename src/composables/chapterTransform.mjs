@@ -253,6 +253,11 @@ export function figureFor(p) {
     name: p.animation_key.replace(/^animation/, ""),
     id: p.animation_key,
     title: p.animation_title || "",
+    // Inline placement is independent of the desktop trigger and its hold.
+    ...(typeof flags.inlineAfter === "string" && flags.inlineAfter.trim()
+      ? { inlineAfter: flags.inlineAfter.trim() }
+      : {}),
+    ...(flags.inlineHidden === true ? { inlineHidden: true } : {}),
     // Transition figures: the flag round-trips via animationFlags; the
     // legacy 'scroll' trigger value is kept as back-compat for rows seeded
     // before the flags existed.

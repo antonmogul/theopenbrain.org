@@ -1,5 +1,5 @@
-import { describe, it, expect, afterEach, beforeEach } from "vitest";
-import { mount } from "@vue/test-utils";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
+import { mount, flushPromises } from "@vue/test-utils";
 import FigureImages from "../FigureImages.vue";
 
 /* OPENBRAIN-201: a figure can loop a short film of our own in place of its
@@ -30,6 +30,7 @@ describe("FigureImages: a figure's own loop", () => {
     document.documentElement.removeAttribute("data-reduce-motion");
   });
   afterEach(() => {
+    vi.restoreAllMocks();
     wrapper?.unmount();
     wrapper = null;
     document.body.innerHTML = "";
@@ -68,6 +69,21 @@ describe("FigureImages: a figure's own loop", () => {
     mountOne();
     expect(wrapper.find("video").exists()).toBe(false);
     expect(wrapper.find("img.figimg-img").attributes("src")).toBe(PLATO.src);
+  });
+
+  it("offers native Play when autoplay is refused, then retries when media is ready", async () => {
+    const play = vi
+      .spyOn(HTMLMediaElement.prototype, "play")
+      .mockRejectedValueOnce(new Error("NotAllowedError"))
+      .mockResolvedValue(undefined);
+    mountOne();
+    await flushPromises();
+    const video = wrapper.get("video");
+    expect(video.element.controls).toBe(true);
+    await video.trigger("loadeddata");
+    await flushPromises();
+    expect(play).toHaveBeenCalledTimes(2);
+    expect(video.element.controls).toBe(false);
   });
 
   it("is the same film inline in the text column", () => {

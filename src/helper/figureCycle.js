@@ -46,11 +46,18 @@ export function figureImages(animation) {
         const start = Number(item.start);
         if (Number.isFinite(start) && start > 0) out.start = Math.floor(start);
       }
+      // A locally hosted interview uses the same click-to-play shell.
+      if (!out.youtube && sameOrigin(item.video)) {
+        out.video = item.video;
+        out.play = "player";
+        if (["corner", "chapter"].includes(item.posterPlay))
+          out.posterPlay = item.posterPlay;
+      }
       // Or loop a short silent film of our own in place of the still, with
       // `src` as its poster and as the still under reduced motion (Maura,
       // 18 Nov: Plato and Aristotle; scripts/figures/encode-figure-loop.sh).
       const loop = figureLoop(item.loop);
-      if (loop && !out.youtube) out.loop = loop;
+      if (loop && !out.youtube && !out.video) out.loop = loop;
       // A picture that is already a duotone (the designers' posters) stays
       // out of its figure's chapter-colour wash (OPENBRAIN-80).
       if (item.tint === false) out.tint = false;
@@ -153,7 +160,7 @@ export function figureIsStills(images) {
   return (
     Array.isArray(images) &&
     images.length > 0 &&
-    images.every((image) => !image.youtube && !image.loop)
+    images.every((image) => !image.youtube && !image.video && !image.loop)
   );
 }
 
