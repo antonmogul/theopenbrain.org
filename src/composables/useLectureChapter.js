@@ -41,6 +41,17 @@ export async function fetchChapterRows(slug) {
         `animations?id=in.(${quoted(figureIds)})&select=id,animation_key,title,media_type,image_file_url,config`
       )
     : [];
+  const states = figureIds.length
+    ? await apiRequest(
+        `animation_states?animation_id=in.(${quoted(figureIds)})&is_highlight_state=eq.false&select=animation_id,state_label,state_description,order_index&order=order_index.asc`
+      )
+    : [];
+  for (const row of animations || []) {
+    const labels = (states || [])
+      .filter((s) => s.animation_id === row.id)
+      .map((s) => s.state_description || s.state_label);
+    if (labels.length) row.states = labels;
+  }
   return {
     module,
     sections: sections || [],

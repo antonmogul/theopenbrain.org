@@ -19,6 +19,7 @@ import PhonesSlide from "./PhonesSlide.vue";
 import DevicesSlide from "./DevicesSlide.vue";
 import QuoteSlide from "./QuoteSlide.vue";
 import ImageSlide from "./ImageSlide.vue";
+import WidgetSlide from "./WidgetSlide.vue";
 import { normalizeSlide } from "@/data/decks/validate.js";
 
 export const SLIDE_LAYOUTS = {
@@ -40,6 +41,7 @@ export const SLIDE_LAYOUTS = {
   quote: QuoteSlide,
   // Lectures (OPENBRAIN-58): a figure from the book, or a teacher's own slide.
   image: ImageSlide,
+  widget: WidgetSlide,
 };
 
 /** Deck data entries → DeckStage slides. Throws on an unknown layout. */

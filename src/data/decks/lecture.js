@@ -23,6 +23,8 @@
  */
 import { imageUrl } from "@/editor/media.mjs";
 import { newSlideId } from "./validate.js";
+import { isSlideWidget } from "./widget.js";
+import { initialSelectOf } from "@/widgets/uploaded/widgetHost";
 
 // What fits a text slide at its design size (TextSlide.vue: a 40px lead and
 // 32px paragraphs in an 1100px column). Past this the slide overflows, so
@@ -205,7 +207,11 @@ function stillOf(record) {
 function figureItem(paragraph, record, widgetThumbs) {
   const config = isObject(record.config) ? record.config : {};
   const still = stillOf(record);
-  const widgetId = text(config.widgetId);
+  const widgetId =
+    text(config.widgetId) ||
+    (text(record.animation_key).startsWith("widget-upload:")
+      ? record.animation_key.replace(/^widget-upload:/, "upload:")
+      : "");
   const kind =
     record.media_type === "widget" || (widgetId && !still.src)
       ? "widget"
@@ -220,6 +226,9 @@ function figureItem(paragraph, record, widgetThumbs) {
     key: `${paragraph.id}#figure`,
     kind: "figure",
     media: kind,
+    ...(isSlideWidget(widgetId)
+      ? { widgetId, select: initialSelectOf({ ...config, ...record }) }
+      : {}),
     paragraphId: paragraph.id,
     title: text(record.title) || "Figure",
     eyebrow: Number.isFinite(number) && number > 0 ? `Figure ${number}` : "",
@@ -250,6 +259,9 @@ function blockItem(paragraph, block, index, widgetThumbs) {
     return {
       ...base,
       media: "widget",
+      ...(isSlideWidget(block.widgetId)
+        ? { widgetId: block.widgetId, select: initialSelectOf(block) }
+        : {}),
       title: text(block.title) || "Interactive figure",
       caption: text(block.blurb),
       credit: "",
@@ -450,17 +462,20 @@ export function slidesFromOutline(
           title: clip(item.title, TITLE_MAX),
           caption: clip(item.caption, CAPTION_MAX),
           credit: clip(item.credit, 60),
-          image: {
+          [item.widgetId ? "still" : "image"]: {
             src: item.image.src,
             alt: item.image.alt,
             placeholder: item.placeholder,
           },
+          ...(item.widgetId
+            ? { widgetId: item.widgetId, select: item.select }
+            : {}),
         };
         entries.push({
           id: nextId(),
           label: clip(item.title, LABEL_MAX),
           ...(item.caption ? { notes: clip(item.caption, NOTES_MAX) } : {}),
-          layout: "image",
+          layout: item.widgetId ? "widget" : "image",
           props,
           source: source(item.paragraphId),
         });

@@ -20,12 +20,14 @@ defineProps({
 <template>
   <DeckSlide tone="dark" class="image-slide" :class="{ 'is-full': full }">
     <div class="image-slide__image">
-      <DeckImage
-        :src="image.src"
-        :alt="image.alt || title"
-        :placeholder="image.placeholder || 'Image'"
-        fit="contain"
-      />
+      <slot>
+        <DeckImage
+          :src="image.src"
+          :alt="image.alt || title"
+          :placeholder="image.placeholder || 'Image'"
+          fit="contain"
+        />
+      </slot>
     </div>
     <div v-if="!full" class="image-slide__copy">
       <span class="deck-eyebrow image-slide__eyebrow">{{ eyebrow }}</span>

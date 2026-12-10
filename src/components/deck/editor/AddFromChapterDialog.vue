@@ -92,7 +92,11 @@ const KIND_LABEL = {
   video: "Video",
 };
 const kindOf = (item) =>
-  item.kind === "text" ? "Text" : KIND_LABEL[item.media] || "Figure";
+  item.widgetId
+    ? "Interactive figure (live)"
+    : item.kind === "text"
+      ? "Text"
+      : KIND_LABEL[item.media] || "Figure";
 
 const entries = computed(() =>
   outline.value && picked.value.size

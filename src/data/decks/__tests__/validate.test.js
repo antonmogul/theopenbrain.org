@@ -793,7 +793,7 @@ describe("bundled decks, starters and the gallery", () => {
       "funding",
     ]);
     const [layouts, templates, funding] = GALLERY;
-    expect(layouts.entries).toHaveLength(17);
+    expect(layouts.entries).toHaveLength(18);
     expect(layouts.groups.map((g) => g.label)).toEqual([
       "Funding",
       "Templates",

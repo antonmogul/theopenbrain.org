@@ -679,6 +679,38 @@ describe("problems", () => {
 });
 
 describe("publishing", () => {
+  it.each(["draft", "missing"])(
+    "warns about %s uploads without blocking publication",
+    async (status) => {
+      row.slides = [
+        {
+          id: "widget",
+          label: "Widget",
+          layout: "widget",
+          props: { widgetId: "upload:demo", title: "Demo" },
+        },
+      ];
+      authedRequest.mockImplementation(async (url, options) =>
+        url.startsWith("widget_uploads?")
+          ? status === "draft"
+            ? [{ slug: "demo", status }]
+            : []
+          : server(url, options)
+      );
+      const ed = await editor();
+      await flushPromises();
+      expect(ed.problems.value).toContainEqual(
+        expect.objectContaining({
+          slideId: "widget",
+          level: "warn",
+          code: "W_WIDGET",
+        })
+      );
+      expect(ed.errorCount.value).toBe(0);
+      await ed.publish();
+      expect(row.status).toBe("published");
+    }
+  );
   it("saves, then publishes the version it saved", async () => {
     const ed = await editor();
     ed.update("label", "Opening");

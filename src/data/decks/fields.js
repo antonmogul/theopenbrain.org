@@ -710,6 +710,30 @@ export const LAYOUT_SCHEMAS = {
 
   // Lectures (OPENBRAIN-58). "Add from chapter" makes one per figure, and
   // "Upload slide" one per picture with `full` on.
+  widget: {
+    label: "Interactive figure (live)",
+    group: "Templates",
+    tone: "dark",
+    description:
+      "An uploaded widget that runs when presented; a still in previews and print.",
+    fields: {
+      widgetId: text("Uploaded widget ID", {
+        required: true,
+        default: "upload:choose-widget",
+        hint: "upload: followed by the upload's slug",
+      }),
+      full: bool("Fill the slide"),
+      eyebrow: eyebrow(),
+      title: title(60),
+      caption: longtext("Legend", { semantic: "caption", maxChars: 320 }),
+      credit: text("Credit", { semantic: "credit", maxChars: 60 }),
+      select: text("Starting part", {
+        hint: "The part's slug, as in the chapter",
+      }),
+      still: image("Fallback picture", { semantic: "image" }),
+    },
+  },
+
   image: {
     label: "Image",
     group: "Templates",
