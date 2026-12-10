@@ -290,9 +290,12 @@ function onClick() {
 
 /* ---- Phone: the scrubber -------------------------------------------- */
 
-function onScrubJump(index, how) {
+async function onScrubJump(index, how) {
   scrubOpen.value = false;
-  jump(index, how);
+  // Unmount the sheet and release its scroll lock before landing. Moving
+  // through thousands of pixels on release feels like a fling on a phone.
+  await nextTick();
+  jump(index, { ...how, instant: true });
 }
 
 async function closeScrubber() {
@@ -351,12 +354,12 @@ function onHover(hit) {
   }
 }
 
-function jump(index, { pointer = false } = {}) {
+function jump(index, { pointer = false, instant = false } = {}) {
   if (index < 0 || index >= total.value) return;
   holdValue();
   // The host moves focus to the item, so a keyboard jump folds the dock
   // (focusout); a mouse still over it keeps it open.
-  emit("jump", index, { pointer });
+  emit("jump", index, { pointer, ...(instant ? { instant } : {}) });
   // On touch the dock is in the way of the page it just moved.
   if (touchUI.value && !keyboardInside.value) collapse();
 }
@@ -727,7 +730,8 @@ onBeforeUnmount(() => {
     position: absolute;
     left: 0;
     right: 0;
-    top: 100%;
+    /* Overlap one CSS pixel: adjacent composited edges can round apart. */
+    top: calc(100% - 1px);
     height: 160px;
     background: inherit;
     pointer-events: none;

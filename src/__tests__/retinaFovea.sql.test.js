@@ -1,3 +1,4 @@
+import { beforePhoneReview } from "../../scripts/lib/retina-phone-review.mjs";
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -6,9 +7,8 @@ const sql = readFileSync(
   "supabase/migrations/20261203570000_retina_fovea_box.sql",
   "utf8"
 );
-const html = readFileSync(
-  "src/widgets/uploads/retina-extinction-grid.html",
-  "utf8"
+const html = beforePhoneReview(
+  readFileSync("src/widgets/uploads/retina-extinction-grid.html", "utf8")
 );
 it("publishes the exact author upload", () =>
   expect(sql.split("$widget$")[1]).toBe(html));

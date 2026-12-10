@@ -1,5 +1,18 @@
 # Production SQL: how migrations reach the database
 
+## Pending: Retina phone widget review (OPENBRAIN-209)
+
+| Migration                                         | Status  | Deploy dependency      |
+| ------------------------------------------------- | ------- | ---------------------- |
+| `20261210090100_retina_extinction_grid_phone.sql` | Pending | None; upload HTML only |
+| `20261210090200_retina_photoreceptors_phone.sql`  | Pending | None; upload HTML only |
+| `20261210090300_retina_visual_cycle_phone.sql`    | Pending | None; upload HTML only |
+| `20261210090400_retina_color_vision_phone.sql`    | Pending | None; upload HTML only |
+
+The four upload migrations lock and guard only their reviewed HTML, preserve author metadata and publication state, and replay without a write. Their resulting HTML must equal the committed uploads; `retinaPhoneReview.sql.test.js` executes this contract in isolated PGlite. No public assets are replaced. No production writes were made during development.
+
+`20261210090500_retina_colour_phone_fit.sql` is also **Pending**: deploy the `phoneFit: "native"` host option before applying it. It adds the option to the four Colour vision widget blocks and preserves concurrent box copy edits.
+
 ## Pending — round 10 review replies (OPENBRAIN-81, 82, 83)
 
 | Migration                                   | State                                             | Notes                                                                                                                                                                                                                                                                               |
