@@ -1,5 +1,11 @@
 # Production SQL: how migrations reach the database
 
+## Pending — OPENBRAIN-208 phone content
+
+| Migration                                 | State                                               | Notes                                                                                                                                                                                                                                                                               |
+| ----------------------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261210080100_retina_phone_content.sql` | **Pending; deploy the OPENBRAIN-208 reader first.** | Eight phone-only placements, Retinal circuits hidden inline, the exact fovea legend and Vision Science Research Network name; preserves desktop triggers, figures, prose, creator overrides and breakout sections. Tested with isolated PGlite in `retinaPhoneContent.sql.test.js`. |
+
 ## Pending — round 10 review replies (OPENBRAIN-81, 82, 83)
 
 | Migration                                   | State                                             | Notes                                                                                                                                                                                                                                                                               |
