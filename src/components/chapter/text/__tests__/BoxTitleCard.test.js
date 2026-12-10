@@ -19,6 +19,43 @@ const card = (props = {}) =>
   });
 
 describe("BoxTitleCard", () => {
+  it("offers sideways exploration, skip and a pausable inline loop on a landing", async () => {
+    const w = card({
+      variant: "landing",
+      picture: { ...base.picture, video: "/pupil.mp4" },
+      phoneHint: "Hold at arm’s length.",
+    });
+    expect(w.get("video").attributes()).toMatchObject({
+      loop: "",
+      playsinline: "",
+      "webkit-playsinline": "",
+    });
+    expect(w.get("[data-card-more]").text()).toContain("Explore more →");
+    expect(w.get(".tc-hint").text()).toBe("Hold at arm’s length.");
+    await w.get("[data-card-more]").trigger("click");
+    await w.get("[data-card-skip]").trigger("click");
+    expect(w.emitted("more")).toHaveLength(1);
+    expect(w.emitted("skip")).toHaveLength(1);
+    await w.get(".tc-copy-in > button").trigger("click");
+    expect(w.find("video").exists()).toBe(false);
+    w.unmount();
+  });
+  it("leaves clear covers undarkened and suppresses the loop under reduced motion", async () => {
+    document.documentElement.setAttribute("data-reduce-motion", "1");
+    const w = card({
+      variant: "landing",
+      darken: false,
+      picture: { ...base.picture, video: "/pupil.mp4" },
+    });
+    expect(w.find(".tc-scrim").exists()).toBe(false);
+    expect(w.classes()).toContain("tc--clear");
+    expect(w.find("video").exists()).toBe(false);
+    expect(w.find("[data-card-more]").exists()).toBe(true);
+    await w.setProps({ variant: "pinned" });
+    expect(w.find(".tc-scrim").exists()).toBe(false);
+    w.unmount();
+    document.documentElement.removeAttribute("data-reduce-motion");
+  });
   it("uses layers only when pinned and a flat original on phones or reduced motion", async () => {
     const w = card({
       variant: "pinned",
