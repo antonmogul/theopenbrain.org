@@ -608,12 +608,13 @@ describe("buildWidgetDoc in the full-screen dialog (OPENBRAIN-178)", () => {
     expect(doc).not.toMatch(/<html[^>]*data-ob-fullscreen/);
     expect(doc).not.toContain("--ob-close-clear:");
     expect(doc).not.toContain("__obFull=true");
+    expect(doc).not.toContain("__obEscape=true");
   });
 
-  it("passes Escape on from a full-screen frame only, and only if the widget left it", () => {
+  it("passes Escape from fullscreen or an opted-in slide, only if the widget left it", () => {
     const doc = buildWidgetDoc("<p>hi</p>", { fullScreen: true });
     expect(doc).toContain(
-      'if(window.__obFull)window.addEventListener("keydown",function(e){if(e.key==="Escape"&&!e.defaultPrevented)post({type:"escape"})})'
+      'if(window.__obFull||window.__obEscape)window.addEventListener("keydown",function(e){if(e.key==="Escape"&&!e.defaultPrevented)post({type:"escape"})})'
     );
   });
 });

@@ -16,6 +16,7 @@
  */
 import { ICON_NAMES, LAYOUT_SCHEMAS, ROLE_OPTIONS } from "./fields.js";
 import { summaryFromCounts } from "./text.js";
+import { isSlideWidget } from "./widget.js";
 
 export { summaryFromCounts };
 
@@ -148,6 +149,10 @@ function normalizeFields(fields, obj) {
  */
 export function normalizeSlide(entry) {
   if (!isObject(entry)) return entry;
+  if (entry.layout === "widget" && !isSlideWidget(entry.props?.widgetId))
+    throw new Error(
+      "Interactive slides require upload: followed by a valid upload slug."
+    );
   const schema = LAYOUT_SCHEMAS[entry.layout];
   if (!schema || !Object.hasOwn(LAYOUT_SCHEMAS, entry.layout))
     return deepClone(entry);
@@ -507,6 +512,13 @@ export function validateSlide(
     return out;
   }
   const props = isObject(entry.props) ? entry.props : {};
+  if (entry.layout === "widget" && !isSlideWidget(props.widgetId))
+    push(
+      "error",
+      "E_WIDGET",
+      "props.widgetId",
+      "Use upload: followed by a valid upload slug."
+    );
   checkFields(schema.fields, props, "props", "", push);
 
   const shownAt =
@@ -620,7 +632,7 @@ function defaultFields(fields) {
     switch (d.type) {
       case "text":
       case "longtext":
-        if (d.required) out[key] = d.label;
+        if (d.required) out[key] = d.default ?? d.label;
         break;
       case "enum":
         if (d.default !== undefined || d.required)

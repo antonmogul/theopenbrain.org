@@ -75,8 +75,10 @@ const props = defineProps({
   paneGround: { type: String, default: null },
   /** The frame is the full-screen dialog's: the widget is told so. */
   fullScreen: { type: Boolean, default: false },
+  /** Slides return keyboard focus without entering the widget's fullscreen UI. */
+  escapeToHost: { type: Boolean, default: false },
 });
-const emit = defineEmits(["report"]);
+const emit = defineEmits(["report", "escape"]);
 
 const frame = ref(null);
 const sizing = () => ({
@@ -120,6 +122,7 @@ const doc = computed(() =>
     fitContent: props.fitContent,
     waitForArtwork: props.waitForArtwork,
     fullScreen: props.fullScreen,
+    escapeToHost: props.escapeToHost,
     motionChoice: motionChoice.value,
     paneGround: props.paneGround,
   })
@@ -299,6 +302,7 @@ function onMessage(e) {
     openLink(m.url);
     return;
   } else if (m.type === "escape") {
+    emit("escape");
     // Escape pressed in the full-screen frame: the page never saw it. Hand
     // it on as the key press it was, from the frame (a key press has an
     // element for its target, and listeners read it), so the dialog closes

@@ -164,7 +164,7 @@ const BRIDGE = `(function(){
   // Full screen: Escape pressed inside the frame never reaches the page, so
   // the dialog would not close. Pass it on, unless the widget used it itself
   // (preventDefault) to close something of its own.
-  if(window.__obFull)window.addEventListener("keydown",function(e){if(e.key==="Escape"&&!e.defaultPrevented)post({type:"escape"})});
+  if(window.__obFull||window.__obEscape)window.addEventListener("keydown",function(e){if(e.key==="Escape"&&!e.defaultPrevented)post({type:"escape"})});
   window.addEventListener("message",function(e){var m=e.data;if(!m||!m.__ob)return;
     if(m.type==="fit"){fit(m.maxHeight);report();return}
     if(m.type==="scale"){var sc=Number(m.scale);sc=sc>0&&sc<1?sc:1;var was=hostScale<1;hostScale=sc;window.OB.scale=sc;
@@ -270,6 +270,7 @@ export function buildWidgetDoc(
     part = "",
     waitForArtwork = false,
     fullScreen = false,
+    escapeToHost = false,
     motionChoice = null,
     paneGround = null,
   } = {}
@@ -286,7 +287,7 @@ export function buildWidgetDoc(
   const head =
     `<meta http-equiv="Content-Security-Policy" content="${escapeAttr(CSP)}">` +
     `<style>:root{${vars}}html,body{overflow-x:hidden}${HOST_STYLE}</style>` +
-    `<script>${motionChoice === "on" || motionChoice === "off" ? `window.__obMotion="${motionChoice}";` : ""}${fit ? `window.__obFit=${fit};` : ""}${fullScreen ? "window.__obFull=true;" : ""}${initialExplanation ? "window.__obInitialExplanation=true;" : ""}${SELECT_SLUG.test(select) ? `window.__obSelect="${select}";` : ""}${waitForArtwork ? "window.__obWaitForArtwork=true;" : ""}${fitContent ? "window.__obFitContent=true;" : ""}${BRIDGE}</scr` +
+    `<script>${motionChoice === "on" || motionChoice === "off" ? `window.__obMotion="${motionChoice}";` : ""}${fit ? `window.__obFit=${fit};` : ""}${fullScreen ? "window.__obFull=true;" : ""}${escapeToHost ? "window.__obEscape=true;" : ""}${initialExplanation ? "window.__obInitialExplanation=true;" : ""}${SELECT_SLUG.test(select) ? `window.__obSelect="${select}";` : ""}${waitForArtwork ? "window.__obWaitForArtwork=true;" : ""}${fitContent ? "window.__obFitContent=true;" : ""}${BRIDGE}</scr` +
     `ipt>`;
   let doc = answerMotionQueries(html, motionChoice);
   const attrs =

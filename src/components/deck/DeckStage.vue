@@ -10,7 +10,10 @@
 // bundled copy /deck falls back to, OPENBRAIN-129), so with no notes on any
 // slide there is no Notes button and N does nothing. `editTo` adds an Edit
 // link to the overlay; DeckView passes it to creators only.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
+import WidgetSlide from "./slides/WidgetSlide.vue";
+import ImageSlide from "./slides/ImageSlide.vue";
+import { DECK_WIDGET } from "@/data/decks/widget";
 
 const props = defineProps({
   // [{ id, label, notes?, component, props? }]
@@ -38,6 +41,20 @@ const index = computed(() =>
   Math.min(Math.max(props.modelValue, 0), Math.max(count.value - 1, 0))
 );
 const current = computed(() => props.slides[index.value]);
+const printing = ref(false);
+const beforePrint = () => (printing.value = true);
+const afterPrint = () => (printing.value = false);
+provide(
+  DECK_WIDGET,
+  computed(() => ({
+    active: !printing.value,
+    source: current.value?.source,
+    returnFocus: () => root.value?.focus({ preventScroll: true }),
+  }))
+);
+// Hidden widgets are pictures: leaving destroys the frame, returning starts fresh.
+const inactiveWidget = (slide, i) =>
+  slide.component === WidgetSlide && i !== index.value;
 const hasNotes = computed(() =>
   props.slides.some((s) => typeof s?.notes === "string" && s.notes.trim())
 );
@@ -69,7 +86,7 @@ watch(index, () => {
 });
 
 const INTERACTIVE =
-  "a, button, input, select, textarea, video, [contenteditable]";
+  "a, button, input, select, textarea, video, iframe, [data-deck-interactive], [contenteditable]";
 
 function onKeydown(e) {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -137,11 +154,15 @@ onMounted(() => {
   });
   observer.observe(root.value);
   window.addEventListener("keydown", onKeydown);
+  window.addEventListener("beforeprint", beforePrint);
+  window.addEventListener("afterprint", afterPrint);
   wake();
 });
 onBeforeUnmount(() => {
   observer?.disconnect();
   window.removeEventListener("keydown", onKeydown);
+  window.removeEventListener("beforeprint", beforePrint);
+  window.removeEventListener("afterprint", afterPrint);
   clearTimeout(idleTimer);
 });
 </script>
@@ -151,6 +172,7 @@ onBeforeUnmount(() => {
     ref="root"
     class="deck-stage"
     role="region"
+    tabindex="-1"
     aria-roledescription="slide deck"
     :aria-label="title"
     @pointermove="wake"
@@ -168,12 +190,25 @@ onBeforeUnmount(() => {
         :aria-hidden="i === index ? undefined : 'true'"
         :data-slide="slide.id"
       >
-        <component :is="slide.component" v-bind="slide.props" />
+        <component
+          :is="inactiveWidget(slide, i) ? ImageSlide : slide.component"
+          v-bind="
+            inactiveWidget(slide, i)
+              ? { ...slide.props, image: slide.props.still }
+              : slide.props
+          "
+        />
       </div>
     </div>
 
     <p class="deck-stage__live" aria-live="polite">
       Slide {{ index + 1 }} of {{ count }}: {{ current?.label }}
+    </p>
+    <p
+      v-if="current?.component === WidgetSlide"
+      class="deck-stage__widget-hint"
+    >
+      Esc to return to the slides
     </p>
 
     <div v-if="showNotes && hasNotes && current" class="deck-stage__notes">
@@ -259,6 +294,15 @@ onBeforeUnmount(() => {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+.deck-stage__widget-hint {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  margin: 0;
+  color: rgb(var(--color-mute));
+  font-size: var(--ui-size-12);
+  pointer-events: none;
+}
 
 .deck-stage__overlay {
   position: absolute;
@@ -336,6 +380,7 @@ onBeforeUnmount(() => {
   background: rgb(243 239 230 / 0.2);
 }
 @media (max-width: 640px) {
+  .deck-stage__widget-hint,
   .deck-stage__label,
   .deck-stage__sep,
   .deck-stage__overlay button[title] {
@@ -394,6 +439,9 @@ onBeforeUnmount(() => {
   .deck-stage__notes,
   .deck-stage__live,
   .deck-stage__edit {
+    display: none;
+  }
+  .deck-stage__widget-hint {
     display: none;
   }
 }

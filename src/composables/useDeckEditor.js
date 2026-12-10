@@ -9,6 +9,7 @@ import {
   watch,
 } from "vue";
 import { authedRequest } from "@/services/api/client";
+import { isSlideWidget } from "@/data/decks/widget";
 import {
   SCHEMA_VERSION,
   carryOver,
@@ -167,6 +168,48 @@ export function useDeckEditor(slug) {
   }
 
   // ── problems ─────────────────────────────────────────────────────────────
+  const uploadProblems = shallowRef([]);
+  const uploadSlides = computed(() =>
+    entries.value.filter(
+      (e) => e?.layout === "widget" && isSlideWidget(e.props?.widgetId)
+    )
+  );
+  let uploadCheck = 0;
+  async function checkUploads() {
+    const check = ++uploadCheck;
+    const slides = uploadSlides.value;
+    const slugs = [...new Set(slides.map((e) => e.props.widgetId.slice(7)))];
+    let rows = [];
+    let failed = false;
+    try {
+      if (slugs.length)
+        rows = await authedRequest(
+          `widget_uploads?slug=in.(${slugs.join(",")})&select=slug,status`
+        );
+    } catch {
+      failed = true;
+    }
+    if (check !== uploadCheck) return;
+    const published = new Set(
+      (rows || []).filter((r) => r.status === "published").map((r) => r.slug)
+    );
+    uploadProblems.value = slides
+      .filter((e) => !published.has(e.props.widgetId.slice(7)))
+      .map((e) => ({
+        slideId: e.id,
+        path: "props.widgetId",
+        level: "warn",
+        code: "W_WIDGET",
+        message: failed
+          ? "Could not check this upload's publication status."
+          : "This upload is missing or a draft. The public will see the fallback picture.",
+      }));
+  }
+  watch(
+    () =>
+      uploadSlides.value.map((e) => `${e.id}:${e.props.widgetId}`).join("|"),
+    checkUploads
+  );
   const overflowIds = shallowRef(new Set());
   function setOverflow(id, overflowing) {
     if (overflowIds.value.has(id) === Boolean(overflowing)) return;
@@ -178,6 +221,7 @@ export function useDeckEditor(slug) {
 
   const problems = computed(() => {
     const out = validateDeck(entries.value);
+    out.push(...uploadProblems.value);
     const present = new Set(ids());
     for (const id of overflowIds.value)
       if (present.has(id))
@@ -720,6 +764,7 @@ export function useDeckEditor(slug) {
    */
   async function publish() {
     if (lockedOn.value) throw new Error(DECK_LOCKED_MESSAGE);
+    await checkUploads();
     if (!(await flush())) {
       if (saveState.value === "conflict") return null;
       throw new Error(saveError.value || "Save the deck before publishing.");

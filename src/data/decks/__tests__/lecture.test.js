@@ -276,7 +276,7 @@ describe("slidesFromOutline", () => {
       },
     });
     expect(new Set(entries.map((e) => e.layout))).toEqual(
-      new Set(["section", "text", "image"])
+      new Set(["section", "text", "image", "widget"])
     );
   });
 
