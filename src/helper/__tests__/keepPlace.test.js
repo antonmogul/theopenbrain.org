@@ -151,6 +151,17 @@ describe("keepReadingPlace", () => {
     stop();
   });
 
+  it("keeps the latest phone scroll even before the settling timer fires", () => {
+    const stop = keepReadingPlace();
+    readTo();
+    setWindow({ scrollY: 14000 + 300 - 664 * READING_LINE });
+    window.dispatchEvent(new Event("scroll"));
+    vi.advanceTimersByTime(40);
+    turn(667, 375);
+    expect(partRead()).toBeCloseTo(0.75, 2);
+    stop();
+  });
+
   it("holds the place while the layout settles, then follows the reader again", () => {
     const stop = keepReadingPlace();
     readTo();
