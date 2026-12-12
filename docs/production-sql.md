@@ -1,5 +1,9 @@
 # Production SQL: how migrations reach the database
 
+## OPENBRAIN-75 · Release blocked
+
+`20261212090000_reader_signup.sql` is pending. Replace PENDING-LEGAL with the approved version and link the approved pages before release. Coordinate with the account UI. The trigger requires matching metadata on **every** auth user insert, including imports and invitations. Check those paths before rollout. The age question starts off.
+
 ## Pending — OPENBRAIN-207
 
 | Migration                                   | State       | Notes                                                                                                                                                                       |
