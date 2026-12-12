@@ -38,7 +38,7 @@ export async function fetchChapterRows(slug) {
   ];
   const animations = figureIds.length
     ? await apiRequest(
-        `animations?id=in.(${quoted(figureIds)})&select=id,animation_key,title,media_type,image_file_url,config`
+        `animations?id=in.(${quoted(figureIds)})&select=id,animation_key,title,media_type,image_file_url,description,lottie_file_url,video_file_url,config`
       )
     : [];
   const states = figureIds.length

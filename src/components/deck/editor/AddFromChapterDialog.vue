@@ -115,6 +115,36 @@ const addLabel = computed(() =>
   entries.value.length ? `Add ${plural(entries.value.length, "slide")}` : "Add"
 );
 
+const exporting = ref(false);
+const notice = ref("");
+watch([picked, dividers], () => (notice.value = ""));
+
+async function download() {
+  if (exporting.value || !entries.value.length) return;
+  const chapter = outline.value;
+  const selection = picked.value;
+  const includeDividers = dividers.value;
+  exporting.value = true;
+  notice.value = "";
+  try {
+    const { chapterPowerPoint } = await import("@/data/decks/powerpoint.js");
+    const { pptx, missing } = await chapterPowerPoint(
+      chapter,
+      selection,
+      includeDividers,
+      window.location.origin
+    );
+    await pptx.writeFile({ fileName: chapter.moduleSlug + ".pptx" });
+    if (missing.length)
+      notice.value = `No still available for ${plural(missing.length, "figure")} (${missing[0]}${missing.length > 1 ? "…" : ""}). Open the links in the slides to view them.`;
+  } catch {
+    notice.value =
+      "PowerPoint export failed. Try again with a smaller selection.";
+  } finally {
+    exporting.value = false;
+  }
+}
+
 function add() {
   if (!entries.value.length || overLimit.value) return;
   emit("add", entries.value);
@@ -156,6 +186,11 @@ useDialogFocus(
           <input v-model="dividers" type="checkbox" />
           Start each section with a divider slide
         </label>
+        <p class="afc__summary">
+          PowerPoint uses stills and links to the chapter. Long text and
+          galleries can add slides. If a still is unavailable, only the link and
+          available text are included.
+        </p>
       </div>
 
       <div class="afc__body">
@@ -289,31 +324,50 @@ useDialogFocus(
     </div>
 
     <template #footer>
-      <p v-if="overLimit" class="afc__limit" role="alert">
-        A deck holds {{ MAX_SLIDES }} slides; this one has room for
-        {{ plural(Math.max(room, 0), "more slide") }}.
-      </p>
-      <p v-else class="afc__summary" role="status">
-        {{
-          entries.length
-            ? `${plural(entries.length, "slide")} from ${outline?.moduleTitle || "the chapter"}`
-            : "Nothing picked yet"
-        }}
-      </p>
-      <Button variant="ghost" size="sm" @click="emit('close')">Cancel</Button>
-      <Button
-        variant="solid"
-        size="sm"
-        :disabled="!entries.length || overLimit"
-        data-testid="afc-add"
-        @click="add"
-        >{{ addLabel }}</Button
-      >
+      <div class="afc__actions">
+        <p v-if="notice" role="alert" class="afc__limit">{{ notice }}</p>
+        <p v-else-if="overLimit" class="afc__limit" role="alert">
+          A deck holds {{ MAX_SLIDES }} slides; this one has room for
+          {{ plural(Math.max(room, 0), "more slide") }}.
+        </p>
+        <p v-else class="afc__summary" role="status">
+          {{
+            entries.length
+              ? `${plural(entries.length, "slide")} from ${outline?.moduleTitle || "the chapter"}`
+              : "Nothing picked yet"
+          }}
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="!entries.length || exporting"
+          data-testid="afc-download"
+          @click="download"
+        >
+          {{ exporting ? "Preparing…" : "Download .pptx" }}
+        </Button>
+        <Button variant="ghost" size="sm" @click="emit('close')">Cancel</Button>
+        <Button
+          variant="solid"
+          size="sm"
+          :disabled="!entries.length || overLimit"
+          data-testid="afc-add"
+          @click="add"
+          >{{ addLabel }}</Button
+        >
+      </div>
     </template>
   </BaseModal>
 </template>
 
 <style scoped>
+.afc__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
 .afc {
   display: flex;
   flex-direction: column;
@@ -505,6 +559,9 @@ useDialogFocus(
 }
 
 @media (max-width: 899px) {
+  .afc__actions p {
+    flex-basis: 100%;
+  }
   .afc__body {
     grid-template-columns: minmax(0, 1fr);
   }
