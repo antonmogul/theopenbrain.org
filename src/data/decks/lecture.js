@@ -233,6 +233,11 @@ function figureItem(paragraph, record, widgetThumbs) {
     title: text(record.title) || "Figure",
     eyebrow: Number.isFinite(number) && number > 0 ? `Figure ${number}` : "",
     caption: still.caption,
+    // PowerPoint needs the complete gallery, not just the editor thumbnail.
+    gallery: Array.isArray(config.images) ? config.images : [],
+    legend: text(config.caption) || text(record.description),
+    videoUrl: text(record.video_file_url),
+    lottieUrl: text(record.lottie_file_url),
     credit: text(config.credit) || text(config.source),
     image: { src, alt: still.alt },
     placeholder: KIND_PLACEHOLDER[kind],
@@ -241,7 +246,12 @@ function figureItem(paragraph, record, widgetThumbs) {
 
 function blockItem(paragraph, block, index, widgetThumbs) {
   const key = `${paragraph.id}#block${index}`;
-  const base = { key, kind: "figure", paragraphId: paragraph.id, eyebrow: "" };
+  const base = {
+    key,
+    kind: "figure",
+    paragraphId: paragraph.id,
+    eyebrow: block.figureNumber ? `Figure ${block.figureNumber}` : "",
+  };
   if (block.type === "image")
     return {
       ...base,
