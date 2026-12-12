@@ -31,6 +31,7 @@ const accepted = ref(false);
 const ageConfirmed = ref(false);
 const rules = ref(null);
 const props = defineProps({
+  redirectAfterSignup: { type: Boolean, default: true },
   // Which form to render. Mirrors authStore.authView so parents stay in control.
   view: {
     type: String,
@@ -154,7 +155,7 @@ async function handleRegister() {
   emit("register-success");
   if (data?.session) {
     authStore.closeAuth();
-    router?.push("/student?setup=1");
+    if (props.redirectAfterSignup) router?.push("/student?setup=1");
   }
 }
 

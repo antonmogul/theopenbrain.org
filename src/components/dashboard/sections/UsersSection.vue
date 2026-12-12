@@ -276,6 +276,7 @@ const ROLE_VARIANT = {
           >
             <option
               v-for="opt in roleSelectOptions"
+              :disabled="opt.value === 'professor'"
               :key="opt.value"
               :value="opt.value"
             >
