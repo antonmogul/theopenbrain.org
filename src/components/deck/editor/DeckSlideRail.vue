@@ -31,12 +31,12 @@ const props = defineProps({
   selectedId: { type: String, default: null },
   // { [slideId]: { errors, warnings } }, as counts (or lists).
   problemsById: { type: Object, default: () => ({}) },
-  // Uploaded pictures are on their way to becoming slides.
+  // Uploaded files are on their way to becoming slides.
   uploading: { type: Boolean, default: false },
   // A deck that has been taught (OPENBRAIN-65): the slides can be looked
   // through, not moved, added to or removed.
   readOnly: { type: Boolean, default: false },
-  // Uploading pictures as slides is creators-only for now.
+  // Uploading slides as slides is creators-only for now.
   canUpload: { type: Boolean, default: true },
 });
 const emit = defineEmits([
@@ -49,12 +49,11 @@ const emit = defineEmits([
   "add",
   // Slides made from a chapter of the book (OPENBRAIN-58).
   "fromChapter",
-  // Pictures of the teacher's own slides, one slide each (OPENBRAIN-61).
+  // Images or documents (OPENBRAIN-61).
   "upload",
 ]);
 
-// "Upload slides": pictures (a PNG or JPG export of a slide, say), each
-// becoming a slide that shows it whole.
+// The editor expands documents into one image per page.
 const filePicker = ref(null);
 function onFiles(event) {
   const files = [...(event.target.files || [])];
@@ -485,6 +484,7 @@ onBeforeUnmount(() => observer?.disconnect());
       size="sm"
       block
       :loading="uploading"
+      title="Upload images, PDF or PowerPoint (.pptx) slides"
       data-testid="de-upload-slides"
       @click="filePicker?.click()"
     >
@@ -496,7 +496,7 @@ onBeforeUnmount(() => observer?.disconnect());
       ref="filePicker"
       class="sr-only"
       type="file"
-      accept="image/png,image/jpeg,image/webp"
+      accept=".pdf,.pptx,image/png,image/jpeg,image/webp"
       multiple
       tabindex="-1"
       aria-hidden="true"
