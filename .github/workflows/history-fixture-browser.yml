@@ -53,7 +53,7 @@ jobs:
           harness="$(mktemp -d)"
           npm install --prefix "$harness" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.5.8
           export HISTORY_SQL_HARNESS="$harness/node_modules/@electric-sql/pglite"
-          npx vitest run --pool=forks src/__tests__/quizSingleAttempt.sql.test.js 2>&1 | tee history-fixture-browser-artifacts/quiz-single-attempt-sql.log
+          npx vitest run --pool=forks src/__tests__/quizSingleAttempt.sql.test.js src/__tests__/readerSignup.sql.test.js 2>&1 | tee history-fixture-browser-artifacts/quiz-single-attempt-sql.log
       - name: Exercise the History migration replay and source-repair, trending, decks and storage SQL in an isolated temporary database
         shell: bash
         run: |

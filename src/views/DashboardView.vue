@@ -24,6 +24,7 @@ import MediaSection from "@/components/dashboard/sections/MediaSection.vue";
 import WidgetsSection from "@/components/dashboard/sections/WidgetsSection.vue";
 import { coverForModule } from "@/helper/chapterCover";
 import { importChapter } from "@/services/api/chapterImport";
+import CreatorReaders from "@/components/settings/CreatorReaders.vue";
 import UsersSection from "@/components/dashboard/sections/UsersSection.vue";
 import FeedbackSection from "@/components/dashboard/sections/FeedbackSection.vue";
 import ReviewNotesPanel from "@/components/dashboard/sections/ReviewNotesPanel.vue";
@@ -1204,29 +1205,30 @@ onMounted(() => {
       @delete-question="deleteQuestion"
     />
 
-    <UsersSection
-      v-else-if="activeSection === 'users'"
-      :users="users"
-      :users-loading="usersLoading"
-      :users-error="usersError"
-      :users-filter="usersFilter"
-      :users-filter-options="usersFilterOptions"
-      :users-search="usersSearch"
-      :users-page="usersPage"
-      :users-total-pages="usersTotalPages"
-      :users-total-count="usersTotalCount"
-      :user-role-breakdown="userRoleBreakdown"
-      :role-select-options="roleSelectOptions"
-      :current-user-id="user?.id || null"
-      :notice="usersNotice"
-      v-model:selected-user="selectedUser"
-      @fetch="fetchUsers"
-      @filter="onUsersFilter"
-      @search="onUsersSearch"
-      @select="selectUser"
-      @page="goToUsersPage"
-      @update-role="updateUserRole"
-    />
+    <template v-else-if="activeSection === 'users'">
+      <CreatorReaders v-if="canReadCreatorData" :key="creatorIdentity" />
+      <UsersSection
+        :users="users"
+        :users-loading="usersLoading"
+        :users-error="usersError"
+        :users-filter="usersFilter"
+        :users-filter-options="usersFilterOptions"
+        :users-search="usersSearch"
+        :users-page="usersPage"
+        :users-total-pages="usersTotalPages"
+        :users-total-count="usersTotalCount"
+        :user-role-breakdown="userRoleBreakdown"
+        :role-select-options="roleSelectOptions"
+        :current-user-id="user?.id || null"
+        :notice="usersNotice"
+        v-model:selected-user="selectedUser"
+        @fetch="fetchUsers"
+        @filter="onUsersFilter"
+        @search="onUsersSearch"
+        @select="selectUser"
+        @page="goToUsersPage"
+        @update-role="updateUserRole"
+    /></template>
 
     <AnalyticsSection
       v-else-if="activeSection === 'analytics'"
