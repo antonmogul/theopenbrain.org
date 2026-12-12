@@ -23,6 +23,13 @@ import { useAuthStore } from "@/stores/auth";
 import { useAuth } from "@/composables/useAuth";
 import { MIN_PASSWORD, passwordProblem } from "@/utils/passwordRecovery";
 
+import { useRouter } from "vue-router";
+import { apiRequest } from "@/services/api/client";
+const router = useRouter();
+const name = ref("");
+const accepted = ref(false);
+const ageConfirmed = ref(false);
+const rules = ref(null);
 const props = defineProps({
   // Which form to render. Mirrors authStore.authView so parents stay in control.
   view: {
@@ -56,15 +63,30 @@ const confirmPassword = ref("");
 // watch that previously lived in MenuAuth; NavDrawer reset on submit/close).
 watch(
   () => props.view,
-  () => {
-    email.value = "";
-    password.value = "";
-    confirmPassword.value = "";
-    authStore.clearMessages();
-  }
+  async (view, old, cleanup) => {
+    resetFields();
+    if (old !== undefined) authStore.clearMessages();
+    rules.value = null;
+    if (view !== "register") return;
+    let current = true;
+    cleanup(() => (current = false));
+    try {
+      const [row] = await apiRequest("signup_settings", { cache: "no-store" });
+      if (!row?.policy_version) throw new Error();
+      if (current) rules.value = row;
+    } catch {
+      if (current)
+        authStore.setError(
+          "Couldn’t load account requirements. Reopen this form to retry."
+        );
+    }
+  },
+  { immediate: true }
 );
 
 function resetFields() {
+  name.value = "";
+  accepted.value = ageConfirmed.value = false;
   email.value = "";
   password.value = "";
   confirmPassword.value = "";
@@ -97,8 +119,23 @@ async function handleRegister() {
     authStore.setError(problem);
     return;
   }
+  if (
+    !rules.value ||
+    !name.value.trim() ||
+    !accepted.value ||
+    (rules.value.min_signup_age && !ageConfirmed.value)
+  ) {
+    authStore.setError("Complete the account requirements first.");
+    return;
+  }
   authStore.setLoading(true);
-  const { data, error } = await signUp(email.value, password.value);
+  const { data, error } = await signUp(email.value, password.value, {
+    full_name: name.value.trim(),
+    terms: true,
+    privacy: true,
+    policy_version: rules.value.policy_version,
+    age: rules.value.min_signup_age,
+  });
   authStore.setLoading(false);
   if (error) {
     authStore.setError(
@@ -115,6 +152,10 @@ async function handleRegister() {
   );
   resetFields();
   emit("register-success");
+  if (data?.session) {
+    authStore.closeAuth();
+    router?.push("/student?setup=1");
+  }
 }
 
 async function handleForgot() {
@@ -135,8 +176,98 @@ async function handleForgot() {
 </script>
 
 <template>
+  <div
+    v-if="view === 'register'"
+    :class="variant === 'drawer' ? 'af-drawer' : 'af-panel'"
+  >
+    <!-- Register -->
+    <form class="auth-form" @submit.prevent="handleRegister">
+      <strong>1 of 3 · Account</strong>
+      <input
+        v-model="name"
+        required
+        class="auth-input"
+        autocomplete="name"
+        placeholder="Name"
+        aria-label="Name"
+      />
+      <input
+        v-model="email"
+        class="auth-input"
+        type="email"
+        placeholder="Email"
+        aria-label="Email"
+        autocomplete="email"
+        :disabled="authStore.authLoading"
+      />
+      <input
+        v-model="password"
+        class="auth-input"
+        type="password"
+        :placeholder="`Password (at least ${MIN_PASSWORD} characters)`"
+        aria-label="Password"
+        autocomplete="new-password"
+        :disabled="authStore.authLoading"
+      />
+      <input
+        v-model="confirmPassword"
+        class="auth-input"
+        type="password"
+        placeholder="Confirm password"
+        aria-label="Confirm password"
+        autocomplete="new-password"
+        :disabled="authStore.authLoading"
+      />
+      <label
+        ><input
+          v-model="accepted"
+          type="checkbox"
+          required
+          aria-label="Accept terms and privacy policy"
+        />
+        Accept terms and privacy policy
+        <small v-if="rules?.policy_version === 'PENDING-LEGAL'"
+          >(pending approval)</small
+        ></label
+      >
+      <template v-if="rules?.min_signup_age">
+        <label
+          ><input
+            v-model="ageConfirmed"
+            type="checkbox"
+            required
+            :aria-label="'I am ' + rules.min_signup_age + ' or over'"
+          />
+          I am {{ rules.min_signup_age }} or over</label
+        >
+        <p v-if="!ageConfirmed">
+          If you’re under {{ rules.min_signup_age }}, you can’t create an
+          account.
+        </p>
+      </template>
+      <button
+        class="auth-submit"
+        type="submit"
+        :disabled="!rules || authStore.authLoading"
+      >
+        {{ authStore.authLoading ? "…" : "Create account" }}
+      </button>
+    </form>
+
+    <p v-if="authStore.authError" role="alert">{{ authStore.authError }}</p>
+    <p v-if="authStore.authSuccess" role="status">
+      {{ authStore.authSuccess }}
+    </p>
+    <button
+      v-if="variant === 'panel'"
+      class="af-link"
+      @click="emit('set-view', 'login')"
+    >
+      Sign in
+    </button>
+  </div>
   <!-- DRAWER VARIANT (token-driven, used by NavDrawer) -->
-  <div v-if="variant === 'drawer'" class="af-drawer">
+  <div v-else-if="variant === 'drawer'" class="af-drawer">
     <!-- Login -->
     <form
       v-if="view === 'login'"
@@ -174,48 +305,6 @@ async function handleForgot() {
         @click="emit('set-view', 'forgot')"
       >
         Forgot password?
-      </button>
-    </form>
-
-    <!-- Register -->
-    <form
-      v-else-if="view === 'register'"
-      class="auth-form"
-      @submit.prevent="handleRegister"
-    >
-      <input
-        v-model="email"
-        class="auth-input"
-        type="email"
-        placeholder="Email"
-        aria-label="Email"
-        autocomplete="email"
-        :disabled="authStore.authLoading"
-      />
-      <input
-        v-model="password"
-        class="auth-input"
-        type="password"
-        :placeholder="`Password (at least ${MIN_PASSWORD} characters)`"
-        aria-label="Password"
-        autocomplete="new-password"
-        :disabled="authStore.authLoading"
-      />
-      <input
-        v-model="confirmPassword"
-        class="auth-input"
-        type="password"
-        placeholder="Confirm password"
-        aria-label="Confirm password"
-        autocomplete="new-password"
-        :disabled="authStore.authLoading"
-      />
-      <button
-        class="auth-submit"
-        type="submit"
-        :disabled="authStore.authLoading"
-      >
-        {{ authStore.authLoading ? "…" : "Create account" }}
       </button>
     </form>
 
@@ -260,94 +349,8 @@ async function handleForgot() {
 
   <!-- PANEL VARIANT (Tailwind dark/violet, used by MenuAuth) -->
   <div v-else class="af-panel">
-    <!-- Register -->
-    <section v-if="view === 'register'" class="pb-8">
-      <form @submit.prevent="handleRegister" class="flex flex-col gap-6">
-        <div class="flex flex-col gap-2">
-          <label
-            class="text-small uppercase font-mono text-light"
-            for="af-email-1"
-            >Email</label
-          >
-          <input
-            id="af-email-1"
-            v-model="email"
-            type="email"
-            placeholder="your@email.com"
-            class="auth-input"
-            :disabled="authStore.authLoading"
-          />
-        </div>
-        <div class="flex flex-col gap-2">
-          <label
-            class="text-small uppercase font-mono text-light"
-            for="af-password-1"
-            >Password</label
-          >
-          <input
-            id="af-password-1"
-            v-model="password"
-            type="password"
-            :placeholder="`At least ${MIN_PASSWORD} characters`"
-            class="auth-input"
-            :disabled="authStore.authLoading"
-          />
-        </div>
-        <div class="flex flex-col gap-2">
-          <label
-            class="text-small uppercase font-mono text-light"
-            for="af-confirm-password-1"
-            >Confirm Password</label
-          >
-          <input
-            id="af-confirm-password-1"
-            v-model="confirmPassword"
-            type="password"
-            placeholder="Confirm password"
-            class="auth-input"
-            :disabled="authStore.authLoading"
-          />
-        </div>
-
-        <p
-          v-if="authStore.authError"
-          class="text-small text-red-400"
-          role="alert"
-        >
-          {{ authStore.authError }}
-        </p>
-        <p
-          v-if="authStore.authSuccess"
-          class="text-small text-green-400"
-          role="status"
-        >
-          {{ authStore.authSuccess }}
-        </p>
-
-        <button
-          type="submit"
-          :disabled="authStore.authLoading"
-          class="uppercase bg-white text-black border border-white font-mono px-6 py-2 hover:bg-violet hover:text-white hover:border-violet disabled:opacity-50 disabled:pointer-events-none"
-        >
-          {{ authStore.authLoading ? "Creating account…" : "Create account" }}
-        </button>
-      </form>
-
-      <div class="pt-8 text-base">
-        <p class="text-light">
-          Already have an account?
-          <button
-            @click="emit('set-view', 'login')"
-            class="af-link text-violet hover:underline"
-          >
-            Sign in
-          </button>
-        </p>
-      </div>
-    </section>
-
     <!-- Login -->
-    <section v-else-if="view === 'login'" class="pb-8">
+    <section v-if="view === 'login'" class="pb-8">
       <form @submit.prevent="handleLogin" class="flex flex-col gap-6">
         <div class="flex flex-col gap-2">
           <label
@@ -487,6 +490,10 @@ async function handleForgot() {
 /* ---- Drawer variant (token-driven, copied from NavDrawer) ---- */
 .af-drawer {
   display: contents;
+}
+.auth-form label {
+  font-size: var(--ui-size-14);
+  padding: 6px 0;
 }
 .auth-form {
   display: flex;

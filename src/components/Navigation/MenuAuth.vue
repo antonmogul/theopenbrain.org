@@ -167,7 +167,7 @@ const viewTitle = computed(() => {
 
           <!-- Login / Register / Forgot forms (shared AuthForm) -->
           <AuthForm
-            v-else
+            v-else-if="authStore.activeAuth"
             variant="panel"
             :view="authStore.authView"
             @set-view="authStore.setView"

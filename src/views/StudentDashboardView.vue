@@ -31,6 +31,7 @@ import {
 } from "@/components/dashboard/shared";
 
 // Domain components (functional — kept, only wrapped/restyled)
+import ReaderSetup from "@/components/settings/ReaderSetup.vue";
 import SettingsPanels from "@/components/settings/SettingsPanels.vue";
 import CourseCard from "@/components/student/CourseCard.vue";
 import StudyStats from "@/components/student/StudyStats.vue";
@@ -211,6 +212,11 @@ function formatScore(score, total) {
         subtitle="Pick up where you left off, and see what's due."
       />
 
+      <ReaderSetup
+        v-if="user?.id"
+        :key="user.id"
+        :start="router?.currentRoute?.value?.query?.setup === '1'"
+      />
       <ProgressCard :continue-reading="continueReading" />
       <StudyStats :stats="studentStore.studyStats" />
 
