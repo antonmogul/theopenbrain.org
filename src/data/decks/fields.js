@@ -730,6 +730,10 @@ export const LAYOUT_SCHEMAS = {
       select: text("Starting part", {
         hint: "The part's slug, as in the chapter",
       }),
+      stages: strings("Presenter stages", {
+        hint: "In presentation order. Requires a widget with OB.onStep.",
+        unique: true,
+      }),
       still: image("Fallback picture", { semantic: "image" }),
     },
   },

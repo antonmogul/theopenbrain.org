@@ -29,6 +29,11 @@
  * `escape` message (a sandboxed frame keeps its key presses), which the frame
  * hands to the page so the dialog closes.
  *
+ * In a live slide, OB.onStep((index, name, count) => ...) opts into
+ * presenter navigation. Render the absolute, zero-based stage on every
+ * call, including first paint and reverse entry. Without slide stages
+ * the callback stays silent, so keep the usual scrolling behaviour.
+ *
  * Links (OPENBRAIN-79). The sandbox has no `allow-popups`, so a link in a
  * widget did nothing at all (Stuart, 2 Dec: RetINaBox's "Open in new tab"
  * and "View on GitHub"). The bridge now hands a pressed `<a href="https://…">`
@@ -112,7 +117,7 @@ const BRIDGE = `(function(){
   var post=function(m){try{m.__ob=1;parent.postMessage(m,"*")}catch(e){}};
   var dev=function(){return window.__obMotion==="on"?false:!!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches)};
   var rm=document.documentElement.hasAttribute("data-ob-reduce-motion")||dev();
-  var subs=[],fits=[];
+  var subs=[],fits=[],steps=[],stage=null;
   // A frame the host draws smaller resamples every canvas in it: while it
   // does, report a pixel ratio of at least 2 so a canvas is drawn with
   // pixels to spare (the host sends its scale; see the "scale" message).
@@ -121,6 +126,12 @@ const BRIDGE = `(function(){
   window.OB={reducedMotion:rm,maxHeight:window.__obFit||null,fullScreen:!!window.__obFull,scale:1,
     open:function(url){post({type:"open",url:String(url)})},
     onTheme:function(fn){subs.push(fn);try{fn(window.OB.theme||{reduceMotion:rm})}catch(e){}},
+    onStep:function(fn){
+      if(typeof fn!=="function")return;
+      steps.push(fn);
+      if(stage)fn(stage.index,stage.name,stage.count);
+      else if(steps.length===1)post({type:"steps-ready"});
+    },
     onFit:function(fn){fits.push(fn);try{fn(window.OB.maxHeight)}catch(e){}},
     resize:function(){report()},theme:null};
   function fit(h){var d=document.documentElement;h=h>0?Math.round(h):null;window.OB.maxHeight=h;
@@ -165,7 +176,20 @@ const BRIDGE = `(function(){
   // the dialog would not close. Pass it on, unless the widget used it itself
   // (preventDefault) to close something of its own.
   if(window.__obFull||window.__obEscape)window.addEventListener("keydown",function(e){if(e.key==="Escape"&&!e.defaultPrevented)post({type:"escape"})});
+  // A focused frame owns its keyboard. Leave controls and widget shortcuts alone.
+  window.addEventListener("keydown",function(e){
+    if(!stage||e.defaultPrevented||e.metaKey||e.ctrlKey||e.altKey)return;
+    if(e.target.closest&&e.target.closest("input,select,textarea,button,a,video,[contenteditable],[role=slider]"))return;
+    var delta=["ArrowRight","ArrowDown","PageDown"," "].includes(e.key)?1:
+      ["ArrowLeft","ArrowUp","PageUp"].includes(e.key)?-1:0;
+    if(delta){e.preventDefault();post({type:"navigate",delta:delta})}
+  });
   window.addEventListener("message",function(e){var m=e.data;if(!m||!m.__ob)return;
+    if(m.type==="step"&&e.source===parent&&steps.length){
+      stage=m;
+      steps.forEach(function(fn){try{fn(m.index,m.name,m.count)}catch(err){post({type:"error",message:String(err.message||err)})}});
+      report();return;
+    }
     if(m.type==="fit"){fit(m.maxHeight);report();return}
     if(m.type==="scale"){var sc=Number(m.scale);sc=sc>0&&sc<1?sc:1;var was=hostScale<1;hostScale=sc;window.OB.scale=sc;
       if(was!==(sc<1))window.dispatchEvent(new Event("resize"));return}
