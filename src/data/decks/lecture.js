@@ -21,6 +21,7 @@
  * chapter at that paragraph (save_lecture_note() copies the first three keys
  * onto the note). slideSource() reads it back from any entry, safely.
  */
+import lateral from "@/widgets/figures/lateral-organization/schema.js";
 import { imageUrl } from "@/editor/media.mjs";
 import { newSlideId } from "./validate.js";
 import { isSlideWidget } from "./widget.js";
@@ -221,6 +222,20 @@ function figureItem(paragraph, record, widgetThumbs) {
           ? "image"
           : "lottie";
   const src = still.src || text(widgetThumbs?.[widgetId]);
+  // This split figure has no single file. Each still pairs the left and
+  // right Lotties at the midpoint of the reader's captioned frame range.
+  let gallery = Array.isArray(config.images) ? config.images : [];
+  if (!gallery.length && record.animation_key === lateral.animationKey)
+    gallery = lateral.layers.map((_, i) => ({
+      src: `/publicAssets/images/the-retina/figures/lateral-organization-${i}.jpg`,
+      caption: [
+        text(config.infos?.[i]),
+        text(config.sources?.[i]) || lateral.defaults.sources[i],
+      ]
+        .filter(Boolean)
+        .join(" "),
+      alt: text(config.infos?.[i]) || lateral.defaults.infos[i],
+    }));
   const number = Number(config.figureNumber);
   return {
     key: `${paragraph.id}#figure`,
@@ -234,7 +249,7 @@ function figureItem(paragraph, record, widgetThumbs) {
     eyebrow: Number.isFinite(number) && number > 0 ? `Figure ${number}` : "",
     caption: still.caption,
     // PowerPoint needs the complete gallery, not just the editor thumbnail.
-    gallery: Array.isArray(config.images) ? config.images : [],
+    gallery,
     legend: text(config.caption) || text(record.description),
     videoUrl: text(record.video_file_url),
     lottieUrl: text(record.lottie_file_url),

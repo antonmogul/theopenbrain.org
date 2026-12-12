@@ -17,6 +17,21 @@ async function archive(pptx) {
 }
 
 describe("static chapter downloads", () => {
+  it("pairs the three split Retina views with their respective sources", () => {
+    const { gallery } = outline.sections
+      .flatMap((s) => s.items)
+      .find((i) => i.title === "Lateral organization");
+    expect(gallery).toHaveLength(3);
+    for (const [i, source] of ["Wikipedia", "Webvision", "Wässle"].entries()) {
+      expect(gallery[i].caption).toContain(source);
+      expect(
+        readFileSync("public" + gallery[i].src)
+          .subarray(0, 2)
+          .toString("hex")
+      ).toBe("ffd8");
+    }
+  });
+
   it("embeds a real Retina widget still and links to its paragraph without active content", async () => {
     const { pptx, missing } = await chapterPowerPoint(
       outline,
