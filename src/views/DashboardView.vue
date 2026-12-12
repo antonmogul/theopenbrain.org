@@ -24,6 +24,7 @@ import MediaSection from "@/components/dashboard/sections/MediaSection.vue";
 import WidgetsSection from "@/components/dashboard/sections/WidgetsSection.vue";
 import { coverForModule } from "@/helper/chapterCover";
 import { importChapter } from "@/services/api/chapterImport";
+import ProfessorInvites from "@/components/settings/ProfessorInvites.vue";
 import CreatorReaders from "@/components/settings/CreatorReaders.vue";
 import UsersSection from "@/components/dashboard/sections/UsersSection.vue";
 import FeedbackSection from "@/components/dashboard/sections/FeedbackSection.vue";
@@ -1206,6 +1207,10 @@ onMounted(() => {
     />
 
     <template v-else-if="activeSection === 'users'">
+      <ProfessorInvites
+        v-if="canReadCreatorData"
+        :key="'invites-' + creatorIdentity"
+        @changed="fetchUsers()" />
       <CreatorReaders v-if="canReadCreatorData" :key="creatorIdentity" />
       <UsersSection
         :users="users"

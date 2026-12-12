@@ -3,7 +3,8 @@
 // Adopts DashboardShell (accent=teal), shared SectionHeader/StatGrid/BaseCard/
 // ListRow/EmptyState/LoadingState. Settings nav routes to /settings (canonical).
 // Functional via composables; Progress detail is marked preview (coming soon).
-import { ref, computed, onMounted } from "vue";
+import { apiRequest } from "@/services/api/client";
+import { ref, computed, onMounted, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useAuth } from "@/composables/useAuth";
 import { useStudentCourses } from "@/composables/useStudentCourses";
@@ -42,6 +43,27 @@ import FlashcardDeck from "@/components/flashcard/FlashcardDeck.vue";
 
 const router = useRouter();
 const { user, profile } = useAuth();
+const pendingProfessor = ref(false);
+watch(
+  () => user.value?.id,
+  async (id, old, cleanup) => {
+    pendingProfessor.value = false;
+    if (!id) return;
+    let current = true;
+    cleanup(() => (current = false));
+    try {
+      const rows = await apiRequest(
+        "professor_requests?select=status&status=eq.pending&user_id=eq." +
+          encodeURIComponent(id),
+        { cache: "no-store" }
+      );
+      if (current) pendingProfessor.value = rows.length > 0;
+    } catch {
+      /* Pending status is optional while the migration is staged. */
+    }
+  },
+  { immediate: true }
+);
 const studentStore = useStudentStore();
 const homeRoute = useHomeRoute();
 
@@ -212,6 +234,9 @@ function formatScore(score, total) {
         subtitle="Pick up where you left off, and see what's due."
       />
 
+      <p v-if="pendingProfessor" role="status">
+        Professor request · Waiting for approval
+      </p>
       <ReaderSetup
         v-if="user?.id"
         :key="user.id"

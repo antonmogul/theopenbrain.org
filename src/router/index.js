@@ -14,6 +14,11 @@ import HomeView from "@/views/HomeView.vue";
 
 export const routes = [
   {
+    path: "/join/professor/:token",
+    name: "join-professor",
+    component: () => import("../views/ProfessorJoin.vue"),
+  },
+  {
     path: "/",
     name: "home",
     component: HomeView,
