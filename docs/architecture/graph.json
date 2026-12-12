@@ -1499,7 +1499,6 @@
     "views/ContrastResponseGainView.vue",
     "views/DashboardView.vue",
     "views/DirectionSelectivityView.vue",
-    "views/EditorView.vue",
     "views/EnrollView.vue",
     "views/FlashcardView.vue",
     "views/HomeView.vue",
@@ -1640,11 +1639,6 @@
   ],
   "views/DirectionSelectivityView.vue": [
     "composables/usePyodide.js"
-  ],
-  "views/EditorView.vue": [
-    "components/Editor/TipTapEditor.vue",
-    "composables/useAuth.js",
-    "lib/supabase.js"
   ],
   "views/EnrollView.vue": [
     "composables/useAuth.js",
@@ -1803,11 +1797,6 @@
   "views/__stories__/DirectionSelectivityView.stories.js": [
     "stories/ViewStoryShell.vue",
     "views/DirectionSelectivityView.vue"
-  ],
-  "views/__stories__/EditorView.stories.js": [
-    "stories/ViewStoryShell.vue",
-    "stories/openBrainFixtures.js",
-    "views/EditorView.vue"
   ],
   "views/__stories__/EnrollView.stories.js": [
     "stories/ViewStoryShell.vue",

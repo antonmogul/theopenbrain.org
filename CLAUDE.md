@@ -225,9 +225,9 @@ Routes are defined in `src/router/index.js`. All views except `HomeView` are laz
 **Role-gated routes** (`meta.requiresAuth` + `meta.requiredRole`)
 
 - `/dashboard` — creator dashboard. Only `requiresAuth`, but the guard sends students to `/student` and professors to `/professor`, so it is creator-only in effect. `?section=chapter-wizard` opens the Chapter Wizard (`/dashboard/chapter/new` redirects there); `?section=decks` opens Decks (see Data Architecture).
+- `/dashboard/chapters/:slug` (`chapter-editor`, `ChapterEditorView`) — creator. Opened from Dashboard → Chapters → Edit chapter.
 - `/dashboard/decks/:slug` (`deck-editor`, `DeckEditorView`) — creator. The deck editor, a full page outside `DashboardShell` like the chapter editor.
 - `/dashboard/decks/:slug/present` (`deck-present`) — creator. `DeckView` with `source: 'draft'`: the unpublished working copy, speaker notes included.
-- `/editor` — creator.
 - `/professor` — professor.
 - `/student` — student.
 

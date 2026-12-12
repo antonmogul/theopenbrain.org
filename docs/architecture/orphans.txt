@@ -215,7 +215,6 @@ views/__stories__/ColorVisionView.stories.js
 views/__stories__/ContrastResponseGainView.stories.js
 views/__stories__/DashboardView.stories.js
 views/__stories__/DirectionSelectivityView.stories.js
-views/__stories__/EditorView.stories.js
 views/__stories__/EnrollView.stories.js
 views/__stories__/FlashcardView.stories.js
 views/__stories__/HomeView.stories.js
