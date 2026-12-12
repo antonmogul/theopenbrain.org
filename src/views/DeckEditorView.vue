@@ -60,7 +60,14 @@ import {
 import { useAuth } from "@/composables/useAuth";
 import { formatLectureDate } from "@/composables/useLectureSessions";
 import { LAYOUT_SCHEMAS } from "@/data/decks/fields.js";
-import { cloneEntry, fieldId } from "@/data/decks/validate.js";
+import { slideImages } from "@/data/decks/importSlides.js";
+import {
+  cloneEntry,
+  fieldId,
+  MAX_BYTES,
+  MAX_SLIDES,
+  deckByteLength,
+} from "@/data/decks/validate.js";
 import { slideSource, uploadedSlideEntry } from "@/data/decks/lecture.js";
 import { uploadDeckImage } from "@/services/api/storage";
 import { smartPunctuation } from "@/data/decks/text.js";
@@ -378,27 +385,55 @@ function onAddFromChapter(list) {
       action: undoAction(),
     });
 }
-// "Upload slides" (OPENBRAIN-61, the minimum): each picture becomes a slide
-// that shows it whole, after the selected slide, in the order chosen. A
-// file that can't be uploaded is named and the rest still go in.
+// Commit complete documents only, in picker order, as one undo step.
 const uploadingSlides = ref(false);
+let uploadGeneration = 0;
+watch(
+  () => props.slug,
+  () => uploadGeneration++
+);
+onBeforeUnmount(() => uploadGeneration++);
 async function onUploadSlides(files) {
-  if (uploadingSlides.value || !deck.value?.id) return;
+  if (
+    uploadingSlides.value ||
+    !deck.value?.id ||
+    !canUpload.value ||
+    locked.value
+  )
+    return;
+  const generation = uploadGeneration;
+  const deckId = deck.value.id;
+  const after = selectedId.value;
+  const current = () =>
+    generation === uploadGeneration &&
+    deck.value?.id === deckId &&
+    !locked.value &&
+    canUpload.value;
   uploadingSlides.value = true;
   const made = [];
   const failed = [];
   const taken = [...existingIds.value];
   try {
     for (const file of files) {
+      if (!current()) return;
       try {
-        const { src } = await uploadDeckImage(file, { deckId: deck.value.id });
-        const entry = uploadedSlideEntry({
-          src,
-          name: file.name,
-          existingIds: taken,
-        });
-        taken.push(entry.id);
-        made.push(entry);
+        const batch = [];
+        const room = MAX_SLIDES - entries.value.length - made.length;
+        for await (const { image, notes } of slideImages(file, room)) {
+          if (!current()) return;
+          const { src } = await uploadDeckImage(image, { deckId });
+          const entry = uploadedSlideEntry({
+            src,
+            name: image.name,
+            existingIds: taken,
+          });
+          if (notes) entry.notes = notes;
+          taken.push(entry.id);
+          batch.push(entry);
+        }
+        if (deckByteLength([...entries.value, ...made, ...batch]) > MAX_BYTES)
+          throw new Error("This would exceed the 1 MB deck limit.");
+        made.push(...batch);
       } catch (err) {
         failed.push(`${file.name}: ${err?.message || "couldn't be uploaded"}`);
       }
@@ -406,16 +441,27 @@ async function onUploadSlides(files) {
   } finally {
     uploadingSlides.value = false;
   }
-  const added = made.length
-    ? ed.insertMany(made, { after: selectedId.value })
-    : [];
+  if (!current()) return;
+  if (
+    made.length &&
+    (entries.value.length + made.length > MAX_SLIDES ||
+      deckByteLength([...entries.value, ...made]) > MAX_BYTES ||
+      (after && !existingIds.value.includes(after)))
+  ) {
+    showToast(
+      "The deck changed during upload. Check the slides and try again.",
+      { error: true }
+    );
+    return;
+  }
+  const added = made.length ? ed.insertMany(made, { after }) : [];
   if (failed.length)
     showToast(
       `${added.length ? `${plural(added.length, "slide")} added. ` : ""}Not uploaded: ${failed.join("; ")}`,
       { error: true }
     );
   else if (added.length)
-    showToast(`${plural(added.length, "slide")} added from your pictures.`, {
+    showToast(`${plural(added.length, "slide")} added.`, {
       action: undoAction(),
     });
 }
