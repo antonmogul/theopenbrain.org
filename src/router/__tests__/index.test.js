@@ -15,7 +15,7 @@ const { stubView } = vi.hoisted(() => ({
 
 vi.mock("@/views/HomeView.vue", () => ({ default: stubView }));
 vi.mock("@/views/ChaptersView.vue", () => ({ default: stubView }));
-vi.mock("@/views/EditorView.vue", () => ({ default: stubView }));
+vi.mock("@/views/ChapterEditorView.vue", () => ({ default: stubView }));
 vi.mock("@/views/DashboardView.vue", () => ({ default: stubView }));
 vi.mock("@/views/DeckView.vue", () => ({ default: stubView }));
 vi.mock("@/views/DeckEditorView.vue", () => ({ default: stubView }));
@@ -66,7 +66,9 @@ beforeEach(() => {
 describe("router wiring", () => {
   it("declares the role-gated routes the guard depends on", () => {
     const byName = Object.fromEntries(routes.map((r) => [r.name, r]));
-    expect(byName.editor.meta).toEqual({
+    expect(byName).not.toHaveProperty("editor");
+    expect(routes.some((r) => r.path === "/editor")).toBe(false);
+    expect(byName["chapter-editor"].meta).toEqual({
       requiresAuth: true,
       requiredRole: "creator",
     });
@@ -75,9 +77,9 @@ describe("router wiring", () => {
     expect(byName.dashboard.meta).toEqual({ requiresAuth: true });
   });
 
-  it("bounces /editor to / when there is no session", async () => {
+  it("bounces the chapter editor to / when there is no session", async () => {
     const router = makeRouter();
-    await router.push("/editor");
+    await router.push("/dashboard/chapters/the-retina");
     expect(router.currentRoute.value.path).toBe("/");
     expect(apiRequest).not.toHaveBeenCalled();
   });
@@ -89,14 +91,14 @@ describe("router wiring", () => {
     expect(router.currentRoute.value.path).toBe("/");
   });
 
-  it("fails closed on /editor when the role lookup errors", async () => {
+  it("fails closed on the chapter editor when the role lookup errors", async () => {
     getSessionFromStorage.mockReturnValue(SESSION);
     apiRequest.mockRejectedValue(new Error("API Error 500: boom"));
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     const router = makeRouter();
-    await router.push("/editor");
+    await router.push("/dashboard/chapters/the-retina");
 
     expect(router.currentRoute.value.path).toBe("/chapters");
     expect(router.currentRoute.value.query).toEqual({
@@ -111,13 +113,13 @@ describe("router wiring", () => {
     warn.mockRestore();
   });
 
-  it("fails closed on /editor when the profile row is missing", async () => {
+  it("fails closed on the chapter editor when the profile row is missing", async () => {
     getSessionFromStorage.mockReturnValue(SESSION);
     apiRequest.mockResolvedValue([]);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     const router = makeRouter();
-    await router.push("/editor");
+    await router.push("/dashboard/chapters/the-retina");
 
     expect(router.currentRoute.value.fullPath).toBe(
       "/chapters?auth=role-unavailable"
@@ -125,15 +127,15 @@ describe("router wiring", () => {
     warn.mockRestore();
   });
 
-  it("passes a creator through /editor to Dashboard → Chapters", async () => {
+  it("lets a creator open the chapter editor", async () => {
     getSessionFromStorage.mockReturnValue(SESSION);
     apiRequest.mockResolvedValue([{ role: "creator" }]);
 
     const router = makeRouter();
-    await router.push("/editor");
+    await router.push("/dashboard/chapters/the-retina");
 
     expect(router.currentRoute.value.fullPath).toBe(
-      "/dashboard?section=chapters"
+      "/dashboard/chapters/the-retina"
     );
   });
 });

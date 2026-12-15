@@ -31,8 +31,8 @@ const DASHBOARD = route({
   meta: { requiresAuth: true },
 });
 const EDITOR = route({
-  path: "/editor",
-  name: "editor",
+  path: "/dashboard/chapters/the-retina",
+  name: "chapter-editor",
   meta: { requiresAuth: true, requiredRole: "creator" },
 });
 const PROFESSOR = route({
