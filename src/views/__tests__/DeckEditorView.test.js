@@ -34,6 +34,24 @@ vi.mock("@/services/api/storage", async (original) => ({
   uploadDeckImage: vi.fn(),
 }));
 
+const pptx = vi.hoisted(() => ({
+  load: vi.fn(),
+  slideCount: 2,
+  slideSize: { cx: 1600, cy: 900 },
+  renderSlide(i, canvas) {
+    canvas.toBlob = (cb) => cb(new Blob(["page"], { type: "image/webp" }));
+  },
+  getSlideNotes: (i) => `Speaker ${i + 1}`,
+  destroy: vi.fn(),
+}));
+vi.mock("pptx-browser", () => ({
+  default: class {
+    constructor() {
+      return pptx;
+    }
+  },
+}));
+
 import { apiRequest, authedRequest } from "@/services/api/client";
 import { h, nextTick } from "vue";
 import DeckEditorView from "../DeckEditorView.vue";
@@ -540,6 +558,66 @@ describe("DeckEditorView", () => {
     expect(notice.value.message).toContain("1 slide added.");
     expect(notice.value.message).toContain("bad.png: That file is too large.");
     expect(wrapper.text()).toContain("week 3 recap");
+  });
+
+  it("inserts a PowerPoint in order with notes as one undo step", async () => {
+    serve(decksApi());
+    await mountEditor();
+    const slides = () => wrapper.findAll(".deck-rail__slide");
+    await slides()[1].trigger("click");
+    uploadDeckImage.mockImplementation(async (file) => ({
+      src: `https://test.supabase.co/${file.name}`,
+    }));
+    wrapper
+      .findComponent({ name: "DeckSlideRail" })
+      .vm.$emit("upload", [new File(["x"], "Talk.PPTX")]);
+    await vi.waitFor(() => expect(slides()).toHaveLength(11));
+    expect(slides()[2].text()).toContain("Talk 1");
+    expect(slides()[3].text()).toContain("Talk 2");
+    expect(wrapper.get('textarea[id$="-notes"]').element.value).toBe(
+      "Speaker 1"
+    );
+    expect(pptx.destroy).toHaveBeenCalled();
+    await pressNoticeAction();
+    expect(slides()).toHaveLength(9);
+  });
+
+  it("keeps a failed document out of the deck and continues with the next file", async () => {
+    serve(decksApi());
+    await mountEditor();
+    uploadDeckImage.mockImplementation(async (file) => {
+      if (file.name === "Talk 2.webp") throw new Error("Upload interrupted");
+      return { src: `https://test.supabase.co/${file.name}` };
+    });
+    wrapper
+      .findComponent({ name: "DeckSlideRail" })
+      .vm.$emit("upload", [
+        new File(["x"], "Talk.pptx"),
+        new File(["y"], "Recap.png", { type: "image/png" }),
+      ]);
+    await vi.waitFor(() =>
+      expect(notice.value?.message).toContain("Talk.pptx: Upload interrupted")
+    );
+    expect(wrapper.findAll(".deck-rail__slide")).toHaveLength(10);
+    expect(wrapper.text()).toContain("Recap");
+    expect(wrapper.text()).not.toContain("Talk 1");
+  });
+
+  it("rejects oversized presentations before the first upload", async () => {
+    serve(decksApi());
+    await mountEditor();
+    pptx.slideCount = 92;
+    try {
+      wrapper
+        .findComponent({ name: "DeckSlideRail" })
+        .vm.$emit("upload", [new File(["x"], "Full.pptx")]);
+      await vi.waitFor(() =>
+        expect(notice.value?.message).toContain("Space left: 91")
+      );
+      expect(uploadDeckImage).not.toHaveBeenCalled();
+    } finally {
+      pptx.slideCount = 2;
+    }
   });
 
   // ── OPENBRAIN-65: a deck that has been taught ───────────────────────────
