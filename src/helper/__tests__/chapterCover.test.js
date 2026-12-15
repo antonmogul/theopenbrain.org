@@ -95,7 +95,7 @@ describe("coverForModule", () => {
 describe("reactiveCoverForModule (OPENBRAIN-146)", () => {
   const EYE = {
     kind: "lottie",
-    poster: null,
+    poster: "/publicAssets/animations/covers/images/matisse-phone-poster.webp",
     lottie: "/publicAssets/animations/covers/matisse-eyes.json",
     axis: "x",
     reverse: false,
@@ -154,7 +154,7 @@ describe("reactiveCoverForModule (OPENBRAIN-146)", () => {
         axis: "z",
         reverse: "yes",
       })
-    ).toEqual({ ...EYE, lottie: "/a.json", fit: "meet" });
+    ).toEqual({ ...EYE, poster: null, lottie: "/a.json", fit: "meet" });
   });
 });
 

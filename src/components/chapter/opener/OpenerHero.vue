@@ -68,7 +68,11 @@ const ownGround = computed(
 // cover as it has always been laid out, the second fills the blur's bleed.
 // A head has no picture here, so its own paper fills the bleed.
 const coverStyle = computed(() => ({
-  backgroundImage: ownGround.value
+  "--hero-phone-poster":
+    props.reactive?.poster && !ownGround.value
+      ? `url(${props.reactive.poster})`
+      : undefined,
+  "--hero-image": ownGround.value
     ? "none"
     : `url(${props.cover}), url(${props.cover})`,
   backgroundColor:
@@ -180,6 +184,7 @@ function scrollDown() {
   position: absolute;
   inset: calc(-1 * var(--hero-bleed));
   padding: var(--hero-bleed);
+  background-image: var(--hero-image);
   background-repeat: no-repeat;
   background-position: center 20%;
   background-size: cover;
@@ -189,6 +194,12 @@ function scrollDown() {
 .opener-hero__stage {
   position: absolute;
   inset: var(--hero-bleed);
+}
+@media (max-width: 1023px) {
+  .opener-hero__cover[style*="--hero-phone-poster"] {
+    background-image: var(--hero-phone-poster), var(--hero-phone-poster);
+    background-position: center;
+  }
 }
 .opener-hero__scrim {
   position: absolute;
