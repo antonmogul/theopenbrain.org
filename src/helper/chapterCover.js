@@ -254,7 +254,12 @@ export function normalizeReactiveCover(raw) {
   const idle = Number(raw.idle);
   return {
     kind: "lottie",
-    poster: null,
+    // Same composition as the live eyes, so phones never flash the full
+    // painting while Lottie loads. Other covers keep their authored still.
+    poster:
+      raw.lottie.trim() === "/publicAssets/animations/covers/matisse-eyes.json"
+        ? "/publicAssets/animations/covers/images/matisse-phone-poster.webp"
+        : null,
     lottie: raw.lottie.trim(),
     axis: raw.axis === "y" ? "y" : REACTIVE_DEFAULTS.axis,
     reverse: raw.reverse === true,

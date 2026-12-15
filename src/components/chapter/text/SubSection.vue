@@ -9,7 +9,7 @@
     <StartEndIcon :paragraph="subSections" art="start" />
     <IllustrationInline
       v-if="inlineFigureFor(subSections)"
-      :animation-id="subSections.animation.id"
+      :animation-id="inlineFigureFor(subSections)"
     />
     <span
       :id="
@@ -152,7 +152,7 @@
             <IllustrationInline
               v-if="inlineFigureFor(subParagraph)"
               :key="'inline' + subParagraph.id"
-              :animation-id="subParagraph.animation.id"
+              :animation-id="inlineFigureFor(subParagraph)"
             />
             <InlineImages
               :paragraph="subParagraph"

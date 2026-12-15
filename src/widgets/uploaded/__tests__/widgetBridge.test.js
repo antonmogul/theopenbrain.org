@@ -133,3 +133,20 @@ describe("widgetLinkTarget", () => {
       expect(widgetLinkTarget(bad)).toBeNull();
   });
 });
+
+it("opts into named stages and replays the host's current stage to late listeners", () => {
+  const listener = vi.fn();
+  window.OB.onStep(listener);
+  expect(sent("steps-ready")).toHaveLength(1);
+  const data = { __ob: 1, type: "step", index: 1, name: "Detail", count: 3 };
+  fromHost(data);
+  expect(listener).not.toHaveBeenCalled();
+  window.dispatchEvent(
+    new MessageEvent("message", { data, source: window.parent })
+  );
+  expect(listener).toHaveBeenCalledWith(1, "Detail", 3);
+  const late = vi.fn();
+  window.OB.onStep(late);
+  expect(late).toHaveBeenCalledWith(1, "Detail", 3);
+  expect(sent("steps-ready")).toHaveLength(1);
+});

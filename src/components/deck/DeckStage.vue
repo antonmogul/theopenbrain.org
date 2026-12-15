@@ -44,10 +44,48 @@ const current = computed(() => props.slides[index.value]);
 const printing = ref(false);
 const beforePrint = () => (printing.value = true);
 const afterPrint = () => (printing.value = false);
+// Only an opted-in upload may consume navigation. Keep stages out of the
+// slide URL and notes model. A backwards crossing undoes the forward one.
+const stages = computed(() =>
+  current.value?.component === WidgetSlide
+    ? (current.value.props.stages || [])
+        .map((name) => name.trim())
+        .filter(Boolean)
+    : []
+);
+const stepReady = ref(false);
+const position = ref(0);
+watch([index, () => current.value?.id], ([i], [previous]) => {
+  stepReady.value = false;
+  position.value = i < previous ? Math.max(0, stages.value.length - 1) : 0;
+});
+watch(printing, () => {
+  stepReady.value = false;
+});
+const step = computed(() =>
+  stages.value.length
+    ? {
+        index: position.value,
+        name: stages.value[position.value],
+        count: stages.value.length,
+      }
+    : null
+);
+const canStep = (delta) =>
+  stepReady.value && !!stages.value[position.value + delta];
+function move(delta) {
+  if (canStep(delta)) position.value += delta;
+  else go(index.value + delta);
+}
 provide(
   DECK_WIDGET,
   computed(() => ({
     active: !printing.value,
+    step: step.value,
+    setStepReady: (ready) => {
+      stepReady.value = ready;
+    },
+    move,
     source: current.value?.source,
     returnFocus: () => root.value?.focus({ preventScroll: true }),
   }))
@@ -77,8 +115,8 @@ function go(i) {
   const next = Math.min(Math.max(i, 0), count.value - 1);
   if (next !== index.value) emit("update:modelValue", next);
 }
-const next = () => go(index.value + 1);
-const prev = () => go(index.value - 1);
+const next = () => move(1);
+const prev = () => move(-1);
 
 // A video keeps playing while hidden with v-show, so stop it on the way out.
 watch(index, () => {
@@ -203,6 +241,10 @@ onBeforeUnmount(() => {
 
     <p class="deck-stage__live" aria-live="polite">
       Slide {{ index + 1 }} of {{ count }}: {{ current?.label }}
+      <template v-if="stepReady && step"
+        >Stage {{ step.index + 1 }} of {{ step.count }}:
+        {{ step.name }}</template
+      >
     </p>
     <p
       v-if="current?.component === WidgetSlide"
@@ -225,8 +267,8 @@ onBeforeUnmount(() => {
     >
       <button
         type="button"
-        aria-label="Previous slide"
-        :disabled="index === 0"
+        :aria-label="canStep(-1) ? 'Previous stage' : 'Previous slide'"
+        :disabled="index === 0 && !canStep(-1)"
         @click="prev"
       >
         ←
@@ -238,8 +280,8 @@ onBeforeUnmount(() => {
       </span>
       <button
         type="button"
-        aria-label="Next slide"
-        :disabled="index === count - 1"
+        :aria-label="canStep(1) ? 'Next stage' : 'Next slide'"
+        :disabled="index === count - 1 && !canStep(1)"
         @click="next"
       >
         →

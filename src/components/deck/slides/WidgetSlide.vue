@@ -15,6 +15,7 @@ const props = defineProps({
   title: { type: String, required: true },
   caption: { type: String, default: "" },
   credit: { type: String, default: "" },
+  stages: { type: Array, default: () => [] },
   select: { type: String, default: "" },
   still: { type: Object, default: () => ({ src: "", alt: "" }) },
 });
@@ -67,6 +68,9 @@ onBeforeUnmount(() => observer?.disconnect());
         :title="title"
         :ramp="ramp"
         :select="select"
+        :step="stage.step"
+        @step-ready="stage.setStepReady($event)"
+        @navigate="stage.move($event)"
         :max-height="height"
         shrink-to-fit
         fit-content

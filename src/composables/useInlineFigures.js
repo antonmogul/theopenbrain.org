@@ -30,8 +30,9 @@ export function useInlineFigures() {
  * Blocks are matched as objects (not by id: some wrappers have none).
  * @returns {Map<string, object>} animation id → the (raw) block
  */
-export function firstFigureBlocks(tree) {
+export function firstFigureBlocks(tree, { phone = false } = {}) {
   const first = new Map();
+  const byId = new Map();
   const seen = new Set();
   const walk = (value) => {
     const node = toRaw(value);
@@ -42,11 +43,29 @@ export function firstFigureBlocks(tree) {
       return;
     }
     const figure = node.animation?.id;
+    if (node.id) byId.set(node.id, node);
     if (figure && !first.has(figure)) first.set(figure, node);
     for (const value of Object.values(node))
       if (value && typeof value === "object") walk(value);
   };
   walk(tree);
+  if (phone) {
+    for (const [figure, block] of first) {
+      if (block.animation.inlineHidden) {
+        first.delete(figure);
+        continue;
+      }
+      const target = byId.get(block.animation.inlineAfter);
+      // Missing/occupied destinations fall back to the original placement,
+      // so a later author edit never silently loses a figure.
+      if (
+        target &&
+        !target.animation?.id &&
+        ![...first.values()].includes(target)
+      )
+        first.set(figure, target);
+    }
+  }
   return first;
 }
 
@@ -60,10 +79,18 @@ export function useInlineFigureFor() {
   const inline = useInlineFigures();
   const narrow = useMediaQuery(READER_NARROW_QUERY);
   const store = useText();
-  const first = computed(() => firstFigureBlocks(store.text));
+  const placements = computed(
+    () =>
+      new Map(
+        [...firstFigureBlocks(store.text, { phone: true })].map(
+          ([figure, block]) => [block, figure]
+        )
+      )
+  );
   return (block) => {
-    const figure = block?.animation?.id;
-    if (!inline.value || !figure) return false;
-    return !narrow.value || first.value.get(figure) === toRaw(block);
+    if (!inline.value) return false;
+    return narrow.value
+      ? placements.value.get(toRaw(block)) || false
+      : block?.animation?.id || false;
   };
 }

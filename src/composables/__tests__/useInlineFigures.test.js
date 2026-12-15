@@ -81,4 +81,29 @@ describe("firstFigureBlocks", () => {
   it("copes with an empty chapter", () => {
     expect(firstFigureBlocks(null).size).toBe(0);
   });
+
+  it("moves only the phone copy after the chosen prose, without changing triggers", () => {
+    const heading = {
+      id: "heading",
+      animation: { id: "waves", inlineAfter: "prose" },
+    };
+    const prose = { id: "prose", text: "Spontaneous activity" };
+    const tree = { sections: [{ paragraphs: [heading, prose] }] };
+    expect(firstFigureBlocks(tree).get("waves")).toBe(heading);
+    expect(firstFigureBlocks(tree, { phone: true }).get("waves")).toBe(prose);
+    expect(prose.animation).toBeUndefined();
+  });
+
+  it("hides only the phone copy and keeps malformed destinations at their trigger", () => {
+    const hidden = { animation: { id: "circuits", inlineHidden: true } };
+    const missing = { animation: { id: "waves", inlineAfter: "missing" } };
+    const occupied = { id: "occupied", animation: { id: "other" } };
+    const moved = { animation: { id: "rod", inlineAfter: "occupied" } };
+    const tree = [hidden, missing, occupied, moved];
+    const phone = firstFigureBlocks(tree, { phone: true });
+    expect(phone.has("circuits")).toBe(false);
+    expect(firstFigureBlocks(tree).get("circuits")).toBe(hidden);
+    expect(phone.get("waves")).toBe(missing);
+    expect(phone.get("rod")).toBe(moved);
+  });
 });

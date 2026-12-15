@@ -117,7 +117,7 @@
               <IllustrationInline
                 v-if="inlineFigureFor(subSubParagraph)"
                 :key="'inline' + subSubParagraph.id"
-                :animation-id="subSubParagraph.animation.id"
+                :animation-id="inlineFigureFor(subSubParagraph)"
               />
               <InlineImages
                 :paragraph="subSubParagraph"
@@ -141,7 +141,7 @@
         <IllustrationInline
           v-if="inlineFigureFor(subSubSection)"
           :key="'inline' + subSubSection.id"
-          :animation-id="subSubSection.animation.id"
+          :animation-id="inlineFigureFor(subSubSection)"
         />
         <InlineImages :paragraph="subSubSection" v-if="subSubSection.img" />
         <BreakImages

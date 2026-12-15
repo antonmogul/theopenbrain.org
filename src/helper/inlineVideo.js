@@ -14,5 +14,8 @@ export function primeInlineLoop(el) {
   for (const name of ["muted", "playsinline", "webkit-playsinline"])
     el.setAttribute(name, "");
   const started = el.play?.();
-  if (started && typeof started.catch === "function") started.catch(() => {});
+  return Promise.resolve(started).then(
+    () => true,
+    () => false
+  );
 }
