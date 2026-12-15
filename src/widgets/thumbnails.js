@@ -58,6 +58,38 @@ export const WIDGET_THUMBS = Object.freeze({
     "/publicAssets/images/widgets/thumbs/upload-history-penfield-binder.jpg?v=18fc5cd7",
   "upload:loewi-vagusstoff":
     "/publicAssets/images/widgets/thumbs/upload-loewi-vagusstoff.jpg?v=3d499f95",
+  "upload:retina-center-surround":
+    "/publicAssets/images/widgets/thumbs/upload-retina-center-surround.jpg?v=da260f8e",
+  "upload:retina-color-vision":
+    "/publicAssets/images/widgets/thumbs/upload-retina-color-vision.jpg?v=455457df",
+  "upload:retina-direction-selectivity":
+    "/publicAssets/images/widgets/thumbs/upload-retina-direction-selectivity.jpg?v=8b6d8284",
+  "upload:retina-extinction-grid":
+    "/publicAssets/images/widgets/thumbs/upload-retina-extinction-grid.jpg?v=115f7d04",
+  "upload:retina-light-sensitive-ganglion-cells":
+    "/publicAssets/images/widgets/thumbs/upload-retina-light-sensitive-ganglion-cells.jpg?v=ade6c5d0",
+  "upload:retina-object-motion-sensitivity":
+    "/publicAssets/images/widgets/thumbs/upload-retina-object-motion-sensitivity.jpg?v=f6519713",
+  "upload:retina-on-off-bipolar-cells":
+    "/publicAssets/images/widgets/thumbs/upload-retina-on-off-bipolar-cells.jpg?v=543229af",
+  "upload:retina-photoreceptors":
+    "/publicAssets/images/widgets/thumbs/upload-retina-photoreceptors.jpg?v=d33311f2",
+  "upload:retina-phototransduction":
+    "/publicAssets/images/widgets/thumbs/upload-retina-phototransduction.jpg?v=519aca40",
+  "upload:retina-pupillary-light-reflex":
+    "/publicAssets/images/widgets/thumbs/upload-retina-pupillary-light-reflex.jpg?v=0d5354a8",
+  "upload:retina-refraction-errors":
+    "/publicAssets/images/widgets/thumbs/upload-retina-refraction-errors.jpg?v=ce368229",
+  "upload:retina-retinabox":
+    "/publicAssets/images/widgets/thumbs/upload-retina-retinabox.jpg?v=c0ab42c9",
+  "upload:retina-retinal-cell-types":
+    "/publicAssets/images/widgets/thumbs/upload-retina-retinal-cell-types.jpg?v=d45a1944",
+  "upload:retina-rod-vs-cone-circuits":
+    "/publicAssets/images/widgets/thumbs/upload-retina-rod-vs-cone-circuits.jpg?v=3364c834",
+  "upload:retina-synaptic-architecture":
+    "/publicAssets/images/widgets/thumbs/upload-retina-synaptic-architecture.jpg?v=914e7df4",
+  "upload:retina-visual-cycle":
+    "/publicAssets/images/widgets/thumbs/upload-retina-visual-cycle.jpg?v=d55ce7ce",
   "v1-camera": "/publicAssets/images/widgets/thumbs/v1-camera.jpg?v=84af428b",
   "visual-pathway-lesions":
     "/publicAssets/images/widgets/thumbs/visual-pathway-lesions.jpg?v=5b779a24",

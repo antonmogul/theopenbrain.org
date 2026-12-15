@@ -8,6 +8,7 @@
  */
 import ViewStoryShell from "@/stories/ViewStoryShell.vue";
 import { creatorParameters, decksApi } from "@/stories/deckFixtures.js";
+import retina from "@/stories/retinaFullReaderData.json";
 import DeckEditorView from "../DeckEditorView.vue";
 
 export default {
@@ -29,7 +30,16 @@ export default {
  * The funding deck: published, shown at /deck, with changes since it was
  * published (so "Publish changes" is on).
  */
-export const Default = { parameters: creatorParameters(decksApi()) };
+export const Default = {
+  parameters: creatorParameters({
+    ...decksApi(),
+    "modules?": [retina.module],
+    "sections?": retina.sections,
+    "paragraphs?": retina.paragraphs,
+    "animations?": retina.animations,
+    "animation_states?": retina.states,
+  }),
+};
 
 // Wait for the editor, retitle the deck and save with Ctrl+S: the in-memory
 // API lets "another tab" save first, so the save comes back with 0 rows.
