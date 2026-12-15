@@ -76,9 +76,10 @@ const props = defineProps({
   /** The frame is the full-screen dialog's: the widget is told so. */
   fullScreen: { type: Boolean, default: false },
   /** Slides return keyboard focus without entering the widget's fullscreen UI. */
+  step: { type: Object, default: null },
   escapeToHost: { type: Boolean, default: false },
 });
-const emit = defineEmits(["report", "escape"]);
+const emit = defineEmits(["report", "escape", "step-ready", "navigate"]);
 
 const frame = ref(null);
 const sizing = () => ({
@@ -252,10 +253,42 @@ function openLink(url) {
   window.open(href, "_blank", "noopener,noreferrer");
 }
 
+// Stage changes are messages, never srcdoc changes (which restart the widget).
+let stepping = false;
+function sendStep() {
+  if (!stepping || !props.step) return;
+  const { index, name, count } = props.step;
+  frame.value?.contentWindow?.postMessage(
+    { __ob: 1, type: "step", index, name, count },
+    "*"
+  );
+}
+watch(() => props.step, sendStep);
+watch(doc, () => {
+  if (stepping) emit("step-ready", false);
+  stepping = false;
+});
+
 function onMessage(e) {
   if (!frame.value || e.source !== frame.value.contentWindow) return;
   const m = e.data;
   if (!m || !m.__ob) return;
+  if (m.type === "steps-ready" && props.step) {
+    stepping = true;
+    emit("step-ready", true);
+    sendStep();
+    return;
+  }
+  if (m.type === "navigate") {
+    if (
+      stepping &&
+      props.step &&
+      document.activeElement === frame.value &&
+      (m.delta === -1 || m.delta === 1)
+    )
+      emit("navigate", m.delta);
+    return;
+  }
   const r = { ...report.value };
   if (m.artwork && props.waitForArtwork) {
     const { x, y, width, height, viewBox } = m.artwork;

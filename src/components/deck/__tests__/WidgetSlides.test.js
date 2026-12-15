@@ -46,7 +46,7 @@ const entry = {
     still: { src: "/still.png", alt: "Still" },
   },
 };
-async function stage(status = "published") {
+async function stage(status = "published", stages) {
   vi.mocked(fetchUploadedWidget).mockResolvedValue({
     status,
     html: "<button>Change</button>",
@@ -57,6 +57,7 @@ async function stage(status = "published") {
     props: {
       slides: [entry, { ...entry, id: "second" }].map((e) => ({
         ...e,
+        props: { ...e.props, stages },
         component: markRaw(WidgetSlide),
       })),
       "onUpdate:modelValue": (modelValue) => wrapper.setProps({ modelValue }),
@@ -64,6 +65,83 @@ async function stage(status = "published") {
   });
   await flushPromises();
 }
+function ready(source = wrapper.find("iframe").element.contentWindow) {
+  window.dispatchEvent(
+    new MessageEvent("message", {
+      source,
+      data: { __ob: 1, type: "steps-ready" },
+    })
+  );
+}
+async function key(key) {
+  window.dispatchEvent(new KeyboardEvent("keydown", { key }));
+  await flushPromises();
+}
+describe("presenter stages", () => {
+  const names = ["Overview", "Detail"];
+  it("keeps stage order and flags duplicate names in the editor", () => {
+    const slide = { ...entry, props: { ...entry.props, stages: names } };
+    expect(normalizeSlide(slide).props.stages).toEqual(names);
+    slide.props.stages = ["Detail", " Detail "];
+    expect(validateDeck([slide]).some((p) => p.code === "E_DUPLICATE")).toBe(
+      true
+    );
+  });
+
+  it("requires both a stage list and an opt-in from the active frame", async () => {
+    await stage("published", names);
+    ready(window);
+    await key("ArrowRight");
+    expect(wrapper.props("modelValue")).toBe(1);
+    wrapper.unmount();
+    await stage();
+    ready();
+    await key("PageDown");
+    expect(wrapper.props("modelValue")).toBe(1);
+  });
+
+  it("steps in place, crosses both boundaries and ignores stale frames", async () => {
+    await stage("published", names);
+    const first = wrapper.find("iframe").element.contentWindow;
+    const send = vi.spyOn(first, "postMessage");
+    ready();
+    expect(send).toHaveBeenCalledWith(
+      {
+        __ob: 1,
+        type: "step",
+        index: 0,
+        name: "Overview",
+        count: 2,
+      },
+      "*"
+    );
+    await key("PageDown");
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ index: 1, name: "Detail" }),
+      "*"
+    );
+    expect(wrapper.find("iframe").element.contentWindow).toBe(first);
+    await wrapper.get('[aria-label="Previous stage"]').trigger("click");
+    expect(wrapper.get(".deck-stage__live").text()).toContain("Overview");
+    await key(" ");
+    await key("ArrowRight");
+    expect(wrapper.props("modelValue")).toBe(1);
+    ready(first);
+    expect(wrapper.find('[aria-label="Next stage"]').exists()).toBe(false);
+    ready();
+    await key("ArrowDown");
+    expect(wrapper.get('[aria-label="Next slide"]').element.disabled).toBe(
+      true
+    );
+    await key("PageUp");
+    await key("ArrowLeft");
+    ready();
+    await flushPromises();
+    expect(wrapper.props("modelValue")).toBe(0);
+    expect(wrapper.get(".deck-stage__live").text()).toContain("Detail");
+  });
+});
+
 describe("live uploaded slides", () => {
   it("mounts only the current frame; leaving destroys it and returning starts fresh", async () => {
     await stage();
