@@ -14,6 +14,11 @@ import HomeView from "@/views/HomeView.vue";
 
 export const routes = [
   {
+    path: "/join/professor/:token",
+    name: "join-professor",
+    component: () => import("../views/ProfessorJoin.vue"),
+  },
+  {
     path: "/",
     name: "home",
     component: HomeView,
@@ -128,6 +133,19 @@ export const routes = [
     path: "/reset-password",
     name: "reset-password",
     component: () => import("../views/ResetPasswordView.vue"),
+  },
+  {
+    // The Terms of Use and Privacy Policy (OPENBRAIN-75), linked from sign-up.
+    path: "/terms",
+    name: "terms",
+    component: () => import("../views/LegalView.vue"),
+    props: { doc: "terms" },
+  },
+  {
+    path: "/privacy",
+    name: "privacy",
+    component: () => import("../views/LegalView.vue"),
+    props: { doc: "privacy" },
   },
   {
     path: "/settings",

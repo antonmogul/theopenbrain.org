@@ -4,6 +4,8 @@
 // dashboard. Sections: Profile, Email preferences, Data & privacy, Account.
 // Reading & display + Theme & accents were intentionally removed (those prefs
 // live elsewhere / are hidden everywhere per product decision).
+import ReaderSetup from "./ReaderSetup.vue";
+import { useAuth } from "@/composables/useAuth";
 import { ref } from "vue";
 import ToggleRow from "@/components/dashboard/shared/ToggleRow.vue";
 import Button from "@/components/dashboard/shared/Button.vue";
@@ -11,6 +13,7 @@ import SettingsProfileSection from "@/components/settings/SettingsProfileSection
 import SettingsAccountSection from "@/components/settings/SettingsAccountSection.vue";
 import { isBetaHidden } from "@/constants/beta";
 
+const { user } = useAuth();
 const showNotifications = !isBetaHidden("settings.notifications");
 const showData = !isBetaHidden("settings.data");
 
@@ -28,6 +31,7 @@ const privacyPrefs = ref({ shareNotes: false, analytics: true, improve: true });
 <template>
   <div class="settings-panels">
     <SettingsProfileSection />
+    <ReaderSetup v-if="user?.id" :key="user.id" settings />
 
     <hr v-if="showNotifications" class="rule" />
 

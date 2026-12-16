@@ -11,6 +11,11 @@ import AuthForm from "../AuthForm.vue";
 export default {
   title: "Foundations/Navigation/AuthForm",
   component: AuthForm,
+  parameters: {
+    api: {
+      signup_settings: [{ policy_version: "preview", min_signup_age: null }],
+    },
+  },
   tags: ["autodocs"],
   argTypes: {
     view: { control: "inline-radio", options: ["login", "register", "forgot"] },

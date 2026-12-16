@@ -3,6 +3,13 @@ import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 
 // Mock the auth boundary so the form's submit handlers don't hit the network.
+const apiRequest = vi.fn(async () => [
+  { policy_version: "v1", min_signup_age: null },
+]);
+vi.mock("@/services/api/client", () => ({
+  apiRequest: (...args) => apiRequest(...args),
+}));
+vi.mock("vue-router", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 const signIn = vi.fn(() => Promise.resolve({ error: null }));
 const signUp = vi.fn(() => Promise.resolve({ error: null }));
 const resetPassword = vi.fn(() => Promise.resolve({ error: null }));
@@ -85,14 +92,45 @@ describe("AuthForm (render smoke)", () => {
       expect(w.find("[role=alert]").text()).toBe("Use at least 8 characters.");
       expect(pw[0].attributes("placeholder")).toContain("8 characters");
 
+      expect(w.findAll("[type=checkbox]")).toHaveLength(1);
+      await w.get("[autocomplete=name]").setValue(" Alex ");
+      await w.get("[type=checkbox]").setValue(true);
       await pw[0].setValue("12345678");
       await pw[1].setValue("12345678");
       await w.find("form").trigger("submit.prevent");
       await Promise.resolve();
-      expect(signUp).toHaveBeenCalledWith("a@b.com", "12345678");
+      expect(signUp).toHaveBeenCalledWith("a@b.com", "12345678", {
+        full_name: "Alex",
+        terms: true,
+        privacy: true,
+        age: null,
+        policy_version: "v1",
+      });
     }
   );
 
+  it("requires the configured age before signup", async () => {
+    apiRequest.mockResolvedValueOnce([
+      { policy_version: "v2", min_signup_age: 16 },
+    ]);
+    const w = mountForm({ view: "register" });
+    await w.get("[autocomplete=name]").setValue("Alex");
+    await w.get("[type=email]").setValue("a@b.com");
+    for (const field of w.findAll("[type=password]"))
+      await field.setValue("12345678");
+    const [terms, age] = w.findAll("[type=checkbox]");
+    await terms.setValue(true);
+    await w.get("form").trigger("submit");
+    expect(signUp).not.toHaveBeenCalled();
+    expect(w.text()).toContain("under 16");
+    await age.setValue(true);
+    await w.get("form").trigger("submit");
+    expect(signUp).toHaveBeenCalledWith(
+      "a@b.com",
+      "12345678",
+      expect.objectContaining({ age: 16 })
+    );
+  });
   // A4 (OPENBRAIN-72): "Sign in", "Sign out" and "Create account" are the
   // only words for those actions.
   it.each([
