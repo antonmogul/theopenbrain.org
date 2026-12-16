@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * The chapter's authors, at the top of its introduction (OPENBRAIN-197).
  * Stuart, 11 Nov: "For chapter authors, add a circle to the left of the
@@ -43,7 +44,7 @@ const broken = reactive(new Set());
           <img
             v-if="author.photo && !broken.has(author.photo)"
             class="chapter-author__photo"
-            :src="author.photo"
+            :src="publicAsset(author.photo)"
             alt=""
             width="48"
             height="48"

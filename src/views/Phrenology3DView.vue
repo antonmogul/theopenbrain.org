@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * Phrenology3DView — Widget 1 (History chapter), the 3D version.
  * Figma: Open-Brain-Chapters, "Widget 1 – Phrenology" (3:747) for the chrome,
@@ -542,7 +543,7 @@ onMounted(async () => {
 
   try {
     const [gltf, front, side, back] = await Promise.all([
-      new GLTFLoader().loadAsync(MODEL_SRC),
+      new GLTFLoader().loadAsync(publicAsset(MODEL_SRC)),
       loadRegionMap(MAP_SRC.front),
       loadRegionMap(MAP_SRC.side),
       loadRegionMap(MAP_SRC.back),

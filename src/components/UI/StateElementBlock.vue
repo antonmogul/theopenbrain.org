@@ -23,7 +23,11 @@
         <img
           class="w-full h-10 my-1"
           :class="activeState == index ? 'invert' : ''"
-          :src="'/publicAssets/icons/' + praefix + '/' + toSlug(state) + '.svg'"
+          :src="
+            publicAsset(
+              '/publicAssets/icons/' + praefix + '/' + toSlug(state) + '.svg'
+            )
+          "
         />
       </template>
       {{ state }}
@@ -32,6 +36,7 @@
 </template>
 
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 import { toSlug } from "@/helper/general";
 
 defineProps({

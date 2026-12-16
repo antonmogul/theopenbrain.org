@@ -1,3 +1,4 @@
+import { publicAsset } from "@/helper/publicAsset.mjs";
 import { describe, it, expect, vi } from "vitest";
 import {
   resolveAnimationRecord,
@@ -81,7 +82,7 @@ describe("lottieAssetOk", () => {
     const fetchImpl = vi.fn().mockResolvedValue(res(true, "application/json"));
     expect(await lottieAssetOk("animationEye", fetchImpl)).toBe(true);
     expect(fetchImpl).toHaveBeenCalledWith(
-      "/publicAssets/animations/animationEye.json",
+      publicAsset("/publicAssets/animations/animationEye.json"),
       { method: "HEAD" }
     );
   });

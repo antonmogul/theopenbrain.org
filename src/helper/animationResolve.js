@@ -1,3 +1,4 @@
+import { publicAsset } from "./publicAsset.mjs";
 /* Database figure resolution. A missing record must be visible in diagnostics. */
 export function resolveAnimationRecord(id, dbList, warn = console.warn) {
   if (!id) return null;
@@ -62,7 +63,7 @@ export function lottiePath(animation) {
 export async function imageAssetOk(url, fetchImpl = fetch) {
   if (!url) return false;
   try {
-    const res = await fetchImpl(url, { method: "HEAD" });
+    const res = await fetchImpl(publicAsset(url), { method: "HEAD" });
     return (
       res.ok && (res.headers.get("content-type") || "").startsWith("image/")
     );
@@ -80,7 +81,7 @@ export async function lottieAssetOk(target, fetchImpl = fetch) {
     ? target
     : `/publicAssets/animations/${target}.json`;
   try {
-    const res = await fetchImpl(url, { method: "HEAD" });
+    const res = await fetchImpl(publicAsset(url), { method: "HEAD" });
     return res.ok && (res.headers.get("content-type") || "").includes("json");
   } catch {
     return false;

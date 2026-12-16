@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * Chapter block page — /dashboard/chapters/:slug (OPENBRAIN-60/61, plan
  * Phase 2).
@@ -1106,7 +1107,7 @@ onMounted(async () => {
         />
 
         <section class="ce-cover" aria-label="Cover image">
-          <img :src="cover" alt="" class="ce-cover-img" />
+          <img :src="publicAsset(cover)" alt="" class="ce-cover-img" />
           <div class="ce-cover-meta">
             <h2>Cover image</h2>
             <p>
@@ -1715,7 +1716,7 @@ onMounted(async () => {
         <div class="ce-hover-pick">
           <img
             v-if="hoverFor.src"
-            :src="imageUrl(hoverFor.src)"
+            :src="publicAsset(imageUrl(hoverFor.src))"
             alt=""
             class="ce-hover-img"
           />

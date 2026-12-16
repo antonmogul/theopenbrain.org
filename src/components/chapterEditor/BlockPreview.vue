@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * BlockPreview — one paragraph row drawn for the chapter block page
  * (OPENBRAIN-60). Text uses the reader's own HTML (contentBlocksToHTML), so
@@ -120,7 +121,7 @@ const plain = (html) => String(html || "").replace(/<[^>]*>/g, "");
 
         <figure v-else-if="seg.kind === 'image'" class="bp-image">
           <img
-            :src="imageUrl(seg.block.src)"
+            :src="publicAsset(imageUrl(seg.block.src))"
             :alt="seg.block.alt || ''"
             loading="lazy"
           />

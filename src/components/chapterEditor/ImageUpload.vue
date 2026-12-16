@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * ImageUpload — drop or choose an image, describe it, upload it to the
  * chapter-media bucket (OPENBRAIN-63). Used by the chapter block page's
@@ -99,7 +100,12 @@ onBeforeUnmount(() => preview.value && URL.revokeObjectURL(preview.value));
         class="iu-input"
         @change="onPick"
       />
-      <img v-if="preview" :src="preview" alt="" class="iu-preview" />
+      <img
+        v-if="preview"
+        :src="publicAsset(preview)"
+        alt=""
+        class="iu-preview"
+      />
       <span v-else class="iu-prompt">
         <b>Drop an image here</b> or click to choose one
         <small>JPG, PNG, WebP or GIF · up to 10 MB</small>

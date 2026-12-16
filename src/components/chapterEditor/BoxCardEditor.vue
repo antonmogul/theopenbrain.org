@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 import { computed, ref, watch } from "vue";
 import { Button } from "@/components/dashboard/shared";
 import MediaPicker from "./MediaPicker.vue";
@@ -109,7 +110,7 @@ function remove(i) {
       </template>
       <ol>
         <li v-for="(layer, i) in layers" :key="layer.src + i">
-          <img :src="layer.src" alt="" />
+          <img :src="publicAsset(layer.src)" alt="" />
           <label
             >Layer {{ i + 1 }} depth<input
               v-model.number="layer.depth"
@@ -148,7 +149,7 @@ function remove(i) {
           ><img
             v-for="(layer, i) in layers"
             :key="i"
-            :src="layer.src"
+            :src="publicAsset(layer.src)"
             alt=""
             :style="{
               transform: layerTransform(layer.depth, preview),
@@ -157,7 +158,7 @@ function remove(i) {
         /></template>
         <img
           v-else
-          :src="draft.image.src"
+          :src="publicAsset(draft.image.src)"
           alt=""
           :style="{ objectPosition: draft.image.position }"
         />

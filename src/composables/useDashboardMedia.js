@@ -1,3 +1,4 @@
+import { loadLottie } from "./useLottie.js";
 import { ref, computed, nextTick } from "vue";
 import { authedRequest as supabaseRest } from "@/services/api/client";
 import { couldntLoad, withAsyncState } from "@/composables/withAsyncState";
@@ -138,8 +139,7 @@ export function useDashboardMedia() {
       if (container) {
         container.innerHTML = "";
         try {
-          const lottieModule = await import("lottie-web");
-          const lottie = lottieModule.default;
+          const lottie = await loadLottie();
           lottie.loadAnimation({
             container,
             renderer: "svg",

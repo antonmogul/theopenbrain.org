@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * TimelineMap — the chapter timeline full screen (OPENBRAIN-128), opened by
  * the dock's map button (ChapterTimeline). The bars again, large, with the
@@ -493,7 +494,7 @@ onBeforeUnmount(() => {
                     <span class="map-thumb">
                       <img
                         v-if="w.thumb && !failedThumbs.has(w.thumb)"
-                        :src="w.thumb"
+                        :src="publicAsset(w.thumb)"
                         alt=""
                         width="480"
                         height="300"

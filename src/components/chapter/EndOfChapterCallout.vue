@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * The chapter's close (OPENBRAIN-179): where the two-column reader ends and
  * the chapter finishes across the whole width, on the dark surface it opened
@@ -289,7 +290,7 @@ const cover = computed(() =>
       >
         <span v-if="cover" class="cc-next-cover">
           <img
-            :src="cover"
+            :src="publicAsset(cover)"
             alt=""
             loading="lazy"
             decoding="async"

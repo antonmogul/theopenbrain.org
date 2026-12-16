@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * History's prying cover (OPENBRAIN-40/41). On desktop the mouse rocks
  * the hand about the tool's tip at the back of the skull's cut;
@@ -100,7 +101,7 @@ function decode(url) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onerror = reject;
-    img.src = url;
+    img.src = publicAsset(url);
     if (typeof img.decode === "function")
       img.decode().then(() => resolve(img), reject);
     else img.onload = () => resolve(img);
@@ -297,7 +298,7 @@ onBeforeUnmount(() => {
       <img
         v-show="!live"
         class="head-cover__poster"
-        :src="spec.poster"
+        :src="publicAsset(spec.poster)"
         :style="posterStyle"
         alt=""
         draggable="false"

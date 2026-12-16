@@ -1,3 +1,5 @@
+import { publicAssetVersions } from "./publicAssetVersions.mjs";
+import { publicAsset } from "../src/helper/publicAsset.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -19,6 +21,7 @@ assert.equal(
 );
 const output = "history-fixture-browser-artifacts";
 await mkdir(output, { recursive: true });
+const versions = publicAssetVersions();
 const source = JSON.parse(
   await readFile("src/views/__stories__/historyFixtureData.json", "utf8")
 );
@@ -630,7 +633,10 @@ async function testSkull(state) {
       else
         await expect(stage).toHaveAttribute(
           "src",
-          new RegExp(`skull-${name.toLowerCase()}\\.png$`)
+          publicAsset(
+            `/publicAssets/images/phrenology/skull-${name.toLowerCase()}.png`,
+            versions
+          )
         );
       await page.waitForTimeout(1_100);
       if (state.viewport.width === 1440)
@@ -732,7 +738,7 @@ async function testGallery(state) {
         );
         await expect(slideImg(gallery)).toHaveAttribute(
           "src",
-          source.images[index].src
+          publicAsset(source.images[index].src, versions)
         );
         await imageReady(slideImg(gallery));
         await expect(

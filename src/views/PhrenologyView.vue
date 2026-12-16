@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * PhrenologyView — "Widget 1: Phrenology" prototype (History chapter).
  *
@@ -593,7 +594,7 @@ watch(activeRegion, (region) => {
       <div ref="stageEl" class="stage" @keydown="onStageKeydown">
         <div v-if="activeView" ref="skullEl" class="skull" :key="activeView.id">
           <!-- Figma engraving -->
-          <img :src="engravingSrc" alt="" class="skull__img" />
+          <img :src="publicAsset(engravingSrc)" alt="" class="skull__img" />
 
           <!-- the faculty map: its outlines, and its regions as targets -->
           <svg
@@ -601,8 +602,8 @@ watch(activeRegion, (region) => {
             ref="regionsEl"
             class="skull__regions"
             :style="{
-              maskImage: `url(${engravingSrc})`,
-              WebkitMaskImage: `url(${engravingSrc})`,
+              maskImage: `url(${publicAsset(engravingSrc)})`,
+              WebkitMaskImage: `url(${publicAsset(engravingSrc)})`,
             }"
             :viewBox="`0 0 ${MAP_W} ${MAP_H}`"
             preserveAspectRatio="none"

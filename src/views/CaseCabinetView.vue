@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /* Preserve the approved 2D drawer → lift → quarter-turn → hinged cover
  * storyboard. Only its decorative canvas is scaled. The final open file is
  * normal responsive DOM, so the original scientific maps and notes stay
@@ -264,7 +265,7 @@ onMounted(async () => {
     // Decode the original maps before their folder reaches the reading view.
     for (const c of result) {
       const image = new Image();
-      image.src = c.illustration;
+      image.src = publicAsset(c.illustration);
       image.decode?.().catch(() => {});
     }
   } catch {
@@ -598,9 +599,9 @@ function onKeydown(e) {
                 <div class="story-cover__face story-cover__face--out"></div>
                 <div class="story-cover__face story-cover__face--in">
                   <div class="story-photo">
-                    <img :src="openCase.illustration" alt="" />
+                    <img :src="publicAsset(openCase.illustration)" alt="" />
                   </div>
-                  <img class="story-clip" :src="CLIP_SRC" alt="" />
+                  <img class="story-clip" :src="publicAsset(CLIP_SRC)" alt="" />
                 </div>
               </div>
             </div>
@@ -736,7 +737,7 @@ function onKeydown(e) {
                   }"
                 >
                   <img
-                    :src="openCase.illustration"
+                    :src="publicAsset(openCase.illustration)"
                     @load="fitMap"
                     :width="openCase.image.width"
                     :height="openCase.image.height"
@@ -778,7 +779,10 @@ function onKeydown(e) {
                     ? "Original scan."
                     : "Interactive labels over the original scan."
                 }}
-                <a :href="openCase.illustration" target="_blank" rel="noopener"
+                <a
+                  :href="publicAsset(openCase.illustration)"
+                  target="_blank"
+                  rel="noopener"
                   >View original scan</a
                 >
               </figcaption>

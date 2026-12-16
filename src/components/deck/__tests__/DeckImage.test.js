@@ -1,3 +1,4 @@
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * DeckImage: an image that fails to load falls back to the labelled
  * placeholder, and a new src gets another try (OPENBRAIN-129).
@@ -38,7 +39,7 @@ describe("DeckImage", () => {
     await w.get("img").trigger("error");
     await w.setProps({ src: "/publicAssets/images/00-matisse-bg.jpg" });
     expect(w.get("img").attributes("src")).toBe(
-      "/publicAssets/images/00-matisse-bg.jpg"
+      publicAsset("/publicAssets/images/00-matisse-bg.jpg")
     );
   });
 

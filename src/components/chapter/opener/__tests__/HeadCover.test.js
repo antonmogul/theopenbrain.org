@@ -1,3 +1,4 @@
+import { publicAsset } from "@/helper/publicAsset.mjs";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 
@@ -84,13 +85,15 @@ describe("HeadCover", () => {
 
   it("shows the still at once, then the canvas once every layer is in", async () => {
     const w = mount(HeadCover, { props: { spec }, attachTo: document.body });
-    expect(w.find(".head-cover__poster").attributes("src")).toBe(spec.poster);
+    expect(w.find(".head-cover__poster").attributes("src")).toBe(
+      publicAsset(spec.poster)
+    );
     await flushPromises();
     expect(w.emitted("state").map(([s]) => s)).toEqual(["loading", "ready"]);
     // The five layers and the girl's nineteen frames.
     expect(loaded).toHaveLength(5 + 19);
-    expect(loaded).toContain(spec.hand.src);
-    expect(loaded).toContain(spec.body.frames[18]);
+    expect(loaded).toContain(publicAsset(spec.hand.src));
+    expect(loaded).toContain(publicAsset(spec.body.frames[18]));
     expect(w.find(".head-cover").attributes("data-live")).toBe("");
     expect(frames.length).toBeGreaterThan(0); // the loop is running
     w.unmount();
@@ -188,11 +191,13 @@ describe("HeadCover", () => {
         set src(url) {
           this._src = url;
           queueMicrotask(() =>
-            url === spec.hand.src ? this.onerror?.() : this.onload?.()
+            url === publicAsset(spec.hand.src)
+              ? this.onerror?.()
+              : this.onload?.()
           );
         }
         decode() {
-          return this._src === spec.hand.src
+          return this._src === publicAsset(spec.hand.src)
             ? Promise.reject(new Error("no"))
             : Promise.resolve();
         }

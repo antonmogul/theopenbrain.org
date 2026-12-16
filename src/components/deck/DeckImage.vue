@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 // An image that fills its box, or a labelled placeholder while there is no
 // file yet (team headshots, template screenshots). Replaces the design
 // prototype's drag-and-drop <image-slot>: here a slot is filled by putting
@@ -45,7 +46,7 @@ const blocked = computed(
     v-if="src && !blocked && !failed"
     class="deck-image"
     :class="{ 'deck-image--contain': fit === 'contain' }"
-    :src="src"
+    :src="publicAsset(src)"
     :alt="alt"
     :style="{ objectPosition: position }"
     @error="failed = true"

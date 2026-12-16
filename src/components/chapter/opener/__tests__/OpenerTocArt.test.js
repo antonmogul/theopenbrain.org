@@ -112,7 +112,9 @@ describe("OpenerTocArt", () => {
     expect(wrapper.find("h1").text()).toContain("Debates that framed");
     expect(classesOf(0)).toContain("is-active");
     expect(classesOf(1)).not.toContain("is-active");
-    expect(shownPicture()).toMatch(/sections\/introduction\.webp$/);
+    expect(shownPicture()).toMatch(
+      /sections\/introduction\.webp\?v=[a-f0-9]{8}$/
+    );
     expect(rows()[0].text()).toBe("0.Introduction");
   });
 
@@ -141,13 +143,13 @@ describe("OpenerTocArt", () => {
     await enter(1);
     expect(classesOf(1)).toContain("is-active");
     expect(classesOf(0)).not.toContain("is-active");
-    expect(shownPicture()).toMatch(/where-is-my-mind\.webp$/);
+    expect(shownPicture()).toMatch(/where-is-my-mind\.webp\?v=[a-f0-9]{8}$/);
     // The last picture stays underneath for the fade.
     expect(wrapper.find(".otoc__pic.is-under").attributes("src")).toMatch(
-      /introduction\.webp$/
+      /introduction\.webp\?v=[a-f0-9]{8}$/
     );
     await enter(2);
-    expect(shownPicture()).toMatch(/do-different-parts\.webp$/);
+    expect(shownPicture()).toMatch(/do-different-parts\.webp\?v=[a-f0-9]{8}$/);
   });
 
   it("keeps the pointed section when the pointer leaves", async () => {
@@ -157,7 +159,7 @@ describe("OpenerTocArt", () => {
       .find(".otoc__column")
       .trigger("pointerleave", { pointerType: "mouse" });
     expect(classesOf(1)).toContain("is-active");
-    expect(shownPicture()).toMatch(/where-is-my-mind\.webp$/);
+    expect(shownPicture()).toMatch(/where-is-my-mind\.webp\?v=[a-f0-9]{8}$/);
   });
 
   describe("the list stays where it is (OPENBRAIN-182)", () => {
@@ -196,7 +198,9 @@ describe("OpenerTocArt", () => {
       // beneath it: the browser reports a move at the same spot.
       await moveOn(rows()[3], spotOf(2));
       expect(classesOf(2)).toContain("is-active");
-      expect(shownPicture()).toMatch(/do-different-parts\.webp$/);
+      expect(shownPicture()).toMatch(
+        /do-different-parts\.webp\?v=[a-f0-9]{8}$/
+      );
       await moveOn(rows()[1], spotOf(2));
       expect(classesOf(2)).toContain("is-active");
       // The reader moving the pointer, by a pixel, does point at it.
@@ -290,14 +294,14 @@ describe("OpenerTocArt", () => {
     mountToc();
     await enter(3);
     expect(classesOf(3)).toContain("is-active");
-    expect(shownPicture()).toMatch(/introduction\.webp$/);
+    expect(shownPicture()).toMatch(/introduction\.webp\?v=[a-f0-9]{8}$/);
   });
 
   it("points at a section as it takes keyboard focus, and Enter goes there", async () => {
     mountToc();
     await rows()[2].trigger("focus");
     expect(classesOf(2)).toContain("is-active");
-    expect(shownPicture()).toMatch(/do-different-parts\.webp$/);
+    expect(shownPicture()).toMatch(/do-different-parts\.webp\?v=[a-f0-9]{8}$/);
     // Enter on it is a click with no pointer.
     await rows()[2].trigger("click", { detail: 0 });
     expect(jumpToElement).toHaveBeenCalledTimes(1);
@@ -321,7 +325,7 @@ describe("OpenerTocArt", () => {
     await rows()[1].trigger("pointerup", { pointerType: "touch" });
     await rows()[1].trigger("focus");
     await rows()[1].trigger("click", { detail: 1 });
-    expect(shownPicture()).toMatch(/where-is-my-mind\.webp$/);
+    expect(shownPicture()).toMatch(/where-is-my-mind\.webp\?v=[a-f0-9]{8}$/);
     expect(jumpToElement).toHaveBeenCalledTimes(1);
     expect(jumpToElement.mock.calls[0][0].id).toBe("s1");
   });
@@ -341,7 +345,7 @@ describe("OpenerTocArt", () => {
     await wrapper.setProps({ outline: outline.slice(0, 3) });
     await wrapper.vm.$nextTick();
     expect(classesOf(0)).toContain("is-active");
-    expect(shownPicture()).toMatch(/introduction\.webp$/);
+    expect(shownPicture()).toMatch(/introduction\.webp\?v=[a-f0-9]{8}$/);
   });
 });
 

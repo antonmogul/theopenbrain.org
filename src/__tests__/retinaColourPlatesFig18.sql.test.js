@@ -73,7 +73,7 @@ describe("where the old pictures were named", () => {
       "src/components/chapter/text/BreakSection.vue",
       "utf8"
     );
-    expect(vue).toContain(`src="${COVER.src}"`);
+    expect(vue).toContain(`'${COVER.src}'`);
     expect(vue).toContain(`alt="${COVER.alt}"`);
     expect(vue).not.toContain(COVER.old);
   });

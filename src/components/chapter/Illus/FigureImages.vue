@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * The artwork inside the figure shell (OPENBRAIN-41; gallery OPENBRAIN-97,
  * rebuilt as a rotating gallery in OPENBRAIN-144, grid view OPENBRAIN-177).
@@ -417,7 +418,7 @@ function preloadNeighbours() {
   if (!isSet.value || typeof Image === "undefined") return;
   for (const d of [1, -1]) {
     const img = props.images[stepIndex(safeIndex.value, count.value, d)];
-    if (img?.src) new Image().src = img.src;
+    if (img?.src) new Image().src = publicAsset(img.src);
   }
 }
 
@@ -617,7 +618,7 @@ onBeforeUnmount(() => {
         :key="'loop:' + first.src"
         :ref="primeLoop"
         class="figimg-img figimg-loop"
-        :poster="first.src"
+        :poster="publicAsset(first.src)"
         :width="fileLoop(first).width"
         :height="fileLoop(first).height"
         role="img"
@@ -635,12 +636,12 @@ onBeforeUnmount(() => {
       >
         <source
           v-if="fileLoop(first).webm"
-          :src="fileLoop(first).webm"
+          :src="publicAsset(fileLoop(first).webm)"
           type="video/webm"
         />
         <source
           v-if="fileLoop(first).mp4"
-          :src="fileLoop(first).mp4"
+          :src="publicAsset(fileLoop(first).mp4)"
           type="video/mp4"
         />
       </video>
@@ -648,7 +649,7 @@ onBeforeUnmount(() => {
         v-else
         :key="first.src"
         class="figimg-img"
-        :src="first.src"
+        :src="publicAsset(first.src)"
         :alt="altFor(first)"
         decoding="async"
         draggable="false"
@@ -660,7 +661,7 @@ onBeforeUnmount(() => {
         :ref="primeWash"
         class="figimg-img figimg-wash"
         :style="washStyle(first)"
-        :src="first.wash || first.src"
+        :src="publicAsset(first.wash || first.src)"
         alt=""
         aria-hidden="true"
         data-figure-wash
@@ -742,7 +743,7 @@ onBeforeUnmount(() => {
       >
         <img
           class="figimg-tile-image"
-          :src="img.src"
+          :src="publicAsset(img.src)"
           alt=""
           loading="lazy"
           decoding="async"
@@ -791,7 +792,7 @@ onBeforeUnmount(() => {
             v-else-if="fileLoop(current)"
             :ref="primeLoop"
             class="figimg-img figimg-gallery-img figimg-loop"
-            :poster="current.src"
+            :poster="publicAsset(current.src)"
             :width="fileLoop(current).width"
             :height="fileLoop(current).height"
             role="img"
@@ -809,19 +810,19 @@ onBeforeUnmount(() => {
           >
             <source
               v-if="fileLoop(current).webm"
-              :src="fileLoop(current).webm"
+              :src="publicAsset(fileLoop(current).webm)"
               type="video/webm"
             />
             <source
               v-if="fileLoop(current).mp4"
-              :src="fileLoop(current).mp4"
+              :src="publicAsset(fileLoop(current).mp4)"
               type="video/mp4"
             />
           </video>
           <img
             v-else
             class="figimg-img figimg-gallery-img"
-            :src="current.src"
+            :src="publicAsset(current.src)"
             :alt="altFor(current)"
             decoding="async"
             draggable="false"
@@ -832,7 +833,7 @@ onBeforeUnmount(() => {
             :ref="primeWash"
             class="figimg-img figimg-gallery-img figimg-wash"
             :style="washStyle(current)"
-            :src="current.wash || current.src"
+            :src="publicAsset(current.wash || current.src)"
             alt=""
             aria-hidden="true"
             data-figure-wash
@@ -932,7 +933,7 @@ onBeforeUnmount(() => {
           <img
             class="figimg-thumbnail-image"
             :style="img.focus ? { objectPosition: img.focus } : undefined"
-            :src="img.src"
+            :src="publicAsset(img.src)"
             alt=""
             loading="lazy"
             draggable="false"

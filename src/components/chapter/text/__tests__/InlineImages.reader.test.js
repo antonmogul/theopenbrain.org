@@ -65,7 +65,7 @@ describe("image blocks through the real reader", () => {
         // Count the whole paragraph + its slot: counting only inside the
         // shell missed the raw, oversized copy injected into v-html.
         expect(
-          wrapper.findAll('img[src="/publicAssets/images/waveLength.png"]')
+          wrapper.findAll('img[src^="/publicAssets/images/waveLength.png"]')
         ).toHaveLength(1);
         expect(wrapper.find("[data-paragraph-id] img").exists()).toBe(false);
         expect(wrapper.find("[data-inline-image]").exists()).toBe(narrow);

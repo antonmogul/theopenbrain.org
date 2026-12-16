@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * RailFigure — a picture on a breakout box's side-scrolling track
  * (OPENBRAIN-194; which figures are drawn this way is helper/railFigure.js).
@@ -162,7 +163,7 @@ function open(i) {
         <div class="rf-frame">
           <img
             class="rf-img"
-            :src="image.src"
+            :src="publicAsset(image.src)"
             :alt="image.alt || legendOf(image) || figureName"
             decoding="async"
             draggable="false"

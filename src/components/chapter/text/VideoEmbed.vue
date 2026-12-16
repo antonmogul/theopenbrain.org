@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * VideoEmbed — a YouTube video placed in the prose by a `{ type: "video" }`
  * block (OPENBRAIN-70 D2). Nothing loads from YouTube until the reader
@@ -74,10 +75,10 @@ function playLocal(el) {
         playsinline
         webkit-playsinline
         preload="none"
-        :poster="video.poster"
+        :poster="publicAsset(video.poster)"
         :aria-label="title"
       >
-        <source :src="video.src" type="video/mp4" />
+        <source :src="publicAsset(video.src)" type="video/mp4" />
         Your browser does not support this video.
       </video>
       <iframe
@@ -106,7 +107,7 @@ function playLocal(el) {
           v-if="video.poster"
           class="ve-poster-image"
           :style="{ objectPosition: focus }"
-          :src="video.poster"
+          :src="publicAsset(video.poster)"
           alt=""
         />
         <PlayMark class="ve-play" />

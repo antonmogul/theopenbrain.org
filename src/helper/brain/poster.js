@@ -1,3 +1,4 @@
+import { publicAsset } from "../publicAsset.mjs";
 /*
  * The brain atlas's poster (OPENBRAIN-158): a still of the brain in its
  * resting pose that stands in for the three.js stage.
@@ -18,11 +19,12 @@
 
 export const BRAIN_MODEL_URL = "/publicAssets/models/brain/brain-v1.glb";
 
-const POSTER_DIR = "/publicAssets/images/brain";
+const still = publicAsset("/publicAssets/images/brain/brain-poster.webp");
+const retina = publicAsset("/publicAssets/images/brain/brain-poster@2x.webp");
 /** Square stills, the brain centred, transparent around it. */
 export const BRAIN_POSTER = Object.freeze({
-  src: `${POSTER_DIR}/brain-poster.webp`,
-  srcset: `${POSTER_DIR}/brain-poster.webp 1x, ${POSTER_DIR}/brain-poster@2x.webp 2x`,
+  src: still,
+  srcset: `${still} 1x, ${retina} 2x`,
   /** CSS pixels of the 1x still's side; the 2x still is twice that. */
   size: 1000,
 });

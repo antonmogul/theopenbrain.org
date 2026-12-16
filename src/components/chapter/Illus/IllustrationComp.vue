@@ -129,11 +129,13 @@
               class="w-full h-10 my-1"
               :class="activeState[index] ? 'invert' : ''"
               :src="
-                '/publicAssets/icons/' +
-                animation.iconPraefix +
-                '/' +
-                toSlug(state) +
-                '.svg'
+                publicAsset(
+                  '/publicAssets/icons/' +
+                    animation.iconPraefix +
+                    '/' +
+                    toSlug(state) +
+                    '.svg'
+                )
               "
             />
             {{ state }}
@@ -166,7 +168,9 @@
           <img
             class="max-w-full max-h-[80vh]"
             :class="animation.fullHeight ? 'p-32 ' : ''"
-            :src="`/publicAssets/images/illuImages/${animation.id}.png`"
+            :src="
+              publicAsset(`/publicAssets/images/illuImages/${animation.id}.png`)
+            "
           />
           <SourceElement
             source="Stare at the cross for 30 seconds. Then immediately look at a white wall (or close your eyes) to see after-images. Notice that each color gets 'replaced' by its opponent color in the after-image."
@@ -246,6 +250,7 @@
 </template>
 
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 import { clog } from "@/helper/chapterDebug";
 import IllustarionMultiple from "@/components/chapter/Illus/IllustarionMultiple.vue";
 import { computed, ref, onMounted, onBeforeUnmount, watch } from "vue";

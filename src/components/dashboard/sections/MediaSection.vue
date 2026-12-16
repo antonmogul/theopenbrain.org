@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 import { ref } from "vue";
 import ImageUpload from "@/components/chapterEditor/ImageUpload.vue";
 import LottieUpload from "@/components/chapterEditor/LottieUpload.vue";
@@ -251,7 +252,7 @@ function onLottieUploaded(e) {
             <div class="media-thumb">
               <img
                 v-if="item.image_file_url"
-                :src="item.image_file_url"
+                :src="publicAsset(item.image_file_url)"
                 :alt="item.title"
               />
               <svg
@@ -343,13 +344,13 @@ function onLottieUploaded(e) {
           ></div>
           <img
             v-else-if="selectedMedia.media_type === 'image'"
-            :src="imageUrl(selectedMedia.image_file_url)"
+            :src="publicAsset(imageUrl(selectedMedia.image_file_url))"
             :alt="selectedMedia.title || ''"
             class="media-modal-img"
           />
           <video
             v-else-if="selectedMedia.media_type === 'video'"
-            :src="selectedMedia.video_file_url"
+            :src="publicAsset(selectedMedia.video_file_url)"
             controls
             class="media-modal-video"
           ></video>

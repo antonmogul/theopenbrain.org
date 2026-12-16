@@ -1,3 +1,4 @@
+import { publicAsset } from "@/helper/publicAsset.mjs";
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import FigureImages from "../FigureImages.vue";
@@ -49,7 +50,7 @@ describe("FigureImages: a figure's own loop", () => {
     expect(el.hasAttribute("loop")).toBe(true);
     expect(el.hasAttribute("playsinline")).toBe(true);
     expect(el.hasAttribute("controls")).toBe(false);
-    expect(video.attributes("poster")).toBe(PLATO.src);
+    expect(video.attributes("poster")).toBe(publicAsset(PLATO.src));
     expect(video.attributes("aria-label")).toBe(PLATO.alt);
     expect(video.attributes("width")).toBe("960");
     expect(video.attributes("height")).toBe("1280");
@@ -59,8 +60,8 @@ describe("FigureImages: a figure's own loop", () => {
         .findAll("source")
         .map((s) => [s.attributes("type"), s.attributes("src")])
     ).toEqual([
-      ["video/webm", PLATO.loop.webm],
-      ["video/mp4", PLATO.loop.mp4],
+      ["video/webm", publicAsset(PLATO.loop.webm)],
+      ["video/mp4", publicAsset(PLATO.loop.mp4)],
     ]);
   });
 
@@ -68,7 +69,9 @@ describe("FigureImages: a figure's own loop", () => {
     document.documentElement.setAttribute("data-reduce-motion", "1");
     mountOne();
     expect(wrapper.find("video").exists()).toBe(false);
-    expect(wrapper.find("img.figimg-img").attributes("src")).toBe(PLATO.src);
+    expect(wrapper.find("img.figimg-img").attributes("src")).toBe(
+      publicAsset(PLATO.src)
+    );
   });
 
   it("offers native Play when autoplay is refused, then retries when media is ready", async () => {

@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * Chapter opener — hero (OPENBRAIN-32, Figma attn/introduction 1495:34229).
  *
@@ -70,11 +71,11 @@ const ownGround = computed(
 const coverStyle = computed(() => ({
   "--hero-phone-poster":
     props.reactive?.poster && !ownGround.value
-      ? `url(${props.reactive.poster})`
+      ? `url(${publicAsset(props.reactive.poster)})`
       : undefined,
   "--hero-image": ownGround.value
     ? "none"
-    : `url(${props.cover}), url(${props.cover})`,
+    : `url(${publicAsset(props.cover)}), url(${publicAsset(props.cover)})`,
   backgroundColor:
     ownGround.value && props.reactive.paper ? props.reactive.paper : undefined,
   filter: reducedMotion.value

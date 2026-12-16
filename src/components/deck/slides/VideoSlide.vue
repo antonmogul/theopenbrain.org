@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 // A title row over a full-width video: the feature walkthrough. Until a
 // recording is in public/ (see docs/funding-deck.md) the frame shows a
 // placeholder saying where it goes.
@@ -49,8 +50,8 @@ const posterSrc = computed(() =>
     <div class="video__frame">
       <video
         v-if="srcLoads && !failed"
-        :src="src"
-        :poster="posterSrc"
+        :src="publicAsset(src)"
+        :poster="publicAsset(posterSrc)"
         controls
         playsinline
         preload="metadata"

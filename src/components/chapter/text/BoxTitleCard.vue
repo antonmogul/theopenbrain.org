@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * BoxTitleCard — how a side-scrolling breakout box opens (OPENBRAIN-77,
  * Maura's scroll sketch, 23 Nov; the rules are helper/boxTitleCard.js).
@@ -126,8 +127,8 @@ defineExpose({ drive });
         "
         :ref="primeInlineLoop"
         class="tc-img"
-        :src="picture.video"
-        :poster="picture.src"
+        :src="publicAsset(picture.video)"
+        :poster="publicAsset(picture.src)"
         :aria-label="picture.alt"
         autoplay
         muted
@@ -138,7 +139,7 @@ defineExpose({ drive });
       <img
         v-else-if="picture.src && (variant !== 'pinned' || !layers.length)"
         class="tc-img"
-        :src="picture.src"
+        :src="publicAsset(picture.src)"
         :alt="picture.alt || ''"
         :style="{ objectPosition: picture.position, objectFit: picture.fit }"
         data-card-flat
@@ -150,7 +151,7 @@ defineExpose({ drive });
           v-for="(layer, i) in layers"
           :key="layer.src + i"
           class="tc-img tc-layer"
-          :src="layer.src"
+          :src="publicAsset(layer.src)"
           :alt="i === 0 ? picture.alt : ''"
           :data-card-layer="variant === 'pinned' ? i : undefined"
           :data-card-composite="variant !== 'pinned' ? i : undefined"

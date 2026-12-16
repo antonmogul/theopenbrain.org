@@ -30,7 +30,9 @@
       <template v-if="iconsIndex?.[index]">
         <img
           class="inline h-12 pr-2 -ml-1"
-          :src="`/publicAssets/icons/${praefix}/${toSlug(state)}.svg`"
+          :src="
+            publicAsset(`/publicAssets/icons/${praefix}/${toSlug(state)}.svg`)
+          "
         />
       </template>
       {{ state }}
@@ -39,6 +41,7 @@
 </template>
 
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 import { toSlug } from "@/helper/general";
 
 defineProps({

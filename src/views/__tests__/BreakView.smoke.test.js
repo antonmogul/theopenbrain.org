@@ -1,3 +1,4 @@
+import { publicAsset } from "@/helper/publicAsset.mjs";
 import { describe, expect, it, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 
@@ -27,7 +28,7 @@ describe("BreakView", () => {
     await wrapper.get('button[aria-label^="Play video:"]').trigger("click");
     const source = wrapper.find("video source");
     expect(source.attributes("src")).toBe(
-      "/publicAssets/video/breakSections/dowling-and-werblin.mp4"
+      publicAsset("/publicAssets/video/breakSections/dowling-and-werblin.mp4")
     );
     expect(wrapper.text()).toContain(breakVideos["dowling-and-werblin"].title);
     expect(wrapper.find('[data-testid="break-not-found"]').exists()).toBe(
@@ -41,10 +42,10 @@ describe("BreakView", () => {
     await flushPromises();
     await wrapper.get('button[aria-label^="Play video:"]').trigger("click");
     expect(wrapper.find("video source").attributes("src")).toBe(
-      "/publicAssets/videos/baden.mp4"
+      publicAsset("/publicAssets/videos/baden.mp4")
     );
     expect(wrapper.find("video").attributes("poster")).toBe(
-      "/publicAssets/videos/baden.webp"
+      publicAsset("/publicAssets/videos/baden.webp")
     );
     expect(wrapper.text()).toContain(
       "Tom Baden — Is our retina really upside down?"

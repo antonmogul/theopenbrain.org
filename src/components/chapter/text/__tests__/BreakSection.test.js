@@ -1,3 +1,4 @@
+import { publicAsset } from "@/helper/publicAsset.mjs";
 import { describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import BreakSection from "../BreakSection.vue";
@@ -96,8 +97,8 @@ describe("BreakSection experiments", () => {
     expect(
       a.findAll(".blind-targets img").map((i) => i.attributes("src"))
     ).toEqual([
-      "/publicAssets/images/blindSpot/Man_A.png",
-      "/publicAssets/images/blindSpot/Dragon_B.png",
+      publicAsset("/publicAssets/images/blindSpot/Man_A.png"),
+      publicAsset("/publicAssets/images/blindSpot/Dragon_B.png"),
     ]);
     expect(a.get(".blind-diagram").attributes("alt")).toContain("optic nerve");
     expect(a.text()).toContain("fix your right eye’s gaze on the man");

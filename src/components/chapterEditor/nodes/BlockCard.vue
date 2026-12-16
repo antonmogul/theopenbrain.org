@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 // Node view for imageBlock / widgetBlock / blockAtom in the chapter editor
 // (OPENBRAIN-60). While a paragraph is being edited its images and widgets
 // show as cards (the live widget runs in the preview, outside edit mode);
@@ -88,7 +89,7 @@ function setOnPage(on) {
     <span class="handle" data-drag-handle aria-hidden="true">⋮⋮</span>
     <img
       v-if="type === 'imageBlock' && node.attrs.src"
-      :src="imageUrl(node.attrs.src)"
+      :src="publicAsset(imageUrl(node.attrs.src))"
       alt=""
       class="thumb"
     />

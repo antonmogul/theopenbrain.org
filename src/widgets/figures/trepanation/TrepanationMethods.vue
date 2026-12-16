@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * Methods of trepanation (OPENBRAIN-87): History Figure 2. Point at one of
  * the skull's four numbered openings (or its number) and the arm that made
@@ -157,7 +158,7 @@ function onImgError(e) {
       >
         <img
           class="tr-skull"
-          :src="art.skull.src"
+          :src="publicAsset(art.skull.src)"
           :style="box(art.skull)"
           alt="A trepanned skull in profile with four healed openings, numbered 1 to 4."
           draggable="false"
@@ -186,7 +187,7 @@ function onImgError(e) {
           :key="`hand-${i}`"
           class="tr-hand"
           :class="{ 'is-in': active === i }"
-          :src="m.hand.src"
+          :src="publicAsset(m.hand.src)"
           :style="handStyle(m)"
           :data-edge="m.hand.x + m.hand.w > art.width ? 'right' : undefined"
           alt=""
