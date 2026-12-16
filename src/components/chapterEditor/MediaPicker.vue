@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * MediaPicker — pick an item from the media library (OPENBRAIN-61): an image
  * to insert as an image block, or a Lottie / video / YouTube item to use as a
@@ -279,7 +280,12 @@ function thumb(m) {
           @click="emit('pick', m)"
         >
           <span class="mp-thumb">
-            <img v-if="thumb(m)" :src="thumb(m)" alt="" loading="lazy" />
+            <img
+              v-if="thumb(m)"
+              :src="publicAsset(thumb(m))"
+              alt=""
+              loading="lazy"
+            />
             <span v-else class="mp-type">{{ kindName(m) }}</span>
           </span>
           <span class="mp-title">{{ m.title || m.animation_key }}</span>

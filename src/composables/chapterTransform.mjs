@@ -17,6 +17,7 @@ import {
   normalizeFigureHold,
   normalizeFigureRoom,
 } from "../helper/figureHold.mjs";
+import { publicAsset } from "../helper/publicAsset.mjs";
 import { imageUrl } from "../editor/media.mjs";
 import { retinaReaderChapter } from "../helper/retinaReaderLayout.mjs";
 
@@ -202,7 +203,7 @@ export function contentBlocksToHTML(blocks) {
         return `<blockquote>${block.content || ""}${cites}</blockquote>`;
       }
       if (block.type === "image") {
-        return `<img src="${imageUrl(block.src)}" alt="${block.alt || ""}" />`;
+        return `<img src="${publicAsset(imageUrl(block.src))}" alt="${block.alt || ""}" />`;
       }
       if (block.type === "citation_ref") {
         // Already set inside the quote it follows (above).

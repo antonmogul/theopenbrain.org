@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 import { computed, ref, useId, provide, onMounted, onBeforeUnmount } from "vue";
 import UploadedWidgetEmbed from "@/widgets/uploaded/UploadedWidgetEmbed.vue";
 import { WIDGET_FIT } from "@/widgets/uploaded/widgetHost";
@@ -71,19 +72,23 @@ const steps = computed(() => breakSectionDirections(props.content));
         <div v-if="blindSpot" class="blind-targets">
           <img
             class="blind-man"
-            src="/publicAssets/images/blindSpot/Man_A.png"
+            :src="publicAsset('/publicAssets/images/blindSpot/Man_A.png')"
             alt="Man: left fixation target"
           />
           <img
             class="blind-dragon"
-            src="/publicAssets/images/blindSpot/Dragon_B.png"
+            :src="publicAsset('/publicAssets/images/blindSpot/Dragon_B.png')"
             alt="Dragon: right fixation target"
           />
         </div>
         <img
           v-else-if="colorBlindness"
           class="color-plate"
-          src="/publicAssets/images/the-retina/boxes/ishihara-style-plates.svg"
+          :src="
+            publicAsset(
+              '/publicAssets/images/the-retina/boxes/ishihara-style-plates.svg'
+            )
+          "
           alt="Ishihara-style colour-blindness plates (illustration, not a diagnostic test)"
         />
       </div>
@@ -139,7 +144,7 @@ const steps = computed(() => breakSectionDirections(props.content));
         <img
           v-if="blindSpot"
           class="blind-diagram"
-          src="/publicAssets/images/blind-spot.png"
+          :src="publicAsset('/publicAssets/images/blind-spot.png')"
           alt="Eye cross-section showing the blind spot where the optic nerve exits the retina"
         />
       </div>

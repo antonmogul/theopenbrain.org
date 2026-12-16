@@ -1,3 +1,5 @@
+import { versionedLottie } from "../../composables/useLottie.js";
+import { publicAsset } from "../../helper/publicAsset.mjs";
 // Lazy-loaded from AddFromChapterDialog. No widget player, slide HTML or
 // remote media references in the file. Even animated WebP becomes one PNG.
 import PptxGenJS from "pptxgenjs";
@@ -30,7 +32,7 @@ async function capture(item, src) {
   if (src) {
     const image = new Image();
     image.crossOrigin = "anonymous";
-    image.src = src;
+    image.src = publicAsset(src);
     await bounded(image.decode());
     return raster(image, image.naturalWidth, image.naturalHeight);
   }
@@ -43,7 +45,7 @@ async function capture(item, src) {
         new Promise((resolve, reject) => {
           video.onloadeddata = resolve;
           video.onerror = reject;
-          video.src = item.videoUrl;
+          video.src = publicAsset(item.videoUrl);
         })
       );
       return raster(video, video.videoWidth, video.videoHeight);
@@ -57,7 +59,7 @@ async function capture(item, src) {
     const { default: lottie } =
       await import("lottie-web/build/player/lottie_light_canvas");
     const host = document.createElement("div");
-    const animation = lottie.loadAnimation({
+    const animation = versionedLottie(lottie).loadAnimation({
       container: host,
       renderer: "canvas",
       path: item.lottieUrl,

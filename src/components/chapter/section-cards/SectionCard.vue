@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /* Artwork-only card for sections whose first figure is a different image.
  * Matching stills render in the figure pane itself, with a scrubbed wash.
  */
@@ -23,7 +24,7 @@ defineProps({
   >
     <img
       class="sec-card__art"
-      :src="art.src"
+      :src="publicAsset(art.src)"
       alt=""
       decoding="async"
       draggable="false"

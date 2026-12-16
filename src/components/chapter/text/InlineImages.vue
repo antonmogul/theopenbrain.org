@@ -47,7 +47,7 @@
           <img
             class="imageH object-contain"
             :class="{ 'ii-screen-fit': paragraph.imgScreenFit }"
-            :src="imageUrl(paragraph.img)"
+            :src="publicAsset(imageUrl(paragraph.img))"
             :alt="paragraph.imgAlt || paragraph.imgTitle || ''"
           />
           <button
@@ -89,6 +89,7 @@
 </template>
 
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 import { computed, ref } from "vue";
 import { imageUrl } from "@/editor/media.mjs";
 import FullBleed from "@/components/chapter/FullBleed.vue";

@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * Chapter opener: the contents with a picture per section (OPENBRAIN-174,
  * Figma Yv7WvZSoabK2t5fNtsChvf "TOC" 3258:31335, its first row).
@@ -241,7 +242,7 @@ defineExpose({ active, fit, scrolls, measure });
           :style="
             picture.position ? { objectPosition: picture.position } : undefined
           "
-          :src="armed || i === shown ? picture.src : undefined"
+          :src="publicAsset(armed || i === shown ? picture.src : undefined)"
           alt=""
           :decoding="wide ? 'async' : 'sync'"
           draggable="false"

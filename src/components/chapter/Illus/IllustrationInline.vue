@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 // Mobile inline wrapper for Chapter-1 illustrations.
 //
 // On desktop, "trigger" figures (the ones marked by a `.animationTrigger` span)
@@ -221,7 +222,7 @@ const posterSrc = computed(
       <img
         v-else
         class="w-full h-auto"
-        :src="posterSrc"
+        :src="publicAsset(posterSrc)"
         :alt="title"
         loading="lazy"
         @error="(e) => (e.target.style.display = 'none')"
@@ -239,7 +240,7 @@ const posterSrc = computed(
     >
       <img
         class="w-full h-auto"
-        :src="posterSrc"
+        :src="publicAsset(posterSrc)"
         :alt="title"
         loading="lazy"
         @error="(e) => (e.target.style.display = 'none')"

@@ -6,6 +6,7 @@ const liveFields = new Set();
 </script>
 
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 // An image on a slide (OPENBRAIN-129): a preview and three ways to set it,
 // upload, the media library or an address, plus alt text and the
 // placeholder funders see until there is an image.
@@ -337,7 +338,7 @@ const level = (p) => (p.level === "error" ? "is-error" : "is-warn");
       <div class="deck-image-field__preview">
         <img
           v-if="src && !blocked && !previewFailed"
-          :src="src"
+          :src="publicAsset(src)"
           :alt="alt ? `Current image: ${alt}` : 'Current image'"
           @error="failedSrc = $event.target.getAttribute('src')"
         />

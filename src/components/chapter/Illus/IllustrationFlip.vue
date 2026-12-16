@@ -28,8 +28,10 @@
         >
           <source
             :src="
-              animation.videoSrc ||
-              '/publicAssets/video/9-1-diseases/9-1-' + video + '.mp4'
+              publicAsset(
+                animation.videoSrc ||
+                  '/publicAssets/video/9-1-diseases/9-1-' + video + '.mp4'
+              )
             "
             type="video/mp4"
           />
@@ -40,7 +42,7 @@
             :width="widthVideo"
             :height="heightVideo"
             class="h-[100%] w-[100%]"
-            :src="'/publicAssets/images/9-1-' + video + '.jpg'"
+            :src="publicAsset('/publicAssets/images/9-1-' + video + '.jpg')"
           />
         </div>
       </div>
@@ -54,6 +56,7 @@
 </template>
 
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 import { ref } from "vue";
 import { toSlug } from "@/helper/general";
 import { primeInlineLoop } from "@/helper/inlineVideo";

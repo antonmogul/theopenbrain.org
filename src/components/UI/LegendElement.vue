@@ -15,7 +15,9 @@
         <img
           class="h-8 w-20 mr-2 my-0.5"
           :src="
-            '/publicAssets/icons/' + iconPraefix + '/' + toSlug(icon) + '.svg'
+            publicAsset(
+              '/publicAssets/icons/' + iconPraefix + '/' + toSlug(icon) + '.svg'
+            )
           "
         />
         <p class="h-6 whitespace-nowrap">
@@ -27,6 +29,7 @@
 </template>
 
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 import { toSlug } from "@/helper/general";
 import gsap from "gsap";
 import { ref, onMounted } from "vue";

@@ -1,3 +1,4 @@
+import { publicAsset } from "@/helper/publicAsset.mjs";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
 // Mock the REST client. fetchChapter issues (in order):
@@ -529,7 +530,7 @@ describe("published image blocks (OPENBRAIN-68)", () => {
       const { text } = contentBlocksToHTML([
         { type: "image", src, alt: "Artwork" },
       ]);
-      expect(text).toBe(`<img src="${expected}" alt="Artwork" />`);
+      expect(text).toBe(`<img src="${publicAsset(expected)}" alt="Artwork" />`);
     }
   );
 });

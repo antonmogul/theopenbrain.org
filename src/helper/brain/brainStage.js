@@ -1,3 +1,4 @@
+import { publicAsset } from "../publicAsset.mjs";
 /*
  * The brain atlas's three.js stage (OPENBRAIN-127). Framework-free so the
  * Vue component stays a thin shell: BrainAtlas.vue creates one per canvas
@@ -324,7 +325,7 @@ export function createBrainStage(o) {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   loader.load(
-    url,
+    publicAsset(url),
     (gltf) => {
       if (disposed) return;
       build(gltf);

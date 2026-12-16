@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * FigureWidgetSettings (OPENBRAIN-80): edit an interactive figure that has
  * been rebuilt as a figure widget. The form comes from the widget's schema
@@ -188,7 +189,11 @@ const fieldId = (...parts) => ["fws", ...parts].join("-");
             <legend>{{ f.label }}</legend>
             <div class="fws-image">
               <img
-                :src="form[f.key] ? imageUrl(form[f.key]) : originalImage(f)"
+                :src="
+                  publicAsset(
+                    form[f.key] ? imageUrl(form[f.key]) : originalImage(f)
+                  )
+                "
                 alt=""
               />
               <div class="fws-image-tools">

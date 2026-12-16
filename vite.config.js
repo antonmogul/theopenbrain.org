@@ -1,3 +1,4 @@
+import { publicAssetVersions } from "./scripts/publicAssetVersions.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -94,6 +95,7 @@ export default ({ mode }) => {
       },
     },
     define: {
+      __PUBLIC_ASSET_VERSIONS__: JSON.stringify(publicAssetVersions()),
       __VERSION__: JSON.stringify(pkg.version),
     },
   });

@@ -7,7 +7,7 @@
     <div class="w-full">
       <img
         class="w-full"
-        :src="activeHover.src"
+        :src="publicAsset(activeHover.src)"
         :alt="activeHover.alt || ''"
         @load="positionImage"
       />
@@ -22,6 +22,7 @@
 </template>
 
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useMouse } from "@vueuse/core";
 import { imageUrl } from "@/editor/media.mjs";

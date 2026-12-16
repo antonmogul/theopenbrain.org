@@ -1,3 +1,4 @@
+import { publicAssetVersions } from "./scripts/publicAssetVersions.mjs";
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vitest/config";
 import vue from "@vitejs/plugin-vue";
@@ -9,6 +10,7 @@ import vue from "@vitejs/plugin-vue";
 // (some composables touch document, e.g. the media Lottie preview).
 export default defineConfig({
   plugins: [vue()],
+  define: { __PUBLIC_ASSET_VERSIONS__: JSON.stringify(publicAssetVersions()) },
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),

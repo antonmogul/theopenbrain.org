@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 import { ref, computed, onMounted, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useChapterCatalog } from "@/composables/useChapterCatalog";
@@ -130,7 +131,10 @@ function sectionTitleById(id) {
   <main class="overview" v-if="moduleSummary">
     <aside class="rail">
       <div class="cover">
-        <img :src="coverForModule(moduleSummary)" :alt="moduleSummary.title" />
+        <img
+          :src="publicAsset(coverForModule(moduleSummary))"
+          :alt="moduleSummary.title"
+        />
       </div>
 
       <span class="eyebrow chapter-label">Chapter {{ chapterNumber }}</span>

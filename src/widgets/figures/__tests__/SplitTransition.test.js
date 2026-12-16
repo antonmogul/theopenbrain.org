@@ -1,3 +1,4 @@
+import { publicAsset } from "@/helper/publicAsset.mjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 
@@ -58,8 +59,8 @@ describe("SplitFigure", () => {
     mountSplit(0);
     await flushPromises();
     expect(global.fetch.mock.calls.map((c) => c[0])).toEqual([
-      `${lateral.left}?v=v0.2.3`,
-      `${lateral.right}?v=v0.2.3`,
+      publicAsset(lateral.left),
+      publicAsset(lateral.right),
     ]);
     expect(made.map((a) => a.renderer)).toEqual(["svg", "svg"]);
   });

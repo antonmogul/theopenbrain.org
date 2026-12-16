@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * CorbettaPetView — "Attention selects visual cortex" (Attention chapter).
  *
@@ -186,7 +187,7 @@ function washOn(h) {
           </aside>
           <img
             class="cpa-brain-img"
-            :src="IMAGE_SRC"
+            :src="publicAsset(IMAGE_SRC)"
             width="1536"
             height="1024"
             alt="Translucent human head looking toward a visual display, with posterior visual cortex exposed in a rear-oblique view"

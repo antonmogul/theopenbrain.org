@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * FigureSettings — edit an image figure in the media library (OPENBRAIN-70
  * B3): its title, the caption shown under it, and its frames. A figure with
@@ -119,7 +120,7 @@ function save() {
         </legend>
         <ol class="fs-list">
           <li v-for="(f, i) in frames" :key="`${f.src}-${i}`" class="fs-frame">
-            <img :src="imageUrl(f.src)" alt="" class="fs-thumb" />
+            <img :src="publicAsset(imageUrl(f.src))" alt="" class="fs-thumb" />
             <div class="fs-fields">
               <input
                 v-model="f.alt"

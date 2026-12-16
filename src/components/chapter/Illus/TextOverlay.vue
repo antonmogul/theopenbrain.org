@@ -24,12 +24,18 @@
             <img
               v-if="video.slug === 'placeholder'"
               class="bg-black h-64 mix-blend-screen grayscale"
-              src="/publicAssets/images/placeholders/monaLisa.webp"
+              :src="
+                publicAsset('/publicAssets/images/placeholders/monaLisa.webp')
+              "
             />
             <img
               v-else
               class="bg-black h-64 mix-blend-screen grayscale"
-              :src="`/publicAssets/images/breakVideos/${video.slug}.png`"
+              :src="
+                publicAsset(
+                  `/publicAssets/images/breakVideos/${video.slug}.png`
+                )
+              "
             />
           </div>
           <PlayIcon class="absolute left-44 top-[50%] -mt-6 icon iconBig" />
@@ -55,6 +61,7 @@
 </template>
 
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 import PlusIcon from "@/icons/custom/PlusIcon.vue";
 import PlayIcon from "@/icons/custom/PlayIcon.vue";
 import { toSlug } from "@/helper/general";

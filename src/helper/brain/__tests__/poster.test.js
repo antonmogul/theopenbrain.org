@@ -25,7 +25,7 @@ const POSTER_BUDGET_KB = 150;
 describe("the poster files", () => {
   it("ship at 1x and 2x, each well under the budget", () => {
     const files = [BRAIN_POSTER.src, ...BRAIN_POSTER.srcset.split(", ")]
-      .map((s) => s.split(" ")[0])
+      .map((s) => s.split(/[ ?]/)[0])
       .filter((f, i, all) => all.indexOf(f) === i);
     expect(files).toHaveLength(2);
     for (const file of files) {

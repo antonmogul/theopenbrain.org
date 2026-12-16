@@ -101,8 +101,10 @@ describe("the async boundary", () => {
       /^import .* from "@\/helper\/brain\/brainStage"/m
     );
     expect(atlas).not.toMatch(/from "three"/);
-    // poster.js, which the atlas does import statically, imports nothing.
-    expect(read("src/helper/brain/poster.js")).not.toMatch(/^import /m);
+    // The static poster only needs the public asset lookup.
+    expect(read("src/helper/brain/poster.js").match(/^import .*$/gm)).toEqual([
+      'import { publicAsset } from "../publicAsset.mjs";',
+    ]);
     // The router still reaches HomeView eagerly and /brain lazily.
     const router = read("src/router/index.js");
     expect(router).toMatch(/^import HomeView from "@\/views\/HomeView\.vue"/m);

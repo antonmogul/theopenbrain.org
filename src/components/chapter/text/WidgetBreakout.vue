@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * WidgetBreakout — an interactive widget placed inside the chapter prose.
  *
@@ -406,7 +407,7 @@ const headingId = computed(
           >
             <div v-if="launchCard && !activated" class="wb-launch">
               <img
-                :src="launchCard.image"
+                :src="publicAsset(launchCard.image)"
                 alt="RetINaBox logo"
                 width="138"
                 height="138"

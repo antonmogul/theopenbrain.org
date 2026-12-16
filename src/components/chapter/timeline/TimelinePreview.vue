@@ -43,6 +43,7 @@ export const readers = (count) =>
 </script>
 
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * TimelinePreview — the card above a timeline bar (OPENBRAIN-128): where the
  * bar is (section, subsection), what it is (the paragraph's opening line; a
@@ -173,7 +174,7 @@ const style = computed(() =>
       <div class="tl-preview-thumb">
         <img
           v-if="thumb"
-          :src="thumb"
+          :src="publicAsset(thumb)"
           alt=""
           width="480"
           height="300"

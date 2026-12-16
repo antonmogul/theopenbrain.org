@@ -1,3 +1,4 @@
+import { publicAsset } from "../../helper/publicAsset.mjs";
 /*
  * Figure widget content (OPENBRAIN-80).
  *
@@ -137,7 +138,7 @@ export function versionedUrl(url, version) {
  * a missing file, so a non-JSON answer is treated as "not found" too.
  */
 export async function fetchLottie(url) {
-  const res = await fetch(url);
+  const res = await fetch(publicAsset(url));
   const type = res.headers?.get?.("content-type") || "";
   if (!res.ok || (type && !type.includes("json")))
     throw new Error(

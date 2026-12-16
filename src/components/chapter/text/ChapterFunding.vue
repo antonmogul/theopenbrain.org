@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * Who funded the chapter, under its authors (OPENBRAIN-200). Stuart,
  * 17 Nov: "underneath the authors, let's put funding info: 'This chapter
@@ -34,7 +35,7 @@ defineProps({
       data-testid="chapter-funding-link"
     >
       <img
-        :src="funding.logo.src"
+        :src="publicAsset(funding.logo.src)"
         :alt="
           funding.url
             ? `${funding.logo.alt} (opens in a new tab)`

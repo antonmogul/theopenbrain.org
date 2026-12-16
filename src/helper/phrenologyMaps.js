@@ -14,27 +14,14 @@
  * plus the centroid of every region part, where its number marker goes.
  */
 
-import labelAnchors from "@/data/history/phrenologyLabelAnchors.json";
+import { publicAsset } from "./publicAsset.mjs";
 
 export const MAP_W = 750;
 export const MAP_H = 725;
 const SCALE = 2; // raster at 2x so the dotted outlines stay crisp on the skull
 
-/*
- * Each map's address carries the hash of the file it was built with
- * (OPENBRAIN-79). Everything under /publicAssets is cached by the browser
- * for a day (public/serve.json), so a map changed at the same address kept
- * being drawn from the cache: areas 23 and 25 were mirrored on 2 Dec and
- * Stuart, who had opened the skull the day before, went on seeing the old
- * shapes under the new numbers ("still different on my end"). The hash is
- * the one the number anchors already record for their map
- * (phrenologyLabelAnchors.json; appendix.test.js holds it equal to the
- * file), so shapes and numbers can only arrive together.
- */
 const mapSrc = (view) =>
-  `/publicAssets/images/phrenology/regions-${view}.svg?v=${String(
-    labelAnchors[view]?.sourceSvgSha256 || ""
-  ).slice(0, 8)}`;
+  publicAsset(`/publicAssets/images/phrenology/regions-${view}.svg`);
 export const MAP_SRC = {
   front: mapSrc("front"),
   side: mapSrc("side"),

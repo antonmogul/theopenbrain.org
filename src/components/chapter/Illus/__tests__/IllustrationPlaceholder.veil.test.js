@@ -1,3 +1,4 @@
+import { publicAsset } from "@/helper/publicAsset.mjs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
 import IllustrationPlaceholder from "../IllustrationPlaceholder.vue";
@@ -85,7 +86,9 @@ describe("the section opener's wash on a figure", () => {
     mountShell(SKULL, { sectionWash: true });
     const pictures = wrapper.findAll(".fig-area img");
     expect(pictures).toHaveLength(1);
-    expect(pictures[0].attributes("src")).toBe(SKULL.images[0].src);
+    expect(pictures[0].attributes("src")).toBe(
+      publicAsset(SKULL.images[0].src)
+    );
     expect(pictures[0].attributes("alt")).toBe(SKULL.images[0].alt);
     expect(pictures[0].element.style.opacity).toBe("");
     expect(wrapper.find(".fig-area filter").exists()).toBe(false);
@@ -96,7 +99,9 @@ describe("the section opener's wash on a figure", () => {
     expect(layers()).toHaveLength(2);
     const pictures = wrapper.findAll(".fig-area img");
     expect(pictures).toHaveLength(1);
-    expect(pictures[0].attributes("src")).toBe(BRAIN.images[0].src);
+    expect(pictures[0].attributes("src")).toBe(
+      publicAsset(BRAIN.images[0].src)
+    );
     expect(wrapper.get(".fig-area").classes()).toContain("fig-area--fill");
   });
 

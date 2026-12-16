@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * Section cards (OPENBRAIN-174): what the figure pane shows while the reader
  * crosses from one section into the next, and the small entrance each
@@ -158,7 +159,7 @@ function update() {
     const box = el.getBoundingClientRect();
     if (box.top < screen * PRELOAD_SCREENS && !preloaded.has(card.art.src)) {
       preloaded.add(card.art.src);
-      new Image().src = card.art.src;
+      new Image().src = publicAsset(card.art.src);
     }
     // The same figureStart wait as the pane, including any covering band.
     const endY = end

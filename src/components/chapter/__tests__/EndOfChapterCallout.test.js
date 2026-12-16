@@ -1,3 +1,4 @@
+import { publicAsset } from "@/helper/publicAsset.mjs";
 // @vitest-environment happy-dom
 /*
  * The chapter's close (OPENBRAIN-179): what it offers is what is really
@@ -252,7 +253,7 @@ describe("the ways on", () => {
     );
     expect(next.find(".cc-next-title").text()).toBe("The Retina");
     expect(next.find(".cc-next-desc").text()).toBe(NEXT.description);
-    expect(next.find("img").attributes("src")).toBe(NEXT.cover);
+    expect(next.find("img").attributes("src")).toBe(publicAsset(NEXT.cover));
     expect(next.find("img").attributes("alt")).toBe("");
   });
 

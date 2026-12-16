@@ -1,3 +1,4 @@
+import { publicAsset } from "@/helper/publicAsset.mjs";
 import { describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import VideoEmbed from "../VideoEmbed.vue";
@@ -114,7 +115,7 @@ describe("shared chapter video presentation", () => {
       "Tom Baden — Is our retina really upside down?"
     );
     expect(w.find("source").attributes("src")).toBe(
-      "/publicAssets/video/breakSections/placeholder.mp4"
+      publicAsset("/publicAssets/video/breakSections/placeholder.mp4")
     );
     w.unmount();
   });
@@ -151,10 +152,10 @@ describe("shared chapter video presentation", () => {
       }
       const v = w.find("video");
       expect(w.find("source").attributes("src")).toBe(
-        `/publicAssets/video/breakSections/${slug}.mp4`
+        publicAsset(`/publicAssets/video/breakSections/${slug}.mp4`)
       );
       expect(v.attributes("poster")).toBe(
-        `/publicAssets/images/breakVideos/${slug}.png`
+        publicAsset(`/publicAssets/images/breakVideos/${slug}.png`)
       );
       expect(v.attributes("controls")).toBeDefined();
       if (slug === "neitz-myopia")

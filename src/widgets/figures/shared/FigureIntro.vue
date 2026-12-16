@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * A figure widget's introduction (OPENBRAIN-80, -81), as on theopenbrain.org:
  * the text on the left half, an optional video on the right, split by a
@@ -30,7 +31,7 @@ const videoImage = computed(() =>
       class="fi-video"
     >
       <span class="fi-thumb">
-        <img :src="videoImage" alt="" loading="lazy" />
+        <img :src="publicAsset(videoImage)" alt="" loading="lazy" />
       </span>
       <span class="fi-play" aria-hidden="true">
         <svg viewBox="0 0 32 32"><path d="M12 9l12 7-12 7z" /></svg>

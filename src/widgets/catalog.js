@@ -1,3 +1,4 @@
+import { publicAsset } from "@/helper/publicAsset.mjs";
 import { PENFIELD_TITLE } from "@/helper/penfieldPresentation";
 /*
  * Widget catalog — the single source of truth for every interactive widget
@@ -49,7 +50,7 @@ import corbettaPetHtmlRaw from "./source/corbetta_pet_attention_widget_v2.html?r
 // the gallery's copy is pointed at the web-compressed image in public/.
 const corbettaPetHtml = corbettaPetHtmlRaw.replace(
   'src="assets/corbetta_head_brain.png"',
-  'src="/publicAssets/images/widgets/corbetta_head_brain.webp"'
+  `src="${publicAsset("/publicAssets/images/widgets/corbetta_head_brain.webp")}"`
 );
 
 /**

@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 // Creator dashboard — reskinned to the unified token design (sub-project D).
 // Adopts DashboardShell (accent=magenta, the default) + the shared component
 // library. All fetch/CRUD/wizard logic is preserved verbatim; supabaseRest is
@@ -986,7 +987,9 @@ onMounted(() => {
             <div
               class="chapter-card-cover"
               :data-chapter="chapter.ramp || null"
-              :style="{ '--cover': `url(${coverForModule(chapter)})` }"
+              :style="{
+                '--cover': `url(${publicAsset(coverForModule(chapter))})`,
+              }"
             >
               <span class="chapter-card-n">{{ chapter.order_index }}</span>
             </div>

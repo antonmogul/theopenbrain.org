@@ -1,4 +1,5 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
 /* Breakouts occupy the reader width and keep their artwork inside their
  * own stage. Short boxes read as one viewport-sized panel; long manuscript
  * text remains in normal vertical flow. A listed box can instead be read
@@ -359,14 +360,14 @@ onBeforeUnmount(() => arrival?.disconnect());
     <div class="bx-card-expanded">
       <img
         v-if="cardPicture?.src"
-        :src="cardPicture.src"
+        :src="publicAsset(cardPicture.src)"
         :alt="cardPicture.alt"
       />
       <template v-else
         ><img
           v-for="(layer, i) in ownCard?.layers || []"
           :key="i"
-          :src="layer.src"
+          :src="publicAsset(layer.src)"
           :alt="i === 0 ? layer.alt : ''"
       /></template>
     </div>
