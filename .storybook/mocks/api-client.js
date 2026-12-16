@@ -44,6 +44,8 @@ export async function apiRequest(endpoint, options = {}) {
 }
 
 export const authedRequest = apiRequest;
+// No Edge Function in Storybook: answer as production does before email is set up.
+export const nudgeProfessorMail = async () => 503;
 export const get = (endpoint, options = {}) =>
   apiRequest(endpoint, { method: "GET", ...options });
 export const post = (endpoint, data, options = {}) =>
