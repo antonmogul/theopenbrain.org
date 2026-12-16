@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from "vue";
-import { authedRequest } from "@/services/api/client";
+import { authedRequest, nudgeProfessorMail } from "@/services/api/client";
 const emit = defineEmits(["changed"]);
 const target = ref(""),
   memo = ref(""),
@@ -30,6 +30,7 @@ async function run(action) {
 async function refresh() {
   rows.value = null;
   rows.value = await rpc("pending_professors");
+  nudgeProfessorMail(); // retries any decision email that didn't go out
 }
 function create() {
   link.value = "";
@@ -42,12 +43,20 @@ function create() {
     link.value = location.origin + "/join/professor/" + token;
   });
 }
+function mailNote(status) {
+  if (status === 200) return "An email is on its way to them.";
+  if (status === 503)
+    return "Email isn’t set up yet, so they haven’t been told.";
+  return "Their email will be sent when this panel next opens.";
+}
 function decide(invitation, decision) {
   return run(async () => {
     await rpc("decide_professor", { invitation, decision });
     emit("changed");
     rows.value = rows.value.filter((row) => row.invite_id !== invitation);
-    message.value = decision === "approved" ? "Approved." : "Declined.";
+    const done = decision === "approved" ? "Approved." : "Declined.";
+    message.value = done;
+    message.value = `${done} ${mailNote(await nudgeProfessorMail())}`;
   });
 }
 </script>
