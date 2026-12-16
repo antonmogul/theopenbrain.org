@@ -108,6 +108,21 @@ export async function apiRequest(endpoint, options = {}) {
  * @param {Object} options - Fetch options
  * @returns {Promise<any>} Response data
  */
+// Asks the professor-mail Edge Function to send any queued professor
+// decision emails (OPENBRAIN-76). Fire and forget: the database queues the
+// mail whatever happens here, and the function retries earlier failures.
+// Resolves to the HTTP status: 200 sent, 503 email not configured, 0 offline.
+export function nudgeProfessorMail() {
+  if (!isApiConfigured()) return Promise.resolve(0);
+  return fetch(`${supabaseUrl}/functions/v1/professor-mail`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", apikey: supabaseKey },
+    body: "{}",
+  })
+    .then((res) => res.status)
+    .catch(() => 0);
+}
+
 export async function authedRequest(endpoint, options = {}) {
   return apiRequest(endpoint, { requireAuth: true, ...options });
 }

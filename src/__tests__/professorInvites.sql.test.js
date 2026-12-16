@@ -116,6 +116,48 @@ it.skipIf(!harness)(
       expect(
         await query("select decision from professor_mail order by recipient")
       ).toEqual([{ decision: "approved" }, { decision: "declined" }]);
+
+      // Delivery (20261216140000): only service_role claims and finishes;
+      // a claimed row is not claimed again until it is finished or lapses.
+      await db.exec(migration("20261216140000_professor_mail_delivery"));
+      await login(1);
+      await expect(
+        query("select * from claim_professor_mail(5)")
+      ).rejects.toThrow(/permission/);
+      await db.exec("reset role; set role service_role");
+      const claimed = await query(
+        "select * from claim_professor_mail(5) order by recipient"
+      );
+      expect(
+        claimed.map((r) => [r.recipient, r.decision, r.full_name])
+      ).toEqual([
+        ["2@example.test", "approved", "Reader"],
+        ["3@example.test", "declined", "Reader"],
+      ]);
+      expect(await query("select * from claim_professor_mail(5)")).toEqual([]);
+      const [sent, failed] = claimed.map((r) => r.invite_id);
+      await query(`select finish_professor_mail('${sent}')`);
+      await query(`select finish_professor_mail('${failed}','Resend 500')`);
+      expect(
+        (await query("select * from claim_professor_mail(5)")).map(
+          (r) => r.invite_id
+        )
+      ).toEqual([failed]);
+      await db.exec("reset role");
+      await db.exec(
+        `update professor_mail set attempts=5, claimed_at=null where invite_id='${failed}'`
+      );
+      await db.exec("set role service_role");
+      expect(await query("select * from claim_professor_mail(5)")).toEqual([]);
+      await db.exec("reset role");
+      expect(
+        await query(
+          "select sent_at is not null as sent, last_error from professor_mail order by recipient"
+        )
+      ).toEqual([
+        { sent: true, last_error: null },
+        { sent: false, last_error: "Resend 500" },
+      ]);
     } finally {
       await db.close();
     }

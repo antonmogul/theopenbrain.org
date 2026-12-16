@@ -1,5 +1,11 @@
 # Production SQL: how migrations reach the database
 
+## Pending — OPENBRAIN-76 decision emails
+
+| Migration                                    | State                                                                                         | Notes                                                                                                                                                                                                                                                                                         |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261216140000_professor_mail_delivery.sql` | **Pending. Push with this pull request's merge; deploy the `professor-mail` function first.** | Adds claim/finish functions (service role only), attempt and error columns to `professor_mail`, enables `pg_net`, and a trigger that asks the `professor-mail` Edge Function to send on every new decision. See `docs/professor-mail.md`. Tested in PGlite by `professorInvites.sql.test.js`. |
+
 ## Applied 2026-12-16 — OPENBRAIN-75 and 76 (sign-up, consents, professor invites)
 
 | Migration                              | State                                                     | Notes                                                                                                                                                                                                                                                                                                                                                                                                                           |
