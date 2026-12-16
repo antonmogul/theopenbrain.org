@@ -1,13 +1,14 @@
 // The version a reader accepts at sign-up must be the version of the pages
 // they were shown (OPENBRAIN-75).
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { LEGAL_DOCS, LEGAL_VERSION } from "../legal";
 
 const migration = readFileSync(
-  new URL(
-    "../../../supabase/migrations/20261212090000_reader_signup.sql",
-    import.meta.url
+  resolve(
+    process.cwd(),
+    "supabase/migrations/20261212090000_reader_signup.sql"
   ),
   "utf8"
 );
