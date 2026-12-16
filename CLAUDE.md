@@ -215,6 +215,7 @@ Routes are defined in `src/router/index.js`. All views except `HomeView` are laz
 - `/chapter/break/:video?` — break video.
 - `/playground` — Pyodide Python playground.
 - `/widgets` — widget library gallery (not in nav; shared with authors).
+- `/terms`, `/privacy` — the Terms of Use and Privacy Policy (`LegalView`, text and version in `src/data/legal.js`, OPENBRAIN-75). The version is what sign-up records: it must equal `signup_settings.policy_version` (`legal.test.js`); a text change is a new date there and a migration.
 - `/deck` (`deck`) — the funder deck: the published deck a creator pinned in Dashboard → Decks (`rpc/get_pinned_deck`), or the bundled October copy (`src/data/decks/funding.js`) when Supabase isn't configured, the request fails or takes over 5 s, the function isn't pushed yet, or nothing is pinned (`data-deck-source="db|bundled"` on `.deck-view` says which).
 - `/deck/templates` (`deck-templates`) — the 15 slide templates, bundled, no request.
 - `/deck/s/:token` (`deck-shared`) — a published deck by its share link, no sign-in (`rpc/get_shared_deck`). Never falls back: a bad or old token renders "This link isn't available".
@@ -225,9 +226,9 @@ Routes are defined in `src/router/index.js`. All views except `HomeView` are laz
 **Role-gated routes** (`meta.requiresAuth` + `meta.requiredRole`)
 
 - `/dashboard` — creator dashboard. Only `requiresAuth`, but the guard sends students to `/student` and professors to `/professor`, so it is creator-only in effect. `?section=chapter-wizard` opens the Chapter Wizard (`/dashboard/chapter/new` redirects there); `?section=decks` opens Decks (see Data Architecture).
+- `/dashboard/chapters/:slug` (`chapter-editor`, `ChapterEditorView`) — creator. Opened from Dashboard → Chapters → Edit chapter.
 - `/dashboard/decks/:slug` (`deck-editor`, `DeckEditorView`) — creator. The deck editor, a full page outside `DashboardShell` like the chapter editor.
 - `/dashboard/decks/:slug/present` (`deck-present`) — creator. `DeckView` with `source: 'draft'`: the unpublished working copy, speaker notes included.
-- `/editor` — creator.
 - `/professor` — professor.
 - `/student` — student.
 

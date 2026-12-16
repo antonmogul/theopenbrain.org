@@ -23,7 +23,7 @@ it.skipIf(!harness)(
           full_name: "Reader",
           terms: true,
           privacy: true,
-          policy_version: "PENDING-LEGAL",
+          policy_version: "2026-12-16",
           ...extra,
         }),
       ]);

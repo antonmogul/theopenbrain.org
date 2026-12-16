@@ -34,17 +34,6 @@ export const routes = [
     meta: { requiresAuth: true },
   },
   {
-    // The old flat block editor (382 blocks titled "Paragraph 1", "Paragraph
-    // 2"…, chapters interleaved). Dashboard → Chapters → Edit chapter replaces
-    // it (OPENBRAIN-50). beforeEnter runs after the global role guard, so the
-    // route keeps its creator gate; EditorView stays until it is retired.
-    path: "/editor",
-    name: "editor",
-    component: () => import("../views/EditorView.vue"),
-    meta: { requiresAuth: true, requiredRole: "creator" },
-    beforeEnter: () => ({ path: "/dashboard", query: { section: "chapters" } }),
-  },
-  {
     // The chapter block page (OPENBRAIN-60): every block rendered as the
     // reader shows it, edited in place.
     path: "/dashboard/chapters/:slug",
@@ -144,6 +133,19 @@ export const routes = [
     path: "/reset-password",
     name: "reset-password",
     component: () => import("../views/ResetPasswordView.vue"),
+  },
+  {
+    // The Terms of Use and Privacy Policy (OPENBRAIN-75), linked from sign-up.
+    path: "/terms",
+    name: "terms",
+    component: () => import("../views/LegalView.vue"),
+    props: { doc: "terms" },
+  },
+  {
+    path: "/privacy",
+    name: "privacy",
+    component: () => import("../views/LegalView.vue"),
+    props: { doc: "privacy" },
   },
   {
     path: "/settings",

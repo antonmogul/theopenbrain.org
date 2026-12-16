@@ -23,7 +23,7 @@ it.skipIf(!harness)(
           full_name: "Reader",
           terms: true,
           privacy: true,
-          policy_version: "PENDING-LEGAL",
+          policy_version: "2026-12-16",
           ...extra,
         }),
       ]);
@@ -83,7 +83,7 @@ it.skipIf(!harness)(
       for (const granted of [true, false]) {
         await login(4);
         await db.exec(
-          `select save_reader('contact','{"policy_version":"PENDING-LEGAL","chapters":false,"feedback":false,"interview":false,"news":${granted}}')`
+          `select save_reader('contact','{"policy_version":"2026-12-16","chapters":false,"feedback":false,"interview":false,"news":${granted}}')`
         );
         await login(1);
         const [{ reader_report: report }] = await query(

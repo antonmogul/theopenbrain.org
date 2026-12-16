@@ -1,33 +1,50 @@
 # Production SQL: how migrations reach the database
 
-## OPENBRAIN-75 · Release blocked
+## Pending — OPENBRAIN-75 and 76 (sign-up, consents, professor invites)
 
-`20261212090000_reader_signup.sql` is pending. Replace PENDING-LEGAL with the approved version and link the approved pages before release. Coordinate with the account UI. The trigger requires matching metadata on **every** auth user insert, including imports and invitations. Check those paths before rollout. The age question starts off.
+| Migration                              | State                                                   | Notes                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| -------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261212090000_reader_signup.sql`     | **Pending. Push right after this release deploys.**     | Policy version `2026-12-16` (the `/terms` and `/privacy` pages). The trigger requires a name, terms, privacy and the version in the metadata of **every** new auth user, so the Supabase dashboard's "Add user" and "Invite user" fail unless that metadata is supplied. Until it is pushed the register form can't load `signup_settings` and "Create account" stays disabled. Tested in PGlite by `readerSignup.sql.test.js`. |
+| `20261212100000_professor_invites.sql` | **Pending. Push with the one above, after the deploy.** | Single-use professor invites (token SHA-256 only), redemption into a pending request, creator-only `decide_professor`, and no direct promotion to professor. Decision emails queue in `professor_mail`; no sender runs yet. Tested in PGlite by `professorInvites.sql.test.js`.                                                                                                                                                 |
 
-## Pending — OPENBRAIN-207
+Changing the policy later means a new `signup_settings.policy_version` and new dated pages; existing readers have no consent rows and are not asked again.
 
-| Migration                                   | State       | Notes                                                                                                                                                                       |
-| ------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `20261210070100_retina_phone_box_cards.sql` | **Pending** | Deploy host first; no new assets. Sets only absent card keys: Colour vision `darken: false`, Blind spot phone instruction. Preserves authored keys and all paragraph order. |
+## Applied 2026-12-16 — OPENBRAIN-208 phone content
 
-## Pending: Retina phone widget review (OPENBRAIN-209)
+| Migration                                 | State                                                                     | Notes                                                                                                                                                                                                                                                                               |
+| ----------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261210080100_retina_phone_content.sql` | **Applied 2026-12-16** with `db push --include-all`, after #363 deployed. | Eight phone-only placements, Retinal circuits hidden inline, the exact fovea legend and Vision Science Research Network name; preserves desktop triggers, figures, prose, creator overrides and breakout sections. Tested with isolated PGlite in `retinaPhoneContent.sql.test.js`. |
+
+## Applied — OPENBRAIN-207
+
+| Migration                                   | State                                                       | Notes                                                                                                                                                                       |
+| ------------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261210070100_retina_phone_box_cards.sql` | **Applied (seen in `supabase migration list`, 2026-12-16)** | Deploy host first; no new assets. Sets only absent card keys: Colour vision `darken: false`, Blind spot phone instruction. Preserves authored keys and all paragraph order. |
+
+## Applied — Retina phone widget review (OPENBRAIN-209)
 
 | Migration                                         | Status  | Deploy dependency      |
 | ------------------------------------------------- | ------- | ---------------------- |
-| `20261210090100_retina_extinction_grid_phone.sql` | Pending | None; upload HTML only |
-| `20261210090200_retina_photoreceptors_phone.sql`  | Pending | None; upload HTML only |
-| `20261210090300_retina_visual_cycle_phone.sql`    | Pending | None; upload HTML only |
-| `20261210090400_retina_color_vision_phone.sql`    | Pending | None; upload HTML only |
+| `20261210090100_retina_extinction_grid_phone.sql` | Applied | None; upload HTML only |
+| `20261210090200_retina_photoreceptors_phone.sql`  | Applied | None; upload HTML only |
+| `20261210090300_retina_visual_cycle_phone.sql`    | Applied | None; upload HTML only |
+| `20261210090400_retina_color_vision_phone.sql`    | Applied | None; upload HTML only |
 
 The four upload migrations lock and guard only their reviewed HTML, preserve author metadata and publication state, and replay without a write. Their resulting HTML must equal the committed uploads; `retinaPhoneReview.sql.test.js` executes this contract in isolated PGlite. No public assets are replaced. No production writes were made during development.
 
-`20261210090500_retina_colour_phone_fit.sql` is also **Pending**: deploy the `phoneFit: "native"` host option before applying it. It adds the option to the four Colour vision widget blocks and preserves concurrent box copy edits.
+`20261210090500_retina_colour_phone_fit.sql` is also **applied** (seen in `supabase migration list`, 2026-12-16), after the `phoneFit: "native"` host option deployed. It adds the option to the four Colour vision widget blocks and preserves concurrent box copy edits.
 
-## Pending — round 10 review replies (OPENBRAIN-81, 82, 83)
+## Applied — round 10 review replies (OPENBRAIN-81, 82, 83)
 
-| Migration                                   | State                                             | Notes                                                                                                                                                                                                                                                                               |
-| ------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `20261209990000_review_replies_round10.sql` | **Pending. Push after this pull request merges.** | Replies to the five round 10 review notes (Stuart 7–8 Dec: 1d0f2a41, 276706c2; Maura 8 Dec: 03d8b254, f1863915, 5f7ff1be) fixed by #351–#358 (OPENBRAIN-81, 82, 83): `status = 'done'` and a one-sentence reply, only while a note is still `new`. Content only; replay is a no-op. |
+| Migration                                   | State                                                       | Notes                                                                                                                                                                                                                                                                               |
+| ------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261209990000_review_replies_round10.sql` | **Applied (seen in `supabase migration list`, 2026-12-16)** | Replies to the five round 10 review notes (Stuart 7–8 Dec: 1d0f2a41, 276706c2; Maura 8 Dec: 03d8b254, f1863915, 5f7ff1be) fixed by #351–#358 (OPENBRAIN-81, 82, 83): `status = 'done'` and a one-sentence reply, only while a note is still `new`. Content only; replay is a no-op. |
+
+## Applied 2026-12-16 — OPENBRAIN-208 Neitz interview
+
+| Migration                                | State                                                 | Notes                                                                                                                                                                                                                                                                                       |
+| ---------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261210080200_retina_neitz_myopia.sql` | **Applied 2026-12-16**, after #363 and #366 deployed. | Restores the original Neitz MP4 as Fig 4 after the Refractive errors box, in the desktop pane and inline on phones. Existing Figs 4–36 become 5–37 with per-key guards; existing prose, box rows and creator overrides stay intact. Tested in isolated PGlite by `retinaNeitz.sql.test.js`. |
 
 ## Applied 2026-12-09 — OPENBRAIN-81 (Retina: colour plates, Fig 18 and figure numbers)
 

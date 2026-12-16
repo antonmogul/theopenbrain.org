@@ -92,7 +92,7 @@ defineProps({
   position: absolute;
   width: 1px;
   height: 1px;
-  overflow: hidden;
+  /* Clip without a scroll box that SlidePreview would flag as overflow. */
   clip-path: inset(50%);
   white-space: nowrap;
 }

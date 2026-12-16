@@ -48,8 +48,14 @@ const caption = computed(() => props.video.caption || props.video.title || "");
 const focus = computed(() => figureFocus(props.video.focus));
 // The reader pressed Play: start this local film in the same user gesture,
 // keeping autoplay reserved for the book's muted ambient loops.
+const primedPlayers = new WeakSet();
 function playLocal(el) {
-  if (el && playing.value) el.play()?.catch(() => {});
+  if (!el || !playing.value || primedPlayers.has(el)) return;
+  primedPlayers.add(el);
+  // WebKit can leave a newly mounted <source> idle with preload="none".
+  // Select its source before Play, once per element so redraws keep position.
+  el.load();
+  el.play()?.catch(() => {});
 }
 </script>
 

@@ -1,0 +1,277 @@
+{
+  "source": "Published Retina, GET with publishable key; no database writes; projection: only placement columns, flags and the fovea image block; unrelated prose omitted",
+  "exportedAt": "2026-12-10T14:00:21.256Z",
+  "module": {
+    "id": "2e3f5723-3a17-464a-9083-9128d3e3a9ee",
+    "slug": "the-retina",
+    "credits": {
+      "funding": {
+        "url": "https://visionnetwork.ca/",
+        "logo": {
+          "alt": "Vision Science Research Network",
+          "src": "/publicAssets/images/funders/vision-science-research-network.webp",
+          "width": 758,
+          "height": 229
+        },
+        "text": "This chapter was funded by the Vision Science Research Network."
+      },
+      "acknowledgements": [
+        "AK and ST acknowledge support from the Canada Research Chairs program and the Sloan Research Fellowships program. We thank the Tanenbaum Open Science Institute (TOSI) and the Vision Health Research Network for financial support for the generation of the online chapter. We thank Gautam Awatramani for providing helpful feedback on the text. We thank Tom Baden, John Dowling, and Maureen and Jay Neitz for providing videos."
+      ]
+    }
+  },
+  "sections": [
+    {
+      "id": "af170006-e4c6-441a-af6b-37cb9200f4da",
+      "module_id": "2e3f5723-3a17-464a-9083-9128d3e3a9ee",
+      "slug": "organization-and-cell-types-in-the-retina"
+    },
+    {
+      "id": "fa9a9189-d188-47cf-978a-092813998bbc",
+      "module_id": "2e3f5723-3a17-464a-9083-9128d3e3a9ee",
+      "slug": "amacrine-and-ganglion-cells-circuits-computations-and-output"
+    },
+    {
+      "id": "0a7c7c97-2cdf-41df-b869-c0bdbc1201d3",
+      "module_id": "2e3f5723-3a17-464a-9083-9128d3e3a9ee",
+      "slug": "retinal-development"
+    },
+    {
+      "id": "b996e1c4-d6b4-4542-bfe3-f4f92ffbbedc",
+      "module_id": "2e3f5723-3a17-464a-9083-9128d3e3a9ee",
+      "slug": "diseases-disorders-and-treatments"
+    }
+  ],
+  "paragraphs": [
+    {
+      "id": "08333789-23e1-4864-bb75-de07fc3447d4",
+      "section_id": "fa9a9189-d188-47cf-978a-092813998bbc",
+      "order_index": 0,
+      "animation_id": "69b84f7b-4a6b-4ed1-8ef2-9811da1de31c",
+      "content": {}
+    },
+    {
+      "id": "fef36b77-19b7-4ca5-869d-81a46186661a",
+      "section_id": "b996e1c4-d6b4-4542-bfe3-f4f92ffbbedc",
+      "order_index": 1,
+      "animation_id": "11fc8bf8-c32e-4c90-8c35-274e7893490e",
+      "content": {}
+    },
+    {
+      "id": "b0173343-657f-409f-b4bc-c4518baaefdd",
+      "section_id": "af170006-e4c6-441a-af6b-37cb9200f4da",
+      "order_index": 2,
+      "animation_id": null,
+      "content": {
+        "blocks": [
+          {
+            "alt": "Cross-section of the retina showing the foveal pit and the displaced inner retinal layers",
+            "src": "/publicAssets/images/the-retina/originals/fovea.webp",
+            "type": "image",
+            "title": "The fovea",
+            "closed": false,
+            "caption": "In the fovea the other retinal layers are pushed aside, so light reaches the cones without passing through them.",
+            "figureNumber": 5
+          }
+        ]
+      }
+    },
+    {
+      "id": "f2fcf14e-914a-44ae-96ba-7c1eefe69659",
+      "section_id": "b996e1c4-d6b4-4542-bfe3-f4f92ffbbedc",
+      "order_index": 2,
+      "animation_id": null,
+      "content": {}
+    },
+    {
+      "id": "fe833e48-bcc5-4af3-921c-1d62d42dccc9",
+      "section_id": "b996e1c4-d6b4-4542-bfe3-f4f92ffbbedc",
+      "order_index": 3,
+      "animation_id": "04b0d60a-8191-492a-8bf6-a1caffac0159",
+      "content": {}
+    },
+    {
+      "id": "fd564629-be00-4f8a-b218-0a5437b594d4",
+      "section_id": "0a7c7c97-2cdf-41df-b869-c0bdbc1201d3",
+      "order_index": 4,
+      "animation_id": "1c172a95-1d96-4931-a8e5-9650e9ef9f96",
+      "content": {}
+    },
+    {
+      "id": "b2b947fe-ddd1-4e32-89e4-11e66566bc6c",
+      "section_id": "b996e1c4-d6b4-4542-bfe3-f4f92ffbbedc",
+      "order_index": 4,
+      "animation_id": null,
+      "content": {}
+    },
+    {
+      "id": "9ddc1c79-a97d-48c2-b5e9-ecf1a6dfe9c0",
+      "section_id": "0a7c7c97-2cdf-41df-b869-c0bdbc1201d3",
+      "order_index": 5,
+      "animation_id": null,
+      "content": {}
+    },
+    {
+      "id": "7d7d821e-03de-4336-bad8-827f063f0ebd",
+      "section_id": "b996e1c4-d6b4-4542-bfe3-f4f92ffbbedc",
+      "order_index": 5,
+      "animation_id": "ffa8266d-8b43-4935-a637-497aceafc24d",
+      "content": {}
+    },
+    {
+      "id": "6826b459-418c-44cb-91f2-d12df25e030b",
+      "section_id": "b996e1c4-d6b4-4542-bfe3-f4f92ffbbedc",
+      "order_index": 6,
+      "animation_id": null,
+      "content": {}
+    },
+    {
+      "id": "e69745f5-41b1-402a-910a-1bc574c2e99a",
+      "section_id": "b996e1c4-d6b4-4542-bfe3-f4f92ffbbedc",
+      "order_index": 7,
+      "animation_id": "ca840b89-c445-4387-bcf7-93c6c920dca5",
+      "content": {}
+    },
+    {
+      "id": "5d07c4f3-da8c-499b-9d59-c5821fbe5691",
+      "section_id": "b996e1c4-d6b4-4542-bfe3-f4f92ffbbedc",
+      "order_index": 8,
+      "animation_id": null,
+      "content": {}
+    },
+    {
+      "id": "25c06831-36f4-463e-bc44-1e315a7ba388",
+      "section_id": "b996e1c4-d6b4-4542-bfe3-f4f92ffbbedc",
+      "order_index": 9,
+      "animation_id": "02a58588-b94f-4fad-ad88-ec78b0bf69fd",
+      "content": {
+        "animationFlags": {
+          "hold": "next"
+        }
+      }
+    },
+    {
+      "id": "c1452029-5f88-4072-af0b-5a8287b88596",
+      "section_id": "b996e1c4-d6b4-4542-bfe3-f4f92ffbbedc",
+      "order_index": 10,
+      "animation_id": null,
+      "content": {}
+    },
+    {
+      "id": "bfb594df-a813-4762-8dfa-8c81d470d38a",
+      "section_id": "fa9a9189-d188-47cf-978a-092813998bbc",
+      "order_index": 14,
+      "animation_id": "8ddb2eda-f841-4543-bae6-07977e759b67",
+      "content": {
+        "animationFlags": {
+          "room": 1
+        }
+      }
+    },
+    {
+      "id": "53ba8f11-4513-4f89-bb14-2246ecafcd18",
+      "section_id": "fa9a9189-d188-47cf-978a-092813998bbc",
+      "order_index": 15,
+      "animation_id": null,
+      "content": {}
+    },
+    {
+      "id": "901b315e-65f7-457d-8526-0b537fae86e4",
+      "section_id": "fa9a9189-d188-47cf-978a-092813998bbc",
+      "order_index": 16,
+      "animation_id": "8afd48c2-f051-4a78-8a1f-c204efcfb747",
+      "content": {
+        "animationFlags": {
+          "hold": "next"
+        }
+      }
+    },
+    {
+      "id": "34fee795-e864-4e1d-ad85-9d08ca8f11a6",
+      "section_id": "fa9a9189-d188-47cf-978a-092813998bbc",
+      "order_index": 17,
+      "animation_id": null,
+      "content": {}
+    }
+  ],
+  "animations": [
+    {
+      "id": "ca840b89-c445-4387-bcf7-93c6c920dca5",
+      "animation_key": "animationAgeRelatedMacularDegeneration"
+    },
+    {
+      "id": "11fc8bf8-c32e-4c90-8c35-274e7893490e",
+      "animation_key": "animationCataracts"
+    },
+    {
+      "id": "ffa8266d-8b43-4935-a637-497aceafc24d",
+      "animation_key": "animationDiabeticRetinopathy"
+    },
+    {
+      "id": "04b0d60a-8191-492a-8bf6-a1caffac0159",
+      "animation_key": "animationGlaucoma"
+    },
+    {
+      "id": "8afd48c2-f051-4a78-8a1f-c204efcfb747",
+      "animation_key": "widget-upload:retina-light-sensitive-ganglion-cells"
+    },
+    {
+      "id": "69b84f7b-4a6b-4ed1-8ef2-9811da1de31c",
+      "animation_key": "animationRetinalCircuitsTransition"
+    },
+    {
+      "id": "02a58588-b94f-4fad-ad88-ec78b0bf69fd",
+      "animation_key": "animationRetinitisPigmentosa"
+    },
+    {
+      "id": "8ddb2eda-f841-4543-bae6-07977e759b67",
+      "animation_key": "widget-upload:retina-rod-vs-cone-circuits"
+    },
+    {
+      "id": "1c172a95-1d96-4931-a8e5-9650e9ef9f96",
+      "animation_key": "animationWavesOfActivity"
+    }
+  ],
+  "moves": [
+    [
+      "bfb594df-a813-4762-8dfa-8c81d470d38a",
+      "widget-upload:retina-rod-vs-cone-circuits",
+      "53ba8f11-4513-4f89-bb14-2246ecafcd18"
+    ],
+    [
+      "901b315e-65f7-457d-8526-0b537fae86e4",
+      "widget-upload:retina-light-sensitive-ganglion-cells",
+      "34fee795-e864-4e1d-ad85-9d08ca8f11a6"
+    ],
+    [
+      "fd564629-be00-4f8a-b218-0a5437b594d4",
+      "animationWavesOfActivity",
+      "9ddc1c79-a97d-48c2-b5e9-ecf1a6dfe9c0"
+    ],
+    [
+      "fef36b77-19b7-4ca5-869d-81a46186661a",
+      "animationCataracts",
+      "f2fcf14e-914a-44ae-96ba-7c1eefe69659"
+    ],
+    [
+      "fe833e48-bcc5-4af3-921c-1d62d42dccc9",
+      "animationGlaucoma",
+      "b2b947fe-ddd1-4e32-89e4-11e66566bc6c"
+    ],
+    [
+      "7d7d821e-03de-4336-bad8-827f063f0ebd",
+      "animationDiabeticRetinopathy",
+      "6826b459-418c-44cb-91f2-d12df25e030b"
+    ],
+    [
+      "e69745f5-41b1-402a-910a-1bc574c2e99a",
+      "animationAgeRelatedMacularDegeneration",
+      "5d07c4f3-da8c-499b-9d59-c5821fbe5691"
+    ],
+    [
+      "25c06831-36f4-463e-bc44-1e315a7ba388",
+      "animationRetinitisPigmentosa",
+      "c1452029-5f88-4072-af0b-5a8287b88596"
+    ]
+  ]
+}

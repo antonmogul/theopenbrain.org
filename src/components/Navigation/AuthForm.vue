@@ -224,11 +224,12 @@ async function handleForgot() {
           v-model="accepted"
           type="checkbox"
           required
-          aria-label="Accept terms and privacy policy"
+          aria-label="I accept the Terms of Use and Privacy Policy"
         />
-        Accept terms and privacy policy
-        <small v-if="rules?.policy_version === 'PENDING-LEGAL'"
-          >(pending approval)</small
+        I accept the
+        <a href="/terms" target="_blank" rel="noopener">Terms of Use</a> and
+        <a href="/privacy" target="_blank" rel="noopener"
+          >Privacy Policy</a
         ></label
       >
       <template v-if="rules?.min_signup_age">

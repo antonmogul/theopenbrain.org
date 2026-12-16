@@ -1,8 +1,8 @@
--- RELEASE BLOCKED until approved pages and a real version replace the placeholder.
+-- Policy version 2026-12-16: the Terms of Use (/terms) and Privacy Policy (/privacy) of that date.
 create table public.signup_settings (
   singleton boolean primary key default true check (singleton),
   min_signup_age int check (min_signup_age between 1 and 120),
-  policy_version text not null default 'PENDING-LEGAL'
+  policy_version text not null default '2026-12-16'
 );
 insert into public.signup_settings default values;
 

@@ -124,8 +124,11 @@ export function keepReadingPlace({ win = window, doc = document } = {}) {
     const found = placeAtReadingLine(win, doc);
     if (found) place = found;
   }
-  function onScroll() {
+  function onScroll(event) {
     win.clearTimeout(noteTimer);
+    // A phone can turn during momentum scrolling, before the quiet period.
+    // Capture the last old-width frame too, then recheck once layout settles.
+    if (event && touch()) note();
     noteTimer = win.setTimeout(note, NOTE_AFTER_MS);
   }
 
