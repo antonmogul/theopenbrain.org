@@ -38,7 +38,14 @@ defineEmits(["flip"]);
       Card {{ cardNumber }} of {{ totalCards }}
     </div>
 
-    <div class="flashcard" :class="{ flipped: isFlipped }">
+    <!-- A new card starts face up. Reusing the rotated surface would reveal
+         its answer during the previous card's return animation. Keep focus
+         and the live counter on the stable wrapper. -->
+    <div
+      :key="card.id ?? cardNumber"
+      class="flashcard"
+      :class="{ flipped: isFlipped }"
+    >
       <!-- Front -->
       <div class="card-face front" :aria-hidden="isFlipped">
         <div class="card-label">Term</div>
