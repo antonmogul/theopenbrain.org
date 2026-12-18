@@ -1,4 +1,5 @@
 import { ref, computed } from "vue";
+import { bestPercentage, hasQuizAnswer } from "@/utils/quizLabels";
 import { useAuth } from "./useAuth";
 import { authedRequest as supabaseRest } from "@/services/api/client";
 import {
@@ -30,6 +31,7 @@ export function useQuizzes() {
   const quizzes = ref([]);
   const availableQuizzes = ref([]);
   const recentAttempts = ref([]);
+  const attemptsError = ref(false);
   const currentQuiz = ref(null);
   const questions = ref([]);
   const currentQuestionIndex = ref(0);
@@ -76,65 +78,65 @@ export function useQuizzes() {
     }
   }
 
-  // Fetch available quizzes for multiple modules (for dashboard)
+  // Scope the embedded attempts to the current student, even for a reader
+  // who can also see other people's results. The left join keeps new quizzes.
+  let quizRequest = 0;
   async function fetchAvailableQuizzes(moduleIds) {
+    const requestId = ++quizRequest;
+    const student = user.value?.id;
+    const current = () =>
+      requestId === quizRequest && student === user.value?.id;
     loading.value = true;
     error.value = null;
-
+    availableQuizzes.value = [];
     try {
-      if (!moduleIds || moduleIds.length === 0) {
-        availableQuizzes.value = [];
-        return;
-      }
+      if (!student || !moduleIds?.length) return;
+      const data = await supabaseRest(
+        `quizzes?is_published=eq.true&module_id=in.(${moduleIds.join(",")})` +
+          "&select=*,module:modules(id,title),attempts:quiz_attempts(score,total_points)" +
+          `&attempts.student_id=eq.${student}&attempts.completed_at=not.is.null&order=created_at.desc`
+      );
+      if (!current()) return;
 
-      // Build query for multiple module IDs
-      const moduleIdList = moduleIds.join(",");
-      const query = `quizzes?is_published=eq.true&module_id=in.(${moduleIdList})&select=*,module:modules(id,title)&order=created_at.desc`;
-
-      const data = await supabaseRest(query);
-
-      // The question table is closed to readers, so the count is asked for
-      // separately (withQuestionCounts adds question_count).
+      // Readers can request counts but cannot read the question table.
       const counted = await withQuestionCounts(data, supabaseRest);
-      availableQuizzes.value = counted.map((quiz) => ({
+      if (!current()) return;
+      availableQuizzes.value = counted.map(({ attempts, ...quiz }) => ({
         ...quiz,
         module_title: quiz.module?.title,
+        bestScore: bestPercentage(attempts),
       }));
     } catch (e) {
+      if (!current()) return;
       console.error("useQuizzes: Error fetching available quizzes:", e);
       error.value = quizErrorMessage(e, "list");
-      availableQuizzes.value = [];
     } finally {
-      loading.value = false;
+      if (requestId === quizRequest) loading.value = false;
     }
   }
 
-  // Fetch recent quiz attempts for dashboard
+  let attemptsRequest = 0;
   async function fetchRecentAttempts(limit = 5) {
-    if (!user.value) {
-      recentAttempts.value = [];
-      return [];
-    }
-
+    const requestId = ++attemptsRequest;
+    const student = user.value?.id;
+    const current = () =>
+      requestId === attemptsRequest && student === user.value?.id;
+    recentAttempts.value = [];
+    attemptsError.value = false;
+    if (!student) return [];
     try {
-      const query = `quiz_attempts?student_id=eq.${user.value.id}&completed_at=not.is.null&select=*,quiz:quizzes(id,title,passing_score)&order=completed_at.desc&limit=${limit}`;
-
-      const data = await supabaseRest(query);
-
-      recentAttempts.value = (data || []).map((attempt) => ({
-        ...attempt,
-        total_questions:
-          attempt.score > 0
-            ? Math.round(
-                (attempt.score / 100) * (attempt.correct_count || 1)
-              ) || 1
-            : 1,
-      }));
-
+      const data = await supabaseRest(
+        `quiz_attempts?student_id=eq.${student}&completed_at=not.is.null` +
+          "&select=id,quiz_id,score,total_points,passed,completed_at,quiz:quizzes(title)" +
+          `&order=completed_at.desc,id.desc&limit=${limit}`
+      );
+      if (current()) recentAttempts.value = data || [];
       return recentAttempts.value;
     } catch (e) {
-      console.error("useQuizzes: Error fetching recent attempts:", e);
-      recentAttempts.value = [];
+      if (current()) {
+        console.error("useQuizzes: Error fetching recent attempts:", e);
+        attemptsError.value = true;
+      }
       return [];
     }
   }
@@ -283,7 +285,7 @@ export function useQuizzes() {
         correctCount: graded.correct_count ?? 0,
         total: graded.total ?? questions.value.length,
         passingScore:
-          graded.passing_score ?? (currentQuiz.value.passing_score || 70),
+          graded.passing_score ?? currentQuiz.value.passing_score ?? 70,
         timeTaken: graded.time_taken_seconds ?? timeTaken,
         answersShown: graded.answers_shown !== false,
       };
@@ -312,24 +314,6 @@ export function useQuizzes() {
     } catch (e) {
       console.error("useQuizzes: Error fetching quiz history:", e);
       return [];
-    }
-  }
-
-  // Get best score for a quiz
-  async function getBestScore(quizId) {
-    if (!user.value) return null;
-
-    try {
-      const query = `quiz_attempts?student_id=eq.${user.value.id}&quiz_id=eq.${quizId}&completed_at=not.is.null&select=score&order=score.desc&limit=1`;
-      const data = await supabaseRest(query);
-
-      if (data && data.length > 0) {
-        return data[0].score;
-      }
-      return null;
-    } catch (e) {
-      console.error("useQuizzes: Error fetching best score:", e);
-      return null;
     }
   }
 
@@ -368,7 +352,9 @@ export function useQuizzes() {
 
   const isFirstQuestion = computed(() => currentQuestionIndex.value === 0);
 
-  const answeredCount = computed(() => Object.keys(answers.value).length);
+  const answeredCount = computed(
+    () => Object.values(answers.value).filter(hasQuizAnswer).length
+  );
 
   const isQuizComplete = computed(
     () => answeredCount.value === questions.value.length
@@ -388,6 +374,7 @@ export function useQuizzes() {
     quizzes,
     availableQuizzes,
     recentAttempts,
+    attemptsError,
     currentQuiz,
     questions,
     currentQuestion,
@@ -419,7 +406,6 @@ export function useQuizzes() {
     goToQuestion,
     submitQuiz,
     fetchQuizHistory,
-    getBestScore,
     resetQuiz,
     stopTimer,
   };

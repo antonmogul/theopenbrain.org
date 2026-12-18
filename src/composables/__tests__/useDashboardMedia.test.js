@@ -8,16 +8,37 @@ describe("useDashboardMedia", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("fetchMedia loads items and appends media_type filter when set", async () => {
-    authedRequest.mockResolvedValue([
-      { id: "a1", media_type: "lottie", title: "X" },
-    ]);
+    authedRequest
+      .mockResolvedValueOnce([{ id: "a1", media_type: "lottie", title: "X" }])
+      .mockResolvedValue([]);
     const { mediaItems, mediaFilter, fetchMedia } = useDashboardMedia();
     mediaFilter.value = "lottie";
     await fetchMedia();
     expect(authedRequest).toHaveBeenCalledWith(
-      "animations?select=*&order=media_type,title&media_type=eq.lottie"
+      "animations?select=*&order=media_type,title,id&media_type=eq.lottie&limit=500&offset=0"
     );
     expect(mediaItems.value).toHaveLength(1);
+  });
+
+  it("keeps the latest type filter when an earlier load finishes last", async () => {
+    let finish;
+    authedRequest
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+      )
+      .mockResolvedValueOnce([{ id: "css", media_type: "css" }])
+      .mockResolvedValue([]);
+    const { fetchMedia, mediaFilter, mediaItems, mediaLoading } =
+      useDashboardMedia();
+    const first = fetchMedia();
+    mediaFilter.value = "css";
+    await fetchMedia();
+    finish([{ id: "img", media_type: "image" }]);
+    await first;
+    expect(mediaItems.value.map((item) => item.id)).toEqual(["css"]);
+    expect(mediaLoading.value).toBe(false);
   });
 
   it("filteredMedia matches title/animation_key/description by search", () => {

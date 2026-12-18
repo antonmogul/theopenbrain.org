@@ -1,8 +1,11 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch } from "vue";
+import { ref, computed, nextTick, onMounted, onUnmounted, watch } from "vue";
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { useQuizzes } from "@/composables/useQuizzes";
 import { useAuth } from "@/composables/useAuth";
+import { useChapterCatalog } from "@/composables/useChapterCatalog";
+import { publicAsset } from "@/helper/publicAsset.mjs";
+import { coverForModule } from "@/helper/chapterCover";
 import {
   fetchEarlierResult,
   isAlreadyTaken,
@@ -16,10 +19,15 @@ import QuizIntro from "@/components/quiz/QuizIntro.vue";
 import QuizReview from "@/components/quiz/QuizReview.vue";
 import CloseIcon from "@/icons/custom/CloseIcon.vue";
 import ConfirmDialog from "@/components/dashboard/shared/ConfirmDialog.vue";
+import BaseModal from "@/components/dashboard/shared/BaseModal.vue";
+import Button from "@/components/dashboard/shared/Button.vue";
+import { useDialogFocus } from "@/composables/useDialogFocus";
+import { hasQuizAnswer } from "@/utils/quizLabels";
 
 const route = useRoute();
 const router = useRouter();
 const { isAuthenticated, user } = useAuth();
+const { findById } = useChapterCatalog();
 
 const {
   currentQuiz,
@@ -48,6 +56,45 @@ const {
 const quizState = ref("loading"); // loading, intro, taking, results, review
 const results = ref(null);
 const showConfirmSubmit = ref(false);
+const submitting = ref(false);
+const quizRoot = ref(null);
+const cancelSubmit = ref(null);
+useDialogFocus(
+  () => showConfirmSubmit.value,
+  () => cancelSubmit.value?.$el
+);
+const firstMissing = computed(() =>
+  questions.value.findIndex(
+    (question) => !hasQuizAnswer(answers.value[question.id])
+  )
+);
+
+// A keyboard user should arrive at the new question or outcome, not stay
+// on Next after its label changes to Submit.
+function focusStep() {
+  const target = quizRoot.value?.querySelector(
+    '[role="alert"], .quiz-container .question-text, .result-title, .review-header h2'
+  );
+  target?.focus({ preventScroll: true });
+  if (
+    target &&
+    (target.getBoundingClientRect().top < 0 ||
+      target.getBoundingClientRect().bottom > window.innerHeight * 0.65)
+  ) {
+    target.scrollIntoView?.({ block: "center", behavior: "instant" });
+  }
+}
+watch([quizState, currentQuestionIndex], focusStep, { flush: "post" });
+
+async function visitMissing() {
+  showConfirmSubmit.value = false;
+  const index = firstMissing.value;
+  if (index === currentQuestionIndex.value) {
+    await nextTick();
+    focusStep();
+  } else if (index >= 0) goToQuestion(index);
+}
+
 // A quiz that didn't start or didn't send stays where it is, answers and
 // all, with a way to try again (OPENBRAIN-67). `loadFailure` is why the quiz
 // could not be opened at all: "missing" | "network".
@@ -60,6 +107,10 @@ const submitFailed = ref(false);
 // page shows it in place of Start. `refusedSecond` is true when answers
 // were handed in and the database refused them for that reason.
 const taken = ref(null);
+const quizCover = computed(() => {
+  const chapter = findById(currentQuiz.value?.module_id);
+  return chapter ? publicAsset(coverForModule(chapter)) : undefined;
+});
 const refusedSecond = ref(false);
 const canRetry = computed(() => !singleAttempt(currentQuiz.value));
 // Leaving a quiz with answers in it asks first.
@@ -134,6 +185,7 @@ async function handleStartQuiz() {
     console.error("QuizView: Error starting quiz:", e);
     stopTimer();
     startFailed.value = true;
+    await nextTick(focusStep);
   }
 }
 
@@ -155,7 +207,10 @@ function handleNext() {
 
 // Submit the quiz
 async function handleSubmitQuiz() {
+  if (submitting.value || quizState.value !== "taking") return;
+  submitting.value = true;
   showConfirmSubmit.value = false;
+  showConfirmLeave.value = false;
   submitFailed.value = false;
   try {
     results.value = await submitQuiz();
@@ -167,6 +222,9 @@ async function handleSubmitQuiz() {
       return;
     }
     submitFailed.value = true;
+  } finally {
+    submitting.value = false;
+    if (submitFailed.value) await nextTick(focusStep);
   }
 }
 
@@ -233,28 +291,36 @@ function confirmLeave() {
 
 // The browser's Back button and any other link out of the quiz.
 onBeforeRouteLeave(() => {
+  if (submitting.value) return false;
+  if (showConfirmSubmit.value) {
+    showConfirmSubmit.value = false;
+    return false;
+  }
   if (!hasUnsentAnswers.value || leaveConfirmed) return true;
   showConfirmLeave.value = true;
   return false;
 });
 
-// Go back to intro
-function handleBack() {
-  showConfirmSubmit.value = false;
-}
-
-// Navigate to specific question in review mode
-function handleGoToQuestion(index) {
-  goToQuestion(index);
-}
+// Reloading or closing the tab bypasses the router.
+watch(hasUnsentAnswers, (dirty, _, onCleanup) => {
+  if (!dirty) return;
+  const warn = (event) => {
+    event.preventDefault();
+    event.returnValue = "";
+  };
+  window.addEventListener("beforeunload", warn);
+  onCleanup(() => window.removeEventListener("beforeunload", warn));
+});
 </script>
 
 <template>
-  <div class="quiz-view">
+  <main ref="quizRoot" class="quiz-view">
     <!-- Loading State -->
     <div v-if="quizState === 'loading' || loading" class="loading-container">
       <div class="loading-spinner"></div>
-      <p>Loading quiz…</p>
+      <p role="status">
+        {{ submitting ? "Sending answers…" : "Loading quiz…" }}
+      </p>
     </div>
 
     <!-- Error State -->
@@ -281,23 +347,22 @@ function handleGoToQuestion(index) {
       <template v-else>
         <h2>We couldn't load this quiz</h2>
         <p>Check your connection and try again.</p>
-        <button class="btn-primary" data-testid="quiz-reload" @click="loadQuiz">
-          Try again
-        </button>
+        <Button data-testid="quiz-reload" @click="loadQuiz">Try again</Button>
       </template>
-      <button @click="handleExit" class="btn-secondary">
-        Back to my dashboard
-      </button>
+      <Button @click="handleExit" variant="outline"
+        >Back to my dashboard</Button
+      >
     </div>
 
     <!-- Quiz Intro -->
     <template v-else-if="quizState === 'intro' && currentQuiz">
-      <p v-if="startFailed" class="quiz-notice" role="alert">
+      <p v-if="startFailed" class="quiz-notice" tabindex="-1" role="alert">
         The quiz didn't start. Check your connection and try again.
       </p>
       <p
         v-if="refusedSecond"
         class="quiz-notice"
+        tabindex="-1"
         role="alert"
         data-testid="quiz-refused"
       >
@@ -306,6 +371,7 @@ function handleGoToQuestion(index) {
       </p>
       <QuizIntro
         :quiz="currentQuiz"
+        :cover="quizCover"
         :taken="taken"
         @exit="handleExit"
         @start="handleStartQuiz"
@@ -324,12 +390,13 @@ function handleGoToQuestion(index) {
         >
           <CloseIcon :width="20" :height="20" />
         </button>
-        <h2 class="header-title">{{ currentQuiz?.title }}</h2>
+        <h1 class="header-title">{{ currentQuiz?.title }}</h1>
       </div>
 
       <div
         v-if="submitFailed"
         class="quiz-notice"
+        tabindex="-1"
         role="alert"
         data-testid="submit-failed"
       >
@@ -337,9 +404,7 @@ function handleGoToQuestion(index) {
           >Your answers weren't sent. They are still here: check your connection
           and send them again.</span
         >
-        <button class="btn-primary" @click="handleSubmitQuiz">
-          Send again
-        </button>
+        <Button @click="handleSubmitQuiz">Send again</Button>
       </div>
 
       <QuizProgress
@@ -350,7 +415,7 @@ function handleGoToQuestion(index) {
         :show-question-nav="true"
         :questions="questions"
         :answers="answers"
-        @go-to-question="handleGoToQuestion"
+        @go-to-question="goToQuestion"
       />
 
       <div class="question-container">
@@ -365,47 +430,15 @@ function handleGoToQuestion(index) {
       </div>
 
       <div class="quiz-navigation">
-        <button
+        <Button
+          variant="outline"
           @click="previousQuestion"
           :disabled="isFirstQuestion"
-          class="nav-btn"
+          >Previous</Button
         >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <polyline points="15 18 9 12 15 6"></polyline>
-          </svg>
-          Previous
-        </button>
-
-        <button
-          @click="handleNext"
-          class="nav-btn primary"
-          data-testid="next-question"
-        >
-          {{ isLastQuestion ? "Submit quiz" : "Next" }}
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <polyline points="9 18 15 12 9 6"></polyline>
-          </svg>
-        </button>
+        <Button @click="handleNext" data-testid="next-question">{{
+          isLastQuestion ? "Submit quiz" : "Next →"
+        }}</Button>
       </div>
     </div>
 
@@ -415,6 +448,7 @@ function handleGoToQuestion(index) {
       class="results-container"
     >
       <QuizResults
+        :title="currentQuiz?.title"
         :score="results.score"
         :passed="results.passed"
         :correct-count="results.correctCount"
@@ -431,6 +465,7 @@ function handleGoToQuestion(index) {
     <!-- Review Mode -->
     <QuizReview
       v-else-if="quizState === 'review'"
+      :title="currentQuiz?.title"
       :questions="questions"
       :answers="answers"
       :answers-shown="results?.answersShown !== false"
@@ -451,40 +486,37 @@ function handleGoToQuestion(index) {
       won't be saved, and the quiz starts again next time.
     </ConfirmDialog>
 
-    <!-- Confirm Submit Modal -->
-    <Teleport to="body">
-      <div
-        v-if="showConfirmSubmit"
-        class="modal-overlay"
-        @click.self="handleBack"
-      >
-        <div class="confirm-modal">
-          <h3>Submit the quiz?</h3>
-          <p v-if="answeredCount < questions.length">
-            You have answered {{ answeredCount }} of
-            {{ questions.length }} questions. Unanswered questions will be
-            marked as incorrect.
-          </p>
-          <p v-else>Are you ready to submit your answers?</p>
-          <div class="modal-actions">
-            <button @click="handleBack" class="btn-secondary">Go back</button>
-            <button
-              @click="handleSubmitQuiz"
-              class="btn-primary"
-              data-testid="confirm-submit"
-            >
-              Submit
-            </button>
-          </div>
-        </div>
-      </div>
-    </Teleport>
-  </div>
+    <BaseModal v-model="showConfirmSubmit" title="Submit the quiz?" size="sm">
+      <p v-if="firstMissing >= 0" class="submit-copy">
+        You have answered {{ answeredCount }} of
+        {{ questions.length }} questions. Unanswered questions count as
+        incorrect.
+        <button type="button" class="check-missing" @click="visitMissing">
+          Go to question {{ firstMissing + 1 }} →
+        </button>
+      </p>
+      <p v-else class="submit-copy">
+        All questions answered. Ready to send your answers?
+      </p>
+      <template #footer>
+        <Button
+          ref="cancelSubmit"
+          variant="ghost"
+          @click="showConfirmSubmit = false"
+          >Go back</Button
+        >
+        <Button @click="handleSubmitQuiz" data-testid="confirm-submit"
+          >Submit</Button
+        >
+      </template>
+    </BaseModal>
+  </main>
 </template>
 
 <style scoped>
 .quiz-view {
   min-height: 100vh;
+  overflow-wrap: anywhere;
   background: rgb(var(--color-bg));
   color: rgb(var(--color-ink));
   font-family: var(--font-body);
@@ -546,186 +578,88 @@ function handleGoToQuestion(index) {
   line-height: 1.4;
 }
 
-/* Quiz Container */
 .quiz-container {
-  max-width: 800px;
-  margin: 0 auto;
+  width: min(100%, 48rem);
+  margin: clamp(0rem, 3vh, 2.5rem) auto;
+  padding: clamp(1rem, 3vw, 2rem);
+  background: rgb(var(--color-paper));
+  border: 1px solid rgb(var(--color-line));
 }
-
 .quiz-header {
   display: flex;
   align-items: center;
-  gap: 0.625rem;
-  margin-bottom: 0.9375rem;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
 }
-
 .exit-btn {
-  width: 40px;
-  height: 40px;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: none;
   border: 1px solid rgb(var(--color-line));
   background: transparent;
-  border-radius: var(--radius-control);
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: rgb(var(--color-mute));
-  transition:
-    border-color 0.12s ease,
-    color 0.12s ease;
+  display: grid;
+  place-items: center;
+  color: inherit;
 }
-
 .exit-btn:hover {
-  border-color: rgb(var(--color-ink));
-  color: rgb(var(--color-ink));
+  border-color: currentColor;
 }
-
 .header-title {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: rgb(var(--color-ink));
+  font: 500 var(--ui-size-18)/1.35 var(--font-body);
+  padding: 0;
   margin: 0;
+  letter-spacing: -0.01em;
 }
-
 .question-container {
-  margin: 0.9375rem 0;
+  margin: 1.5rem 0;
+  border-top: 1px solid rgb(var(--color-line));
+  padding-top: 1.5rem;
 }
-
 .quiz-navigation {
   display: flex;
   justify-content: space-between;
-  gap: 0.625rem;
+  gap: 0.5rem;
+  flex-wrap: wrap;
 }
-
-.nav-btn {
-  display: flex;
-  align-items: center;
-  gap: 0.3125rem;
-  padding: 0.5rem 1rem;
-  background: transparent;
-  color: rgb(var(--color-ink));
-  border: 1px solid rgb(var(--color-ink) / 0.85);
-  border-radius: var(--radius-control);
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+.quiz-navigation button {
+  padding-inline: clamp(0.625rem, 3vw, 1.25rem);
+}
+.submit-copy {
+  hyphens: none;
+  margin: 0;
+  font: var(--ui-size-16)/1.5 var(--font-body);
+}
+.check-missing {
+  display: block;
+  color: inherit;
+  text-underline-offset: 0.25rem;
+  text-decoration: underline;
+  min-height: 2.75rem;
   cursor: pointer;
-  transition:
-    background 0.12s ease,
-    color 0.12s ease;
 }
-
-.nav-btn:hover:not(:disabled) {
-  background: rgb(var(--color-ink));
-  color: rgb(var(--color-paper));
-}
-
-.nav-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.nav-btn.primary {
-  background: rgb(var(--color-ink));
-  color: rgb(var(--color-paper));
-  border-color: rgb(var(--color-ink));
-}
-
-.nav-btn.primary:hover {
-  background: rgb(var(--color-ink) / 0.85);
-}
-
-/* Modal */
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  padding: 0.625rem;
-}
-
-.confirm-modal {
-  background: rgb(var(--color-paper));
-  border: 1px solid rgb(var(--color-line));
-  border-radius: var(--radius-control);
-  padding: 0.9375rem;
-  max-width: 400px;
-  width: 100%;
-  text-align: center;
-}
-
-.confirm-modal h3 {
-  margin: 0 0 0.46875rem 0;
-  font-family: var(--font-body);
-  font-weight: 500;
-  color: rgb(var(--color-ink));
-}
-
-.confirm-modal p {
-  color: rgb(var(--color-mute));
-  margin: 0 0 0.9375rem 0;
-}
-
-.modal-actions {
-  display: flex;
-  gap: 0.46875rem;
-  justify-content: center;
-}
-
-/* Results */
 .results-container {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 80vh;
-  padding: 1.25rem;
+  display: grid;
+  min-height: 88vh;
+  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
 }
-
-/* Review */
-/* Buttons */
-.btn-primary,
-.btn-secondary {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.3125rem;
-  padding: 0.5rem 1rem;
-  border-radius: var(--radius-control);
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  cursor: pointer;
-  transition:
-    background 0.12s ease,
-    color 0.12s ease,
-    border-color 0.12s ease;
+.quiz-view :deep(button:focus-visible) {
+  outline: 2px solid rgb(var(--color-ink));
+  outline-offset: 3px;
 }
-
-.btn-primary {
-  background: rgb(var(--color-ink));
-  color: rgb(var(--color-paper));
-  border: 1px solid rgb(var(--color-ink));
+@media (max-width: 550px) {
+  .quiz-container {
+    margin: 0 auto;
+  }
 }
-
-.btn-primary:hover {
-  background: rgb(var(--color-ink) / 0.85);
-}
-
-.btn-secondary {
-  background: transparent;
-  color: rgb(var(--color-ink));
-  border: 1px solid rgb(var(--color-ink) / 0.85);
-}
-
-.btn-secondary:hover {
-  background: rgb(var(--color-ink));
-  color: rgb(var(--color-paper));
+@media (max-width: 360px) {
+  .quiz-navigation {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .quiz-navigation button:last-child {
+    grid-row: 1;
+  }
 }
 </style>

@@ -2,8 +2,9 @@
 // Unified 2-column dashboard frame: sticky light rail + scrollable content.
 // Owns per-role accent via [data-accent] on its root, and the responsive grid
 // (settings uses it too). Forwards rail props + re-emits its events.
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import DashboardRail from "./DashboardRail.vue";
+const content = ref(null);
 const props = defineProps({
   navItems: { type: Array, required: true },
   activeSection: { type: String, required: true },
@@ -23,6 +24,21 @@ defineEmits(["update:activeSection", "back"]);
 const accentAttr = computed(() =>
   props.accent === "magenta" ? null : props.accent
 );
+const currentItem = computed(() =>
+  props.navItems.find(
+    (item) =>
+      item.id === props.activeSection ||
+      item.sections?.includes(props.activeSection)
+  )
+);
+// Settings uses scroll-spy, so only move focus for page changes.
+watch(
+  () => props.activeSection,
+  () => {
+    if (props.role) content.value?.focus({ preventScroll: true });
+  },
+  { flush: "post" }
+);
 </script>
 
 <template>
@@ -30,7 +46,7 @@ const accentAttr = computed(() =>
     <div class="shell-layout">
       <DashboardRail
         :nav-items="navItems"
-        :active-section="activeSection"
+        :active-section="currentItem?.id || activeSection"
         :display-name="displayName"
         :email="email"
         :role="role"
@@ -44,7 +60,17 @@ const accentAttr = computed(() =>
         <template v-if="$slots.user" #user><slot name="user" /></template>
         <template v-if="$slots.footer" #footer><slot name="footer" /></template>
       </DashboardRail>
-      <div class="shell-content"><slot /></div>
+      <main
+        ref="content"
+        class="shell-content"
+        tabindex="-1"
+        :aria-label="currentItem?.label || role || 'Settings'"
+      >
+        <h1 class="shell-title">
+          {{ role ? role + " dashboard" : "Settings" }}
+        </h1>
+        <slot />
+      </main>
     </div>
   </div>
 </template>
@@ -53,33 +79,52 @@ const accentAttr = computed(() =>
 .shell {
   background: rgb(var(--color-bg));
   color: rgb(var(--color-ink));
-  font-family: var(--font-body);
+  font: var(--ui-size-16)/1.5 var(--font-body);
+  letter-spacing: normal;
+  /* Automatic hyphenation belongs to the book, not short navigation labels. */
+  hyphens: manual;
+  overflow-wrap: anywhere;
   min-height: 100vh;
+}
+/* Reader headings carry book-specific padding in index.css. */
+.shell :deep(:where(h1, h2, h3)) {
+  padding-block: 0;
 }
 .shell-layout {
   display: grid;
-  grid-template-columns: 1fr;
-  /* Was 77.5rem, which left a wide empty band on laptop/desktop screens
-     (OPENBRAIN-56); tables and the chapter outline use the extra room. */
-  max-width: 96rem;
-  margin: 0 auto;
-  padding: 2.5rem 3rem 6rem;
-  gap: 3rem;
-}
-@media (min-width: 900px) {
-  .shell-layout {
-    grid-template-columns: 17.5rem 1fr;
-  }
-}
-@media (max-width: 767px) {
-  .shell-layout {
-    padding: 1.5rem 1.125rem 5rem;
-  }
+  grid-template-columns: clamp(15rem, 19vw, 17.5rem) minmax(0, 1fr);
+  max-width: 108rem;
+  margin: auto;
+  min-height: 100vh;
 }
 .shell-content {
-  display: flex;
-  flex-direction: column;
-  gap: 4rem;
   min-width: 0;
+  padding: clamp(2rem, 3.5vw, 4rem) clamp(1.5rem, 4vw, 5rem) 6rem;
+  outline: none;
+}
+.shell-title {
+  position: absolute;
+  margin: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.shell :deep(:is(a, button, [role="button"]):focus-visible) {
+  outline: 2px solid rgb(var(--color-ink));
+  outline-offset: 3px;
+}
+@media (max-width: 899px) {
+  .shell-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+  .shell-content {
+    padding: 1.5rem clamp(1rem, 4vw, 2rem) 4rem;
+  }
+  .shell-content :deep(*) {
+    scroll-margin-top: 5rem;
+  }
 }
 </style>

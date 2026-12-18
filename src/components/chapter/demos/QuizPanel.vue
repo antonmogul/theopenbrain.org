@@ -145,12 +145,18 @@ function handleGoToQuestion(index) {
         <span v-if="currentQuiz.time_limit_minutes"
           >{{ currentQuiz.time_limit_minutes }} min</span
         >
-        <span>{{ currentQuiz.passing_score || 70 }}% to pass</span>
+        <span>{{ currentQuiz.passing_score ?? 70 }}% to pass</span>
       </div>
 
       <div class="intro-actions">
         <button @click="emit('close')" class="btn-secondary">Cancel</button>
-        <button @click="handleStartQuiz" class="btn-primary">Start Quiz</button>
+        <button
+          v-if="currentQuiz.quiz_questions?.length"
+          @click="handleStartQuiz"
+          class="btn-primary"
+        >
+          Start Quiz</button
+        ><span v-else>No questions are available yet.</span>
       </div>
     </div>
 
@@ -195,6 +201,8 @@ function handleGoToQuestion(index) {
     <!-- Results -->
     <div v-else-if="quizState === 'results' && results" class="results">
       <QuizResults
+        close-label="Back to the chapter"
+        :can-retry="currentQuiz?.allow_multiple_attempts !== false"
         :score="results.score"
         :passed="results.passed"
         :correct-count="results.correctCount"
@@ -224,7 +232,13 @@ function handleGoToQuestion(index) {
         />
       </div>
       <div class="review-actions">
-        <button @click="handleRetry" class="btn-secondary">Try Again</button>
+        <button
+          v-if="currentQuiz?.allow_multiple_attempts !== false"
+          @click="handleRetry"
+          class="btn-secondary"
+        >
+          Try Again
+        </button>
         <button @click="emit('close')" class="btn-primary">Done</button>
       </div>
     </div>

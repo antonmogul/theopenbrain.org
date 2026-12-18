@@ -39,6 +39,39 @@ const deferred = () => {
 };
 
 describe("useDashboardAnalytics", () => {
+  it("reads only the overview highlights unless analytics is open", async () => {
+    mockData({ trending_highlights: [{ id: "h1" }] });
+    const a = useDashboardAnalytics(ref(true));
+    await a.fetchAnalytics({ highlightsOnly: true });
+    expect(authedRequest).toHaveBeenCalledTimes(1);
+    expect(authedRequest).toHaveBeenCalledWith(
+      expect.stringMatching(/^trending_highlights.*limit=5$/)
+    );
+    expect(a.trendingHighlights.value).toEqual([{ id: "h1" }]);
+  });
+
+  it("uses recorded outcomes and each quiz's pass mark for older results", async () => {
+    const attempt = {
+      status: "completed",
+      quiz_id: "q",
+      score: 8,
+      total_points: 10,
+      quiz: { passing_score: 90 },
+    };
+    mockData({
+      quiz_attempts: [
+        { ...attempt, id: "1", passed: true },
+        { ...attempt, id: "2" },
+      ],
+    });
+    const a = useDashboardAnalytics(ref(true));
+    await a.fetchAnalytics();
+    expect(a.analyticsMetrics.value.quizCompletionRate).toBe(50);
+    mockData({});
+    await a.fetchAnalytics();
+    expect(a.analyticsMetrics.value.quizCompletionRate).toBeNull();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();

@@ -1,5 +1,6 @@
 import { computed, ref, watch, getCurrentScope, onScopeDispose } from "vue";
 import { authedRequest as supabaseRest } from "@/services/api/client";
+import { scorePercentage, passedAttempt } from "@/utils/quizLabels";
 import { readDashboardRows } from "@/composables/dashboardReadRows";
 
 const emptyMetrics = () => ({
@@ -61,7 +62,7 @@ export function useDashboardAnalytics(
     });
   }
 
-  async function fetchAnalytics() {
+  async function fetchAnalytics({ highlightsOnly = false } = {}) {
     const current = ++requestId;
     const range = analyticsDateRange.value;
     const isCurrent = () =>
@@ -76,6 +77,17 @@ export function useDashboardAnalytics(
     analyticsLoading.value = true;
 
     try {
+      const readHighlights = () =>
+        supabaseRest(
+          "trending_highlights?select=*&order=highlight_count.desc&limit=5"
+        );
+      // The overview only shows highlights. Avoid loading the event history
+      // and a second copy of the chapter and quiz data to render that tile.
+      if (highlightsOnly) {
+        const highlights = await readHighlights();
+        if (isCurrent()) trendingHighlights.value = highlights;
+        return;
+      }
       const now = new Date();
       const days = { "7days": 7, "30days": 30, "90days": 90 }[range] || 7;
       const start = new Date(now - days * 86400000).toISOString();
@@ -86,7 +98,7 @@ export function useDashboardAnalytics(
           `analytics_events?select=id,user_id,event_type,module_id,created_at&created_at=gte.${start}&created_at=lte.${end}&order=created_at.asc,id.asc`
         ),
         read(
-          `quiz_attempts?select=id,status,score,total_points,quiz_id&started_at=gte.${start}&started_at=lte.${end}&order=id.asc`
+          `quiz_attempts?select=id,status,score,total_points,quiz_id,passed,quiz:quizzes(passing_score)&started_at=gte.${start}&started_at=lte.${end}&order=id.asc`
         ),
         read("modules?select=id,title&order=id.asc"),
       ]);
@@ -94,17 +106,19 @@ export function useDashboardAnalytics(
 
       const views = events.filter((e) => e.event_type === "page_view");
       const completed = quizAttempts.filter((a) => a.status === "completed");
-      const passing = completed.filter(
-        (a) => a.total_points && (a.score / a.total_points) * 100 >= 70
-      );
+      const outcomes = completed
+        .map((a) => passedAttempt(a, a.quiz?.passing_score))
+        .filter((v) => v != null);
       const metrics = {
         activeUsers: new Set(events.filter(hasUser).map((e) => e.user_id)).size,
         totalPageViews: views.length,
         unidentifiedPageViews: views.filter((e) => !hasUser(e)).length,
         unassignedPageViews: views.filter((e) => !e.module_id).length,
-        quizCompletionRate: completed.length
-          ? Math.round((passing.length / completed.length) * 100)
-          : 0,
+        quizCompletionRate: outcomes.length
+          ? Math.round(
+              (outcomes.filter(Boolean).length / outcomes.length) * 100
+            )
+          : null,
       };
 
       const byModule = new Map(
@@ -178,9 +192,10 @@ export function useDashboardAnalytics(
 
       const quizScores = new Map();
       for (const attempt of completed) {
-        if (!attempt.total_points || !attempt.quiz_id) continue;
+        const percent = scorePercentage(attempt);
+        if (percent == null || !attempt.quiz_id) continue;
         const score = quizScores.get(attempt.quiz_id) || { total: 0, count: 0 };
-        score.total += (attempt.score / attempt.total_points) * 100;
+        score.total += percent;
         score.count++;
         quizScores.set(attempt.quiz_id, score);
       }
@@ -188,9 +203,7 @@ export function useDashboardAnalytics(
         ? await read("quizzes?select=id,title&order=id.asc")
         : [];
       if (!isCurrent()) return;
-      const highlights = await supabaseRest(
-        "trending_highlights?select=*&order=highlight_count.desc&limit=5"
-      );
+      const highlights = await readHighlights();
       if (!isCurrent()) return;
 
       // Publish one consistent snapshot. Older responses and failed refreshes

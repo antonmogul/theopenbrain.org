@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { attemptPercent, questionTypeLabel } from "@/utils/quizLabels";
+import {
+  attemptPercent,
+  questionTypeLabel,
+  bestPercentage,
+  scorePercentage,
+} from "@/utils/quizLabels";
 
 describe("questionTypeLabel", () => {
   it("names the three question types in words", () => {
@@ -23,5 +28,21 @@ describe("attemptPercent", () => {
   it("shows a rounded percentage once there are attempts", () => {
     expect(attemptPercent(0, 3)).toBe("0%");
     expect(attemptPercent(66.6, 3)).toBe("67%");
+  });
+});
+
+describe("quiz score percentages", () => {
+  it("compares scores with different point totals and preserves zero", () => {
+    expect(
+      bestPercentage([
+        { score: 62, total_points: 100 },
+        { score: 3, total_points: 4 },
+      ])
+    ).toBe(75);
+    expect(bestPercentage([{ score: 0, total_points: 5 }])).toBe(0);
+    expect(bestPercentage([])).toBeNull();
+    expect(scorePercentage({ score: null, total_points: 10 })).toBeNull();
+    expect(scorePercentage({ score: 3, total_points: 0 })).toBeNull();
+    expect(attemptPercent(null, 4)).toBe("—");
   });
 });

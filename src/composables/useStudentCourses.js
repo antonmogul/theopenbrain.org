@@ -1,5 +1,6 @@
 import { ref, computed } from "vue";
 import { useAuth } from "./useAuth";
+import { readStudentProgress } from "./useMyChapters";
 import { authedRequest as supabaseRest } from "@/services/api/client";
 import { couldntLoad } from "./withAsyncState";
 
@@ -10,69 +11,80 @@ export function useStudentCourses() {
   const { user } = useAuth();
 
   // Fetch enrolled courses with modules and progress
-  async function fetchEnrolledCourses() {
-    if (!user.value) return;
-
-    loading.value = true;
+  let requestId = 0;
+  async function fetchEnrolledCourses(progressRows) {
+    const owner = user.value?.id;
+    const request = ++requestId;
+    const current = () => request === requestId && owner === user.value?.id;
+    courses.value = [];
     error.value = null;
-
+    loading.value = !!owner;
+    if (!owner) return;
     try {
-      // Fetch enrollments with course details and modules
-      const enrollments = await supabaseRest(
-        `course_enrollments?student_id=eq.${user.value.id}&select=id,enrolled_at,last_accessed_at,course:courses(id,title,description,course_code,semester,is_published,professor:profiles(full_name),modules:course_modules(order_index,module:modules(id,title,slug,order_index,status)))`
-      );
-
-      // Fetch reading progress for all modules
-      const progressData = await supabaseRest(
-        `reading_progress?user_id=eq.${user.value.id}&select=module_id,scroll_position,time_spent_seconds,is_completed,last_accessed_at`
-      );
-
-      // Create progress lookup map
-      const progressMap = {};
-      for (const p of progressData) {
-        progressMap[p.module_id] = p;
+      const [enrollments, progressData] = await Promise.all([
+        supabaseRest(
+          `course_enrollments?student_id=eq.${owner}&select=id,enrolled_at,last_accessed_at,course:courses(id,title,description,course_code,semester,is_published,professor:profiles(full_name),modules:course_modules(order_index,module:modules(id,title,slug,order_index,status)))`
+        ),
+        progressRows ?? readStudentProgress(owner),
+      ]);
+      if (!current()) return;
+      // The same chapter can be assigned in two courses. Match the
+      // reader's (course_id, module_id) key instead of sharing completion.
+      const progressMap = new Map();
+      for (const row of progressData) {
+        const key = `${row.course_id || ""}/${row.module_id}`;
+        if (!progressMap.has(key)) progressMap.set(key, row);
       }
 
       // Merge progress data with courses
-      const enrichedCourses = enrollments.map((enrollment) => {
-        const course = enrollment.course;
-        if (!course) return enrollment;
+      // Unavailable embeds can be null under the reader's access policy.
+      const enrichedCourses = enrollments
+        .filter((row) => row.course)
+        .map((enrollment) => {
+          const course = enrollment.course;
 
-        // Sort modules by order_index
-        const modules = (course.modules || [])
-          .map((cm) => ({
-            ...cm.module,
-            courseModuleOrder: cm.order_index,
-            progress: progressMap[cm.module?.id] || null,
-            is_completed: progressMap[cm.module?.id]?.is_completed || false,
-          }))
-          .sort((a, b) => a.courseModuleOrder - b.courseModuleOrder);
+          // Sort modules by order_index
+          const modules = (course.modules || [])
+            .filter((cm) => cm.module?.id && cm.module.slug)
+            .map((cm) => {
+              const progress = progressMap.get(
+                `${course.id || ""}/${cm.module.id}`
+              );
+              return {
+                ...cm.module,
+                courseModuleOrder: cm.order_index,
+                progress: progress ?? null,
+                is_completed: !!progress?.is_completed,
+              };
+            })
+            .sort((a, b) => a.courseModuleOrder - b.courseModuleOrder);
 
-        // Calculate overall course progress
-        const completedModules = modules.filter((m) => m.is_completed).length;
-        const progressPercent =
-          modules.length > 0
-            ? Math.round((completedModules / modules.length) * 100)
-            : 0;
+          // Calculate overall course progress
+          const completedModules = modules.filter((m) => m.is_completed).length;
+          const progressPercent =
+            modules.length > 0
+              ? Math.round((completedModules / modules.length) * 100)
+              : 0;
 
-        return {
-          ...enrollment,
-          course: {
-            ...course,
-            modules,
-            progressPercent,
-            completedModules,
-            totalModules: modules.length,
-          },
-        };
-      });
+          return {
+            ...enrollment,
+            course: {
+              ...course,
+              modules,
+              progressPercent,
+              completedModules,
+              totalModules: modules.length,
+            },
+          };
+        });
 
       courses.value = enrichedCourses;
     } catch (e) {
+      if (!current()) return;
       console.error("useStudentCourses: Error fetching courses:", e);
       error.value = couldntLoad("your courses");
     } finally {
-      loading.value = false;
+      if (request === requestId) loading.value = false;
     }
   }
 
@@ -82,12 +94,20 @@ export function useStudentCourses() {
 
     let mostRecent = null;
     let mostRecentDate = null;
+    let firstUnread = null;
 
     for (const enrollment of courses.value) {
       const course = enrollment.course;
       if (!course?.modules) continue;
 
       for (const module of course.modules) {
+        if (module.is_completed) continue;
+        firstUnread ??= {
+          course,
+          module,
+          lastAccessedAt: null,
+          scrollPosition: 0,
+        };
         if (module.progress?.last_accessed_at) {
           const accessDate = new Date(module.progress.last_accessed_at);
           if (!mostRecentDate || accessDate > mostRecentDate) {
@@ -103,23 +123,7 @@ export function useStudentCourses() {
       }
     }
 
-    // If no progress found, return first incomplete module
-    if (!mostRecent && courses.value.length > 0) {
-      const firstCourse = courses.value[0].course;
-      if (firstCourse?.modules?.length > 0) {
-        const firstIncomplete = firstCourse.modules.find(
-          (m) => !m.is_completed
-        );
-        mostRecent = {
-          course: firstCourse,
-          module: firstIncomplete || firstCourse.modules[0],
-          lastAccessedAt: null,
-          scrollPosition: 0,
-        };
-      }
-    }
-
-    return mostRecent;
+    return mostRecent || firstUnread;
   });
 
   // Update last accessed timestamp for enrollment

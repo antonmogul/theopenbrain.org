@@ -21,6 +21,7 @@
  * own policies.
  */
 import { authedRequest, get } from "./client";
+import { scorePercentage } from "@/utils/quizLabels";
 
 const uuidList = (ids) => encodeURIComponent(`{${ids.join(",")}}`);
 
@@ -111,7 +112,7 @@ export function isAlreadyTaken(err) {
 /**
  * The reader's latest completed attempt at a quiz, or null. A reader may
  * read their own attempts (never anyone else's), so this is one GET.
- * @returns {Promise<{score: number, passed: boolean, completed_at: string}|null>}
+ * @returns {Promise<{score: number|null, passed: boolean, completed_at: string|null}|null>}
  */
 export async function fetchEarlierResult(
   quizId,
@@ -120,12 +121,12 @@ export async function fetchEarlierResult(
 ) {
   if (!quizId || !userId) return null;
   const rows = await request(
-    `quiz_attempts?quiz_id=eq.${quizId}&student_id=eq.${userId}&status=eq.completed&select=score,passed,completed_at&order=completed_at.desc&limit=1`
+    `quiz_attempts?quiz_id=eq.${quizId}&student_id=eq.${userId}&status=eq.completed&select=score,total_points,passed,completed_at&order=completed_at.desc&limit=1`
   );
   const row = Array.isArray(rows) ? rows[0] : null;
   return row
     ? {
-        score: Number(row.score) || 0,
+        score: scorePercentage(row),
         passed: row.passed === true,
         completed_at: row.completed_at || null,
       }

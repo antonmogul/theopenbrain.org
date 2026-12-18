@@ -87,7 +87,7 @@ function getBlockPreview(paragraph) {
 <template>
   <div class="wizard-step-structure">
     <div class="step-header">
-      <h2 class="step-title">Preview Structure</h2>
+      <h2 class="step-title">Preview structure</h2>
       <p class="step-description">
         Review and adjust your chapter's sections and content.
       </p>
@@ -109,7 +109,7 @@ function getBlockPreview(paragraph) {
       </div>
       <div class="stat">
         <span class="stat-value">{{ readingTime }} min</span>
-        <span class="stat-label">Read Time</span>
+        <span class="stat-label">Reading time</span>
       </div>
       <div v-if="references.length > 0" class="stat">
         <span class="stat-value">{{ references.length }}</span>
@@ -218,7 +218,7 @@ function getBlockPreview(paragraph) {
 }
 
 .step-title {
-  font-family: "IBM Plex Sans", sans-serif;
+  font-family: var(--font-body);
   font-size: var(--ui-size-20);
   font-weight: 600;
   color: rgb(var(--color-ink));
@@ -226,7 +226,7 @@ function getBlockPreview(paragraph) {
 }
 
 .step-description {
-  font-family: "IBM Plex Sans", sans-serif;
+  font-family: var(--font-body);
   font-size: var(--ui-size-14);
   color: rgb(var(--color-mute));
   margin: 0;
@@ -235,12 +235,22 @@ function getBlockPreview(paragraph) {
 /* Stats */
 .stats-bar {
   display: flex;
-  gap: 1.5rem;
+  flex-wrap: wrap;
+  gap: 1rem 1.5rem;
   padding: 1rem 1.25rem;
-  background: #ffffff;
+  background: rgb(var(--color-paper));
   border: 1px solid rgb(var(--color-line));
   border-radius: var(--radius-control);
   margin-bottom: 1.5rem;
+}
+
+@media (max-width: 540px) {
+  .stats-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    padding: 1rem;
+  }
 }
 
 .stat {
@@ -250,14 +260,14 @@ function getBlockPreview(paragraph) {
 }
 
 .stat-value {
-  font-family: "IBM Plex Mono", monospace;
+  font-family: var(--font-mono);
   font-size: var(--ui-size-18);
   font-weight: 600;
   color: rgb(var(--color-ink));
 }
 
 .stat-label {
-  font-family: "IBM Plex Mono", monospace;
+  font-family: var(--font-mono);
   font-size: var(--ui-size-11);
   color: rgb(var(--color-mute));
   text-transform: uppercase;
@@ -269,7 +279,7 @@ function getBlockPreview(paragraph) {
   padding: 2.5rem;
   text-align: center;
   color: rgb(var(--color-mute));
-  font-family: "IBM Plex Sans", sans-serif;
+  font-family: var(--font-body);
   font-size: var(--ui-size-14);
   border: 1px dashed rgb(var(--color-ink) / 0.18);
   border-radius: var(--radius-control);
@@ -311,10 +321,10 @@ function getBlockPreview(paragraph) {
 }
 
 .section-number {
-  font-family: "IBM Plex Mono", monospace;
+  font-family: var(--font-mono);
   font-size: var(--ui-size-12);
-  color: rgb(151, 71, 255);
-  background: rgba(151, 71, 255, 0.08);
+  color: rgb(var(--color-ink));
+  background: rgb(var(--color-accent) / 0.14);
   padding: 0.1875rem 0.5rem;
   border-radius: var(--radius-control);
 }
@@ -324,7 +334,7 @@ function getBlockPreview(paragraph) {
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   padding: 0.25rem 0.5rem;
-  font-family: "IBM Plex Sans", sans-serif;
+  font-family: var(--font-body);
   font-size: var(--ui-size-15);
   font-weight: 500;
   color: rgb(var(--color-ink));
@@ -345,13 +355,14 @@ function getBlockPreview(paragraph) {
 
 .section-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   margin-left: auto;
 }
 
 .paragraph-count {
-  font-family: "IBM Plex Mono", monospace;
+  font-family: var(--font-mono);
   font-size: var(--ui-size-11);
   color: rgb(var(--color-mute));
   margin-right: 0.5rem;
@@ -385,8 +396,8 @@ function getBlockPreview(paragraph) {
 }
 @media (pointer: coarse) {
   .icon-btn {
-    width: 32px;
-    height: 32px;
+    width: 44px;
+    height: 44px;
   }
 }
 
@@ -418,14 +429,14 @@ function getBlockPreview(paragraph) {
 }
 
 .para-index {
-  font-family: "IBM Plex Mono", monospace;
+  font-family: var(--font-mono);
   font-size: var(--ui-size-11);
   color: rgb(var(--color-mute));
   min-width: 24px;
 }
 
 .para-text {
-  font-family: "IBM Plex Sans", sans-serif;
+  font-family: var(--font-body);
   font-size: var(--ui-size-13);
   color: rgb(var(--color-mute));
   overflow: hidden;
@@ -441,7 +452,7 @@ function getBlockPreview(paragraph) {
 }
 
 .references-title {
-  font-family: "IBM Plex Sans", sans-serif;
+  font-family: var(--font-body);
   font-size: var(--ui-size-16);
   font-weight: 600;
   color: rgb(var(--color-ink));
@@ -457,7 +468,7 @@ function getBlockPreview(paragraph) {
 }
 
 .reference-item {
-  font-family: "IBM Plex Sans", sans-serif;
+  font-family: var(--font-body);
   font-size: var(--ui-size-13);
   color: rgb(var(--color-ink) / 0.7);
   line-height: 1.6;
@@ -487,7 +498,7 @@ function getBlockPreview(paragraph) {
 
 .ref-doi {
   color: rgb(var(--color-mute));
-  font-family: "IBM Plex Mono", monospace;
+  font-family: var(--font-mono);
   font-size: var(--ui-size-11);
 }
 

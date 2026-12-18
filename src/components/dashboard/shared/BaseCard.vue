@@ -36,6 +36,8 @@ const onKeydown = (event) =>
 
 <style scoped>
 .base-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
   border: 1px solid rgb(var(--color-line));
   border-radius: var(--radius-control);
   background: rgb(var(--color-paper));

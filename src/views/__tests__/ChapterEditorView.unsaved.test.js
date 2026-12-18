@@ -15,6 +15,7 @@ const router = vi.hoisted(() => ({
 vi.mock("vue-router", () => ({
   matchedRouteKey: router.key,
   onBeforeRouteLeave: (guard) => (router.guard = guard),
+  onBeforeRouteUpdate: (guard) => (router.update = guard),
   useRouter: () => ({ push: router.push }),
   useRoute: () => ({ params: { slug: "attention" }, query: {} }),
 }));
@@ -23,6 +24,12 @@ vi.mock("@/services/api/client", async (importOriginal) => ({
   authedRequest: vi.fn(),
   apiRequest: vi.fn(async () => []),
 }));
+vi.mock("@/composables/useAuth", async () => {
+  const { ref } = await import("vue");
+  const user = ref({ id: "writer" });
+  return { useAuth: () => ({ user }) };
+});
+import { draftKey, readDraft } from "@/editor/chapterDraft";
 import { authedRequest } from "@/services/api/client";
 import ChapterEditorView from "../ChapterEditorView.vue";
 
@@ -118,6 +125,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   wrapper?.unmount();
+  sessionStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -336,5 +344,127 @@ describe("ChapterEditorView: a failure in plain words (OPENBRAIN-71)", () => {
     expect(error.props("message")).toBe(
       "We couldn't load this chapter. Check your connection and try again."
     );
+  });
+});
+
+describe("the chapter writing session", () => {
+  const key = draftKey("writer", "m");
+  async function type(words) {
+    await editor().vm.$emit("dirty", true);
+    await editor().vm.$emit("draft", { blocks: text(words), text: words });
+  }
+  const writes = () =>
+    authedRequest.mock.calls.filter(([, init]) => init?.method);
+  it.each([0, 2])(
+    "protects inserted text in position %i on cancel, switch, reload and chapter navigation",
+    async (index) => {
+      await mountView();
+      await wrapper
+        .findAllComponents({ name: "InsertMenu" })
+        [index].vm.$emit("choose", "text");
+      await type("An insertion");
+      await editor().vm.$emit("cancel");
+      expect(discard().props("modelValue")).toBe(true);
+      await discard().vm.$emit("update:modelValue", false);
+      await blockViews()[0].trigger("click");
+      expect(discard().props("modelValue")).toBe(true);
+      await discard().vm.$emit("update:modelValue", false);
+      const ev = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(ev);
+      expect(ev.defaultPrevented).toBe(true);
+      expect(readDraft(key).text).toBe("An insertion");
+      wrapper.unmount();
+      await mountView();
+      expect(wrapper.vm.reviewCopy).toBe(true);
+      expect(wrapper.vm.restoreAt.index).toBe(index);
+      wrapper.vm.resumeCopy();
+      await flushPromises();
+      expect(editor().props("restored")).toEqual(text("An insertion"));
+      expect(writes()).toHaveLength(0);
+      expect(
+        router.update({ params: { slug: "two" } }, { params: { slug: "one" } })
+      ).toBe(false);
+      await discard().vm.$emit("confirm");
+      expect(readDraft(key)).toBeNull();
+      expect(editor().exists()).toBe(false);
+    }
+  );
+  it("on recovery a changed source offers the local words without applying them", async () => {
+    await mountView();
+    await editFirst();
+    await type("Remember me");
+    window.dispatchEvent(new Event("pagehide"));
+    wrapper.unmount();
+    changedElsewhere("a", "New saved version");
+    await mountView();
+    expect(wrapper.vm.restoreAt).toBeNull();
+    expect(wrapper.vm.recovery.text).toBe("Remember me");
+    wrapper.vm.resumeCopy();
+    await flushPromises();
+    expect(editor().exists()).toBe(false);
+    expect(writes()).toHaveLength(0);
+    expect(rows[0].content_text).toBe("New saved version");
+  });
+  it("keeps a deferred block draft when discarding unrelated chapter details", async () => {
+    await mountView();
+    await editFirst();
+    await type("Keep this paragraph");
+    window.dispatchEvent(new Event("pagehide"));
+    wrapper.unmount();
+    changedElsewhere("a", "Newer copy");
+    await mountView();
+    expect(wrapper.vm.restoreAt).toBeNull();
+    const recoveryDialog = wrapper
+      .findAllComponents({ name: "BaseModal" })
+      .find((m) => m.props("title") === "Resume your edit?");
+    await recoveryDialog.vm.$emit("update:modelValue", false);
+    await wrapper
+      .findComponent({ name: "ChapterDetails" })
+      .vm.$emit("dirty", true);
+    expect(router.guard({ fullPath: "/dashboard" })).toBe(false);
+    await flushPromises();
+    expect(discard().props("message")).toContain("draft will stay in this tab");
+    await discard().vm.$emit("confirm");
+    expect(router.push).toHaveBeenCalledWith("/dashboard");
+    wrapper.unmount();
+    await mountView();
+    expect(wrapper.vm.recovery?.text).toBe("Keep this paragraph");
+    expect(writes()).toHaveLength(0);
+  });
+  it("protects unsaved details from an earlier Undo", async () => {
+    await mountView();
+    const undoDetails = vi.fn();
+    wrapper.vm.ed.undoStack.value = [
+      { label: "Chapter details", run: undoDetails, affectsDetails: true },
+    ];
+    const details = wrapper.findComponent({ name: "ChapterDetails" });
+    await details.vm.$emit("dirty", true);
+    await wrapper.get(".ce-undo").trigger("click");
+    expect(undoDetails).not.toHaveBeenCalled();
+    expect(wrapper.vm.toast.message).toContain("chapter details");
+    await details.vm.$emit("dirty", false);
+    await wrapper.get(".ce-undo").trigger("click");
+    expect(undoDetails).toHaveBeenCalledOnce();
+  });
+  it("advances after a successful save, never on failure, and clears the saved copy", async () => {
+    await mountView();
+    await editFirst();
+    await type("Revised");
+    window.dispatchEvent(new Event("pagehide"));
+    failPatch = true;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await editor().vm.$emit("save-next", text("Revised"));
+    await flushPromises();
+    expect(readDraft(key).text).toBe("Revised");
+    expect(wrapper.vm.editingId).toBe("a");
+    expect(editor().props("error")).toBeTruthy();
+    failPatch = false;
+    await editor().vm.$emit("save-next", text("Revised"));
+    await flushPromises();
+    expect(readDraft(key)).toBeNull();
+    expect(rows[0].content_text).toBe("Revised");
+    expect(wrapper.vm.editingId).toBe("b");
+    expect(editor().props("nextBlock")).toBe(false);
+    expect(wrapper.vm.editDirty).toBe(false);
   });
 });

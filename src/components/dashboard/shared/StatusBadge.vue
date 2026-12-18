@@ -48,10 +48,11 @@ const autoLabel = computed(() =>
   letter-spacing: 0.06em;
   border-radius: var(--radius-control);
   border: 1px solid transparent;
-  white-space: nowrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .s-sm {
-  font-size: var(--ui-size-10);
+  font-size: var(--ui-size-11);
   padding: 3px 9px;
 }
 .s-md {

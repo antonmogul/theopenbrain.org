@@ -170,6 +170,11 @@ const plain = (html) => String(html || "").replace(/<[^>]*>/g, "");
 .bp {
   display: grid;
   gap: 0.75rem;
+  --preview-accent: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-ink))
+  );
 }
 .bp-prose,
 .bp-list,
@@ -183,7 +188,7 @@ const plain = (html) => String(html || "").replace(/<[^>]*>/g, "");
 .bp-prose :deep(.citation-ref),
 .bp-prose :deep(sup) {
   font-size: 0.7em;
-  color: rgb(var(--color-accent));
+  color: var(--preview-accent);
   margin-left: 1px;
 }
 /* In the reader a citation number opens its reference. Here it is part of
@@ -197,7 +202,7 @@ const plain = (html) => String(html || "").replace(/<[^>]*>/g, "");
 .bp-prose :deep(sup:hover) {
   cursor: inherit;
   background: none;
-  color: rgb(var(--color-accent));
+  color: var(--preview-accent);
   text-decoration: none;
 }
 .bp-prose :deep(.figure-ref) {
@@ -206,7 +211,7 @@ const plain = (html) => String(html || "").replace(/<[^>]*>/g, "");
   padding: 0 4px;
   border-radius: 3px;
   background: rgb(var(--color-accent) / 0.1);
-  color: rgb(var(--color-accent));
+  color: var(--preview-accent);
 }
 .bp-prose :deep(.hoverImg) {
   border-bottom: 1px dotted rgb(var(--color-mute));
@@ -247,7 +252,7 @@ h4.bp-subhead {
   max-width: 100%;
   max-height: 420px;
   object-fit: contain;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: rgb(var(--color-bg));
 }
 .bp-image figcaption {
@@ -266,7 +271,7 @@ h4.bp-subhead {
   gap: 4px 10px;
   padding: 10px 12px;
   border: 1px dashed rgb(var(--color-line));
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: rgb(var(--color-bg));
   font-family: var(--font-ui);
   font-size: var(--ui-size-14);
@@ -285,13 +290,13 @@ h4.bp-subhead {
   color: rgb(var(--color-mute));
 }
 .bp-figure-kind {
-  color: rgb(var(--color-accent));
+  color: var(--preview-accent);
 }
 .bp-figure-title {
   font-weight: 500;
 }
 .bp-figure-trigger {
-  color: rgb(var(--color-mute));
+  color: color-mix(in srgb, rgb(var(--color-ink)) 74%, transparent);
   font-size: var(--ui-size-13);
 }
 .bp-card-body {

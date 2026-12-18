@@ -60,7 +60,10 @@ describe("chapter editor preview", () => {
     const body = preview.slice(end, preview.indexOf("}", end));
     expect(body).toContain("background: none;");
     // The global hover turns the number white: on paper it would vanish.
-    expect(body).toContain("color: rgb(var(--color-accent));");
+    expect(body).toContain("color: var(--preview-accent);");
+    expect(preview.replace(/\s/g, "")).toContain(
+      "--preview-accent:color-mix(insrgb,rgb(var(--color-accent))55%,rgb(var(--color-ink)))"
+    );
   });
 });
 

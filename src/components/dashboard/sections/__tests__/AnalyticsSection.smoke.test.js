@@ -55,15 +55,21 @@ describe("AnalyticsSection (render smoke)", () => {
     );
   });
 
-  it("renders chart bars when chart data is present", () => {
+  it("selects the latest day, describes the selected count and preserves zero values", async () => {
     const w = mountSection(AnalyticsSection, {
       ...base,
       analyticsChartData: {
         labels: ["Jun 1", "Jun 2"],
-        datasets: [{ label: "Active Users", data: [3, 5] }],
+        datasets: [{ label: "Active Users", data: [0, 1] }],
       },
     });
     expect(w.findAll(".chart-bar-col")).toHaveLength(2);
+    expect(w.find(".chart-bar").element.style.height).toBe("0%");
+    const slider = w.get('input[type="range"]');
+    expect(slider.attributes("aria-valuetext")).toBe("Jun 2 · 1 user");
+    await slider.setValue(0);
+    expect(slider.attributes("aria-valuetext")).toBe("Jun 1 · 0 users");
+    expect(w.get(".chart-readout").text()).toContain("Jun 1 · 0 users");
   });
 
   it("emits range-change from the segmented control", async () => {

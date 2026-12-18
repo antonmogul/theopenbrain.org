@@ -49,7 +49,7 @@ function formatDate(value) {
 <template>
   <section class="section">
     <SectionHeader
-      eyebrow="09 · Feedback"
+      eyebrow="Community"
       :title="view === 'review' ? 'Review notes' : 'Reader feedback'"
     >
       <template v-if="view !== 'review'" #actions>
@@ -167,7 +167,7 @@ function formatDate(value) {
 </template>
 
 <style scoped>
-@import "@/styles/dashboard-sections.css";
+@import "@/styles/dashboard-layout.css";
 .feedback-views {
   align-self: flex-start;
   flex-wrap: wrap;

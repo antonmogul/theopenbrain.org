@@ -1,7 +1,6 @@
 <!-- eslint-disable vue/multi-word-component-names -- legacy name; renaming touches 15 importing files plus the shared index -->
 <script setup>
-// One pill button covering the variants scattered across SettingsProfileSection/
-// SettingsAccountSection. Mono uppercase, token-based.
+// Shared action sizes and variants for dashboards and settings.
 import { computed } from "vue";
 const props = defineProps({
   variant: { type: String, default: "solid" }, // solid | ghost | outline | danger
@@ -41,9 +40,10 @@ const tag = computed(() => props.as);
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font-family: var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  font-family: var(--font-body);
+  font-weight: 500;
+  line-height: 1.35;
+  min-height: 2.75rem;
   border-radius: var(--radius-control);
   cursor: pointer;
   text-decoration: none;
@@ -57,21 +57,22 @@ const tag = computed(() => props.as);
   width: 100%;
 }
 .s-sm {
-  font-size: var(--ui-size-10);
+  font-size: var(--ui-size-14);
+  min-height: 2.25rem;
   padding: 6px 12px;
 }
-/* Under a finger the small button is 32px tall, not 29 (OPENBRAIN-72). */
+
 @media (pointer: coarse) {
   .s-sm {
-    min-height: 32px;
+    min-height: 44px;
   }
 }
 .s-md {
-  font-size: var(--ui-size-11);
+  font-size: var(--ui-size-15);
   padding: 9px 18px;
 }
 .s-lg {
-  font-size: var(--ui-size-13);
+  font-size: var(--ui-size-16);
   padding: 12px 24px;
 }
 
@@ -86,7 +87,7 @@ const tag = computed(() => props.as);
 .v-outline {
   background: transparent;
   color: rgb(var(--color-ink));
-  border-color: rgb(var(--color-ink) / 0.85);
+  border-color: rgb(var(--color-ink) / 0.35);
 }
 .v-outline:hover {
   background: rgb(var(--color-ink));

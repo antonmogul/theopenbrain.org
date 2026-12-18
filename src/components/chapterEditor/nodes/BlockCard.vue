@@ -202,7 +202,11 @@ function setOnPage(on) {
   font-size: var(--ui-size-11);
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: rgb(var(--color-accent));
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 50%,
+    rgb(var(--color-ink))
+  );
 }
 .title {
   flex: 1 1 auto;

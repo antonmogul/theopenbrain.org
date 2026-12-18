@@ -12,34 +12,22 @@ const ratings = [
   {
     value: 1,
     label: "Again",
-    color: "bg-red-500",
-    hoverColor: "hover:bg-red-600",
     subtext: "Complete reset",
-    keyHint: "1",
   },
   {
     value: 2,
     label: "Hard",
-    color: "bg-orange-500",
-    hoverColor: "hover:bg-orange-600",
     subtext: "Struggled",
-    keyHint: "2",
   },
   {
     value: 3,
     label: "Good",
-    color: "bg-green-500",
-    hoverColor: "hover:bg-green-600",
     subtext: "Correct",
-    keyHint: "3",
   },
   {
     value: 4,
     label: "Easy",
-    color: "bg-blue-500",
-    hoverColor: "hover:bg-blue-600",
     subtext: "Too easy",
-    keyHint: "4",
   },
 ];
 </script>
@@ -53,17 +41,20 @@ const ratings = [
         v-for="rating in ratings"
         :key="rating.value"
         @click="$emit('rate', rating.value)"
-        :class="['rating-btn', rating.color, rating.hoverColor]"
+        type="button"
+        class="rating-btn"
+        :data-rating="rating.value"
         :disabled="disabled"
         :data-testid="`rate-${rating.value}`"
       >
         <span class="rating-label">{{ rating.label }}</span>
         <span class="rating-subtext">{{ rating.subtext }}</span>
-        <span class="key-hint">{{ rating.keyHint }}</span>
+        <kbd class="key-hint" aria-hidden="true">{{ rating.value }}</kbd>
       </button>
     </div>
 
     <button
+      type="button"
       @click="$emit('skip')"
       class="skip-btn"
       :disabled="disabled"
@@ -75,128 +66,97 @@ const ratings = [
 </template>
 
 <style scoped>
-/* Flashcard rating — SM-2 4-level scale kept; restyled to the token spectrum
-   (Again=magenta, Hard=amber, Good=teal, Easy=ink). Class names from the
-   ratings[] array are preserved; only what they paint is remapped. */
 .rating-container {
   text-align: center;
+  container-type: inline-size;
 }
-
 .rating-prompt {
-  font-family: var(--font-mono);
-  font-size: var(--ui-size-11);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: rgb(var(--color-mute));
-  margin: 0 0 0.625rem 0;
+  margin: 0 0 0.75rem;
+  color: rgb(var(--color-ink));
+  font: 500 var(--ui-size-16)/1.5 var(--font-body);
 }
-
 .rating-buttons {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 0.46875rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.625rem;
 }
-
 .rating-btn {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 0.625rem 0.3125rem;
-  border-radius: var(--radius-control);
-  border: none;
-  color: #fff;
-  cursor: pointer;
-  transition: opacity 0.12s ease;
+  justify-content: center;
   position: relative;
+  padding: 0.875rem 0.375rem;
+  min-height: 4.5rem;
+  background: rgb(var(--color-paper));
+  border: 1px solid rgb(var(--color-line));
+  border-top: 3px solid var(--rating-colour);
+  color: rgb(var(--color-ink));
+  cursor: pointer;
+  gap: 0.25rem;
 }
-
+.rating-btn[data-rating="1"] {
+  --rating-colour: rgb(var(--color-accent));
+}
+.rating-btn[data-rating="2"] {
+  --rating-colour: rgb(var(--color-warn));
+}
+.rating-btn[data-rating="3"] {
+  --rating-colour: rgb(var(--color-complete));
+}
+.rating-btn[data-rating="4"] {
+  --rating-colour: rgb(var(--color-ink));
+}
 .rating-btn:hover:not(:disabled) {
-  opacity: 0.88;
+  border-color: var(--rating-colour);
+  background: color-mix(
+    in srgb,
+    var(--rating-colour) 6%,
+    rgb(var(--color-paper))
+  );
 }
-
-.rating-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
 .rating-label {
-  font-family: var(--font-mono);
-  font-size: var(--ui-size-11);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font: 500 var(--ui-size-16)/1.2 var(--font-body);
 }
-
 .rating-subtext {
-  font-family: var(--font-mono);
-  font-size: 0.53125rem;
-  opacity: 0.85;
-  margin-top: 0.125rem;
+  font: var(--ui-size-13)/1.25 var(--font-body);
+  color: rgb(var(--color-mute));
 }
-
 .key-hint {
   position: absolute;
-  bottom: 4px;
-  right: 6px;
-  font-family: var(--font-mono);
-  font-size: 0.4375rem;
-  opacity: 0.5;
+  right: 0.375rem;
+  top: 0.375rem;
+  font: var(--ui-size-12)/1.2 var(--font-mono);
+  color: rgb(var(--color-mute));
 }
-
 .skip-btn {
-  margin-top: 0.625rem;
-  padding: 0.3125rem 0.9375rem;
-  background: transparent;
+  font: 500 var(--ui-size-14)/1.4 var(--font-body);
   color: rgb(var(--color-ink));
-  border: 1px solid rgb(var(--color-ink) / 0.85);
-  border-radius: var(--radius-control);
-  font-family: var(--font-mono);
-  font-size: var(--ui-size-10);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  background: transparent;
+  border: 0;
   cursor: pointer;
-  transition:
-    background 0.12s ease,
-    color 0.12s ease;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  min-height: 44px;
+  margin-top: 0.5rem;
 }
-
-.skip-btn:hover:not(:disabled) {
-  background: rgb(var(--color-ink));
-  color: rgb(var(--color-paper));
+button:disabled {
+  opacity: 0.55;
+  cursor: wait;
 }
-
-.skip-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
+button:focus-visible {
+  outline: 2px solid rgb(var(--color-ink));
+  outline-offset: 2px;
 }
-
-/* SM-2 scale → token spectrum. Easy uses ink so white label stays legible. */
-.bg-red-500 {
-  background-color: rgb(var(--color-accent));
-}
-.bg-orange-500 {
-  background-color: rgb(var(--color-warn));
-  color: #4a2c00;
-}
-.bg-green-500 {
-  background-color: rgb(var(--color-complete));
-  color: #0a3d33;
-}
-.bg-blue-500 {
-  background-color: rgb(var(--color-ink));
-}
-.hover\:bg-red-600:hover,
-.hover\:bg-orange-600:hover,
-.hover\:bg-green-600:hover,
-.hover\:bg-blue-600:hover {
-  opacity: 0.88;
-}
-
-/* Responsive */
-@media (max-width: 480px) {
+@container (max-width: 30rem) {
   .rating-buttons {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
+  .key-hint {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
   .key-hint {
     display: none;
   }

@@ -31,14 +31,14 @@ defineProps({
 
 <style scoped>
 .section-header {
-  margin-bottom: 28px;
+  margin-bottom: 0;
 }
 /* Actions drop under the title when both don't fit (two upload buttons ran
    off a phone's right edge, OPENBRAIN-67). */
 .header-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
 }
@@ -60,14 +60,23 @@ defineProps({
   text-transform: uppercase;
   letter-spacing: 0.12em;
   color: rgb(var(--color-mute));
-  margin: 0 0 10px;
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  margin: 0 0 0.625rem;
+}
+.eyebrow::before {
+  content: "";
+  width: 1.625rem;
+  height: 3px;
+  background: rgb(var(--color-accent));
 }
 h2 {
   font-family: var(--font-body);
-  font-size: var(--ui-size-32);
+  font-size: clamp(1.875rem, 3.2vw, 2.875rem);
   font-weight: 500;
   line-height: 1.1;
-  letter-spacing: -0.012em;
+  letter-spacing: -0.035em;
   margin: 0;
 }
 .subtitle {

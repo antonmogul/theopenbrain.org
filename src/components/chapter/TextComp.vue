@@ -1,6 +1,7 @@
 <script setup>
 import {
   computed,
+  watch,
   inject,
   onMounted,
   onBeforeUnmount,
@@ -22,9 +23,11 @@ import { creditsForModule } from "@/helper/chapterCredits";
 import { useText, useGeneral } from "@/stores";
 import { useAuth } from "@/composables/useAuth";
 import { saveInlineEdit, undoInlineEdit } from "@/editor/inlineSave";
+import { askToConfirm } from "@/composables/useConfirm";
+import { figureBinding, matchFigure } from "@/editor/saveConditions";
 import { blocksToPlainText } from "@/editor/plainText";
 import {
-  contentBlocksToHTML,
+  transformParagraph,
   figureFor,
 } from "@/composables/chapterTransform.mjs";
 
@@ -174,15 +177,31 @@ provide(
 const editMode = ref(route.query.edit === "1");
 const canEdit = computed(() => isCreator.value && editMode.value);
 const lastSavedAt = ref(null);
-const saving = ref(false);
+const readerEdits = inject("readerEdits", null);
+const dirtyCount = readerEdits?.count ?? ref(0);
+const saving = readerEdits?.saving ?? ref(false);
+async function finishEditing() {
+  if (saving.value) return;
+  if (!readerEdits || (await readerEdits.canLeave())) editMode.value = false;
+}
 const editUndo = ref([]); // [{ label, run }]
-const editNote = ref(null); // { message, error }
+const editNote = ref(null);
 let editNoteTimer = null;
-function note(message, error = false) {
+function note(message, error = false, compact = false) {
   clearTimeout(editNoteTimer);
-  editNote.value = { message, error };
+  editNote.value = { message, error, compact };
   editNoteTimer = setTimeout(() => (editNote.value = null), 6000);
 }
+watch(
+  () => props.module?.id,
+  () => {
+    clearTimeout(editNoteTimer);
+    editNote.value = null;
+    lastSavedAt.value = null;
+    editUndo.value = [];
+    figureTarget.value = null;
+  }
+);
 const savedLabel = computed(() =>
   saving.value
     ? "Saving…"
@@ -191,7 +210,7 @@ const savedLabel = computed(() =>
           hour: "2-digit",
           minute: "2-digit",
         })}`
-      : "Click any paragraph to edit it"
+      : "Click a paragraph to edit"
 );
 const blockPageHref = computed(() =>
   props.module?.slug ? `/dashboard/chapters/${props.module.slug}` : null
@@ -258,11 +277,16 @@ async function rest(path, init = {}) {
 // no longer re-emit (which PATCHed the same row two or three times). The
 // checks and the merge live in src/editor/inlineSave.js.
 const saveContent = async (edit) => {
+  if (saving.value)
+    throw new Error(
+      "Wait for the other change to finish saving and try again."
+    );
   saving.value = true;
   try {
     const result = await saveInlineEdit(rest, edit);
     if (edit.blocks) {
-      updateLocalBlocks(edit.paragraphId, edit.blocks, edit.type);
+      const savedBlocks = result.content?.blocks ?? edit.blocks;
+      updateLocalBlocks(edit.paragraphId, savedBlocks, edit.type);
       const before = result?.previous;
       if (before)
         editUndo.value = [
@@ -271,7 +295,7 @@ const saveContent = async (edit) => {
             label: "Edit",
             // Only the blocks go back: a hold set meanwhile is kept.
             run: async () => {
-              await undoInlineEdit(rest, edit.paragraphId, before);
+              await undoInlineEdit(rest, edit.paragraphId, before, savedBlocks);
               updateLocalBlocks(
                 edit.paragraphId,
                 before.content?.blocks || [],
@@ -281,16 +305,38 @@ const saveContent = async (edit) => {
           },
         ];
     } else {
-      updateLocalContent(edit.paragraphId, edit.content, edit.type);
+      updateLocalContent(
+        edit.paragraphId,
+        result?.title ?? edit.content,
+        edit.type
+      );
+      if (result?.previousTitle != null) {
+        editUndo.value = [
+          ...editUndo.value.slice(-19),
+          {
+            label: "Rename section",
+            run: async () => {
+              const reverted = await saveInlineEdit(rest, {
+                paragraphId: edit.paragraphId,
+                type: edit.type,
+                content: result.previousTitle,
+                originalTitle: result.title,
+              });
+              updateLocalContent(edit.paragraphId, reverted.title, edit.type);
+            },
+          },
+        ];
+      }
     }
     lastSavedAt.value = new Date();
-    note("Saved.");
+    note("Saved", false, true);
   } finally {
     saving.value = false;
   }
 };
 
 async function undoLastEdit() {
+  if (saving.value || dirtyCount.value) return;
   const last = editUndo.value[editUndo.value.length - 1];
   if (!last) return;
   saving.value = true;
@@ -298,7 +344,7 @@ async function undoLastEdit() {
     await last.run();
     editUndo.value = editUndo.value.slice(0, -1);
     lastSavedAt.value = new Date();
-    note("Undone.");
+    note("Undone", false, true);
   } catch (err) {
     note(`Couldn't undo: ${err.message}`, true);
   } finally {
@@ -314,7 +360,14 @@ function updateLocalBlocks(id, blocks, type) {
     n.blocks = blocks;
     if (type === "subsection-title" && "title" in n)
       n.title = blocksToPlainText(blocks);
-    else n.text = contentBlocksToHTML(blocks).text;
+    else {
+      // The final image belongs to InlineImages. Use the same split as
+      // the initial load so a save/undo does not duplicate that image.
+      const rendered = transformParagraph({ id, content: { blocks } });
+      n.text = rendered.text;
+      n.hasHeading = rendered.hasHeading;
+      if (n.img || rendered.img) n.img = rendered.img;
+    }
   });
 }
 
@@ -323,7 +376,7 @@ function updateLocalBlocks(id, blocks, type) {
 const updateLocalContent = (id, content, type) => {
   if (!source.value) return;
   if (type === "section-title" || type === "intro-title") {
-    const plain = stripTags(content);
+    const plain = content;
     for (const section of source.value.sections || []) {
       if (section.id === id) section.title = plain;
     }
@@ -348,6 +401,17 @@ const updateLocalContent = (id, content, type) => {
 // and shown in place, with Undo.
 const FIGURE_TYPES = ["image", "lottie", "video", "youtube", "widget"];
 const figureMedia = ref([]);
+const figureLoading = ref(false);
+const chapterFigures = computed(() => {
+  if (!figureTarget.value || !figureMedia.value.length) return null;
+  const used = new Set();
+  eachNode(source.value, (node) => {
+    if (node.animation?.id) used.add(node.animation.id);
+  });
+  return figureMedia.value
+    .filter((m) => used.has(m.animation_key))
+    .map((m) => m.id);
+});
 const figureTarget = ref(null); // paragraph node being changed
 const figureCurrentId = computed(() => {
   const key = figureTarget.value?.animation?.id;
@@ -357,18 +421,22 @@ const figureCurrentId = computed(() => {
 });
 
 async function openFigurePicker(paragraphId) {
+  if (saving.value || !canEdit.value) return;
   let node = null;
   eachNode(source.value, (n) => n.id === paragraphId && (node = n));
   if (!node) return;
   figureTarget.value = node;
-  if (figureMedia.value.length) return;
+  if (figureMedia.value.length || figureLoading.value) return;
+  figureLoading.value = true;
   try {
     figureMedia.value = await rest(
-      `animations?select=id,title,animation_key,media_type,image_file_url,youtube_id&media_type=in.(${FIGURE_TYPES.join(",")})&order=title.asc`
+      `animations?select=id,title,animation_key,media_type,image_file_url,youtube_id,config&media_type=in.(${FIGURE_TYPES.join(",")})&order=title.asc`
     );
   } catch (err) {
     figureTarget.value = null;
     note(`Couldn't load the media library: ${err.message}`, true);
+  } finally {
+    figureLoading.value = false;
   }
 }
 
@@ -383,39 +451,90 @@ function showFigure(node, row, media) {
   emit("figure-changed");
 }
 
-async function patchFigure(id, patch) {
-  const rows = await rest(`paragraphs?id=eq.${id}`, {
+async function patchFigure(id, patch, expected) {
+  const rows = await rest(`paragraphs?id=eq.${id}${matchFigure(expected)}`, {
     method: "PATCH",
     body: JSON.stringify(patch),
   });
-  if (!rows?.length) throw new Error("The database didn't allow this change.");
+  if (!rows?.length)
+    throw new Error(
+      "The figure or your access changed. Reload to check the latest figure."
+    );
   return rows[0];
 }
 
 async function setFigure(media) {
   const node = figureTarget.value;
+  if (!node || saving.value || figureLoading.value) return;
+  const previousId = figureCurrentId.value;
+  if (media?.id && media.id === previousId) {
+    figureTarget.value = null;
+    return;
+  }
+  const label = media?.title || media?.animation_key;
+  const live = props.module?.status === "published";
+  const confirmed = await askToConfirm({
+    title: media ? "Use this figure?" : "Remove this figure?",
+    message: [
+      media
+        ? `Use “${label}” for this paragraph?`
+        : "The figure will stay in the library.",
+      live ? "Readers will see the change immediately." : "",
+      dirtyCount.value ? "Your unsaved text will stay open." : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
+    variant: media ? "info" : "warn",
+    confirmLabel: media ? "Use figure" : "Remove figure",
+    cancelLabel: "Back to library",
+  });
+  if (
+    !confirmed ||
+    figureTarget.value !== node ||
+    !canEdit.value ||
+    saving.value
+  )
+    return;
   figureTarget.value = null;
-  if (!node) return;
   saving.value = true;
   try {
     const [before] = await rest(
       `paragraphs?id=eq.${node.id}&select=animation_id,animation_trigger`
     );
     if (!before) throw new Error("That paragraph no longer exists.");
+    if (
+      (before.animation_id ?? null) !== previousId ||
+      (node.animation?.id && !previousId)
+    )
+      throw new Error(
+        "The figure changed elsewhere. Reload to check the latest figure."
+      );
     const previousFigure = node.animation
       ? { animation_key: node.animation.id, title: node.animation.title }
       : null;
-    const row = await patchFigure(node.id, {
-      animation_id: media?.id || null,
-      animation_trigger: media ? before.animation_trigger || "auto" : null,
-    });
+    const row = await patchFigure(
+      node.id,
+      {
+        animation_id: media?.id || null,
+        animation_trigger: media ? before.animation_trigger || "auto" : null,
+      },
+      before
+    );
     showFigure(node, row, media);
     editUndo.value = [
       ...editUndo.value.slice(-19),
       {
         label: media ? "Change figure" : "Remove figure",
         run: async () =>
-          showFigure(node, await patchFigure(node.id, before), previousFigure),
+          showFigure(
+            node,
+            await patchFigure(
+              node.id,
+              figureBinding(before),
+              figureBinding(row)
+            ),
+            previousFigure
+          ),
       },
     ];
     lastSavedAt.value = new Date();
@@ -538,6 +657,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  clearTimeout(editNoteTimer);
   if (waitInterval !== null) clearInterval(waitInterval);
   if (triggerSetupTimeout !== null) clearTimeout(triggerSetupTimeout);
   clearInterval(intervalRandom);
@@ -587,22 +707,40 @@ onBeforeUnmount(() => {
       role="region"
       aria-label="Editing"
     >
-      <span class="edit-bar-title"
-        >✎ Editing<template v-if="module?.title">
-          · {{ module.title }}</template
-        ></span
+      <div class="edit-bar-info">
+        <span class="edit-bar-title">
+          <template v-if="editNote?.compact && !dirtyCount && !saving">
+            <span class="edit-small">{{ editNote.message }}</span>
+            <span class="edit-wide">Editing</span>
+          </template>
+          <template v-else>Editing</template>
+          <span v-if="module?.title" class="edit-wide">
+            · {{ module.title }}</span
+          ></span
+        >
+        <span v-if="module?.status === 'published'" class="edit-live"
+          >Saves go live<span class="edit-wide">
+            · Undo until you leave</span
+          ></span
+        >
+      </div>
+      <span
+        role="status"
+        class="edit-bar-status"
+        :class="{ 'is-saving': saving, 'is-dirty': dirtyCount }"
       >
-      <span class="edit-bar-status" :class="{ 'is-saving': saving }">{{
-        savedLabel
-      }}</span>
-      <span v-if="module?.status === 'published'" class="edit-bar-status"
-        >Save changes the live chapter. Undo lasts while this page stays
-        open.</span
-      >
+        <template v-if="dirtyCount && !saving"
+          >{{ dirtyCount }} unsaved<span class="edit-wide">{{
+            dirtyCount === 1 ? " edit" : " edits"
+          }}</span></template
+        >
+        <template v-else>{{ savedLabel }}</template>
+      </span>
       <button
         v-if="editUndo.length"
         type="button"
         class="edit-bar-btn"
+        :disabled="!!dirtyCount || saving"
         @click="undoLastEdit"
       >
         Undo
@@ -612,17 +750,21 @@ onBeforeUnmount(() => {
         :href="blockPageHref"
         class="edit-bar-btn"
         title="Add, move and delete blocks, images and widgets"
-        >Blocks &amp; widgets ↗</a
+        target="_blank"
+        rel="noopener"
+        aria-label="Blocks and widgets (opens in a new tab)"
+        >Blocks<span class="edit-wide">&nbsp;&amp; widgets</span> ↗</a
       >
       <button
         type="button"
         class="edit-bar-btn edit-bar-done"
-        @click="editMode = false"
+        :disabled="saving"
+        @click="finishEditing"
       >
         Done
       </button>
       <span
-        v-if="editNote"
+        v-if="editNote && !editNote.compact"
         class="edit-bar-note"
         :class="{ 'is-error': editNote.error }"
         role="status"
@@ -633,6 +775,8 @@ onBeforeUnmount(() => {
       v-if="canEdit"
       :open="!!figureTarget"
       :media="figureMedia"
+      :loading="figureLoading"
+      :chapter-ids="chapterFigures"
       :types="FIGURE_TYPES"
       :current-id="figureCurrentId"
       title="Choose this paragraph's figure"
@@ -713,7 +857,8 @@ onBeforeUnmount(() => {
           <!-- Intro title - editable for creators -->
           <EditableBlock
             v-if="canEdit"
-            :content="section.sectionTitle || section.title"
+            plain-title
+            :content="section.sectionTitle ?? section.title"
             :paragraph-id="`intro-title-${section.id}`"
             :is-creator="canEdit"
             tag="h1"
@@ -723,10 +868,10 @@ onBeforeUnmount(() => {
                 : 'z-40 text-black opacity-100 capitalize'
             "
             @save="
-              ({ content }) =>
+              (edit) =>
                 saveContent({
+                  ...edit,
                   paragraphId: section.id,
-                  content,
                   type: 'intro-title',
                 })
             "
@@ -758,10 +903,7 @@ onBeforeUnmount(() => {
                     :is-creator="canEdit"
                     tag="p"
                     class-name="P text-black"
-                    @save="
-                      ({ paragraphId, content }) =>
-                        saveContent({ paragraphId, content, type: 'intro' })
-                    "
+                    @save="(edit) => saveContent({ ...edit, type: 'intro' })"
                   />
                   <EditableBlock
                     v-else
@@ -770,10 +912,7 @@ onBeforeUnmount(() => {
                     :is-creator="canEdit"
                     tag="div"
                     class-name=""
-                    @save="
-                      ({ paragraphId, content }) =>
-                        saveContent({ paragraphId, content, type: 'intro' })
-                    "
+                    @save="(edit) => saveContent({ ...edit, type: 'intro' })"
                   />
                 </template>
                 <template v-else>
@@ -911,62 +1050,154 @@ onBeforeUnmount(() => {
 }
 .edit-bar {
   position: fixed;
-  top: calc(var(--reader-topbar-h, 3rem) + 0.75rem);
+  top: calc(var(--reader-topbar-h, 3rem) + 8px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 200;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px 12px;
-  max-width: calc(100vw - 2rem);
-  padding: 0.5rem 0.625rem 0.5rem 1rem;
-  border-radius: var(--radius-control);
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100vw - 28px);
+  padding: 8px 10px 8px 16px;
   background: rgb(14 19 19);
   color: rgb(243 239 230);
-  font-family: var(--font-mono);
-  font-size: var(--ui-size-11);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  box-shadow: 0 6px 24px rgb(0 0 0 / 0.25);
+  border: 1px solid rgb(255 255 255 / 0.16);
+  font: 500 0.875rem/1.3 var(--font-ui);
+  letter-spacing: 0;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.16);
   pointer-events: auto;
 }
+.edit-small {
+  display: none;
+}
+.edit-bar-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  margin-right: auto;
+}
 .edit-bar-title {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  max-width: 30vw;
   font-weight: 600;
 }
-.edit-bar-status {
-  color: rgb(243 239 230 / 0.65);
+.edit-live {
+  font-size: 0.75rem;
+  color: rgb(103 233 205);
 }
-.edit-bar-status.is-saving {
-  color: rgb(var(--color-warn));
+.edit-bar-status {
+  font-size: 0.8125rem;
+  margin-inline: 16px;
+  white-space: nowrap;
+  color: rgb(243 239 230 / 0.87);
+}
+.edit-bar-status.is-saving,
+.edit-bar-status.is-dirty {
+  color: rgb(255 201 108);
 }
 .edit-bar-btn {
-  padding: 4px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 6px 12px;
   border: 1px solid rgb(243 239 230 / 0.3);
-  border-radius: var(--radius-control);
-  background: transparent;
+  background: none;
   color: inherit;
   font: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
-  text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
+  text-decoration: none;
 }
-.edit-bar-btn:hover,
+.edit-bar-btn:hover:not(:disabled),
 .edit-bar-btn:focus-visible {
-  background: rgb(243 239 230 / 0.12);
-  outline: none;
+  background: rgb(243 239 230/0.12);
 }
-.edit-bar-done {
+.edit-bar-btn:focus-visible {
+  outline: 2px solid rgb(var(--color-complete));
+  outline-offset: 2px;
+}
+.edit-bar-btn:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.edit-bar .edit-bar-done {
   background: rgb(243 239 230);
   color: rgb(14 19 19);
 }
-.edit-bar-done:hover,
-.edit-bar-done:focus-visible {
-  background: rgb(var(--color-warn));
+.edit-bar .edit-bar-done:hover:not(:disabled),
+.edit-bar .edit-bar-done:focus-visible {
+  background: rgb(var(--color-complete));
+}
+@media (max-width: 860px) {
+  .edit-small {
+    display: inline;
+  }
+  .edit-wide {
+    display: none;
+  }
+  .edit-bar {
+    gap: 6px;
+    padding: 6px 8px;
+    width: max-content;
+    max-width: calc(100vw - 16px);
+  }
+  .edit-bar-status {
+    margin-inline: 4px;
+  }
+}
+@media (max-width: 620px) {
+  .edit-bar {
+    top: var(--reader-topbar-h, 3rem);
+    min-height: 3.5rem;
+    width: 100%;
+    max-width: none;
+    gap: 4px;
+  }
+  .edit-bar-title {
+    font-size: 0.875rem;
+  }
+  .edit-bar-status:not(.is-dirty, .is-saving) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .edit-bar-status {
+    font-size: 0.75rem;
+  }
+  .edit-bar-btn {
+    padding: 6px 8px;
+    min-height: 40px;
+    font-size: 0.8125rem;
+  }
+  .edit-bar .edit-bar-btn:disabled:not(.edit-bar-done) {
+    display: none;
+  }
+  .edit-live {
+    white-space: nowrap;
+    font-size: 0.75rem;
+  }
+}
+@media (max-width: 360px) {
+  .edit-bar-btn {
+    padding-inline: 6px;
+  }
+  .edit-bar-status {
+    margin: 0;
+  }
 }
 .edit-bar-note {
-  flex-basis: 100%;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  padding: 8px 12px;
+  background: rgb(14 19 19);
   text-align: center;
   text-transform: none;
   letter-spacing: 0;
@@ -974,7 +1205,7 @@ onBeforeUnmount(() => {
   font-size: var(--ui-size-13);
 }
 .edit-bar-note.is-error {
-  color: rgb(var(--color-warn));
+  color: rgb(255 201 108);
 }
 .edit-toggle:focus-visible {
   outline: 2px solid rgb(var(--color-accent));

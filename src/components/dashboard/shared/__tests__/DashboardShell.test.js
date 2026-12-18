@@ -17,13 +17,58 @@ const NAV = [
   { id: "profile", label: "Profile" },
   { id: "account", label: "Account" },
 ];
-const mountShell = (props = {}) =>
+const mountShell = (props = {}, attachTo) =>
   mount(DashboardShell, {
+    attachTo,
     props: { navItems: NAV, activeSection: "profile", ...props },
     global: { stubs: { "router-link": { template: "<a><slot /></a>" } } },
   });
 
 describe("DashboardShell", () => {
+  it("dismisses the menu on Escape and selection, and focuses the new page", async () => {
+    const w = mountShell({ role: "Student" }, document.body);
+    try {
+      const toggle = w.get(".menu-toggle");
+      const account = w.findAll(".rail-link")[1];
+      expect(toggle.attributes("aria-controls")).toBe(
+        w.get(".rail-menu").attributes("id")
+      );
+      await toggle.trigger("click");
+      expect(toggle.attributes("aria-expanded")).toBe("true");
+      account.element.focus();
+      await account.trigger("keydown", { key: "Escape" });
+      expect(toggle.attributes("aria-expanded")).toBe("false");
+      expect(document.activeElement).toBe(toggle.element);
+      await toggle.trigger("click");
+      await account.trigger("click");
+      expect(w.emitted("update:activeSection")).toEqual([["account"]]);
+      expect(toggle.attributes("aria-expanded")).toBe("false");
+      await w.setProps({ activeSection: "account" });
+      expect(document.activeElement).toBe(w.get("main").element);
+      expect(w.get("main").attributes("aria-label")).toBe("Account");
+      expect(account.attributes("aria-current")).toBe("page");
+    } finally {
+      w.unmount();
+    }
+  });
+
+  it("keeps the parent marked on a child page without stealing focus on settings scroll", async () => {
+    const w = mountShell(
+      { navItems: [{ ...NAV[0], sections: ["edit"] }, NAV[1]] },
+      document.body
+    );
+    try {
+      const link = w.get(".rail-link");
+      link.element.focus();
+      await w.setProps({ activeSection: "edit" });
+      expect(link.attributes("aria-current")).toBe("page");
+      await w.setProps({ activeSection: "account" });
+      expect(document.activeElement).toBe(link.element);
+    } finally {
+      w.unmount();
+    }
+  });
+
   it("sets no data-accent for magenta, the :root default", () => {
     const w = mountShell();
     expect(w.find(".shell").attributes("data-accent")).toBeUndefined();

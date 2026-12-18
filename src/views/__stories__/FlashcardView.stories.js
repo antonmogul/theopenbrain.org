@@ -2,12 +2,14 @@
  * Views/Student/FlashcardView — a study session at /flashcards/:moduleId.
  *
  * No props: the deck is loaded from `flashcards?` with the student's
- * `flashcard_responses?` for scheduling; ratings write to the Storybook API
+ * latest response on each card for scheduling; ratings write to the Storybook API
  * double only.
  */
 import ViewStoryShell from "@/stories/ViewStoryShell.vue";
 import FlashcardView from "../FlashcardView.vue";
 import { apiFixtures } from "@/stories/openBrainFixtures";
+
+import { paged } from "@/stories/dashboardFixtures.mjs";
 
 export default {
   title: "Views/Student/FlashcardView",
@@ -15,7 +17,7 @@ export default {
   parameters: {
     layout: "fullscreen",
     auth: { authenticated: true, role: "student" },
-    api: apiFixtures,
+    api: { ...apiFixtures, "flashcards?": paged(apiFixtures["flashcards?"]) },
   },
   render: () => ({
     components: { FlashcardView, ViewStoryShell },

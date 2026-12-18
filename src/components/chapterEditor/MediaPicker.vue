@@ -20,6 +20,7 @@ import {
   SearchInput,
   SegmentedControl,
 } from "@/components/dashboard/shared";
+import DashboardNavIcon from "@/components/dashboard/shared/DashboardNavIcon.vue";
 import { imageUrl } from "@/editor/media.mjs";
 import ImageUpload from "./ImageUpload.vue";
 import LottieUpload from "./LottieUpload.vue";
@@ -27,6 +28,7 @@ import { parseYouTube } from "@/editor/video.mjs";
 
 const props = defineProps({
   open: { type: Boolean, default: false },
+  loading: Boolean,
   media: { type: Array, default: () => [] },
   types: { type: Array, default: () => ["image"] },
   title: { type: String, default: "Choose media" },
@@ -95,7 +97,7 @@ const search = ref("");
 const scope = ref("all"); // "chapter" | "all"
 const kind = ref(""); // a KINDS value, or "" for every kind
 watch(
-  () => props.open,
+  () => props.open && !props.loading,
   (open) => {
     if (!open) return;
     search.value = "";
@@ -172,7 +174,9 @@ const elsewhereLabel = computed(() =>
     : `Show ${elsewhere.value} more from other chapters`
 );
 
+const unavailable = ref(new Set());
 function thumb(m) {
+  if (unavailable.value.has(m.id)) return "";
   if (m.media_type === "image") return imageUrl(m.image_file_url);
   if (m.media_type === "youtube" && m.youtube_id)
     return `https://i.ytimg.com/vi/${m.youtube_id}/mqdefault.jpg`;
@@ -185,7 +189,6 @@ function thumb(m) {
     :model-value="open"
     :title="title"
     size="xl"
-    @update:model-value="(v) => !v && emit('close')"
     @close="emit('close')"
   >
     <section v-if="uploadSlug !== null" class="mp-upload" aria-label="Upload">
@@ -236,79 +239,114 @@ function thumb(m) {
         That isn't a YouTube video link.
       </p>
     </section>
-    <div class="mp-filters">
-      <SearchInput
-        v-model="search"
-        class="mp-search"
-        placeholder="Search by title or caption…"
-        aria-label="Search the library"
-      />
-      <SegmentedControl
-        v-if="hasScope"
-        v-model="scope"
-        :options="scopeOptions"
-        aria-label="Which chapters"
-      />
-      <FilterChips
-        v-if="kindOptions.length"
-        v-model="kind"
-        class="mp-kinds"
-        :options="kindOptions"
-        show-counts
-        role="group"
-        aria-label="Kind of media"
-      />
-    </div>
-    <p class="mp-summary" role="status">
-      {{ summary }}.
-      <button
-        v-if="elsewhere"
-        type="button"
-        class="mp-more"
-        @click="scope = 'all'"
-      >
-        {{ elsewhereLabel }}
-      </button>
-    </p>
-    <ul v-if="items.length" class="mp-grid">
-      <li v-for="m in items" :key="m.id">
+    <p v-if="loading" class="mp-empty" role="status">Loading figures…</p>
+    <template v-else>
+      <div class="mp-filters">
+        <SearchInput
+          v-model="search"
+          class="mp-search"
+          :debounce="0"
+          placeholder="Search by title or caption…"
+          aria-label="Search the library"
+        />
+        <SegmentedControl
+          v-if="hasScope"
+          v-model="scope"
+          :options="scopeOptions"
+          aria-label="Which chapters"
+        />
+        <FilterChips
+          v-if="kindOptions.length"
+          v-model="kind"
+          class="mp-kinds"
+          :options="kindOptions"
+          show-counts
+          role="group"
+          aria-label="Kind of media"
+        />
+      </div>
+      <p class="mp-summary" role="status">
+        {{ summary }}.
         <button
+          v-if="elsewhere"
           type="button"
-          class="mp-item"
-          :class="{ 'is-current': m.id === currentId }"
-          :aria-current="m.id === currentId ? 'true' : undefined"
-          @click="emit('pick', m)"
+          class="mp-more"
+          @click="scope = 'all'"
         >
-          <span class="mp-thumb">
-            <img
-              v-if="thumb(m)"
-              :src="publicAsset(thumb(m))"
-              alt=""
-              loading="lazy"
-            />
-            <span v-else class="mp-type">{{ kindName(m) }}</span>
-          </span>
-          <span class="mp-title">{{ m.title || m.animation_key }}</span>
-          <span class="mp-meta"
-            >{{ kindName(m)
-            }}<template v-if="m.id === currentId"> · current</template
-            ><template v-if="hasScope && scope === 'all' && inChapter(m)">
-              · this chapter</template
-            ></span
-          >
+          {{ elsewhereLabel }}
         </button>
-      </li>
-    </ul>
-    <p v-else class="mp-empty">
-      {{
-        elsewhere
-          ? "Nothing in this chapter matches."
-          : "Nothing in the library matches."
-      }}
-    </p>
+      </p>
+      <ul v-if="items.length" class="mp-grid">
+        <li v-for="m in items" :key="m.id">
+          <button
+            type="button"
+            class="mp-item"
+            :class="{ 'is-current': m.id === currentId }"
+            :aria-current="m.id === currentId ? 'true' : undefined"
+            @click="emit('pick', m)"
+          >
+            <span class="mp-thumb" :data-kind="m.media_type" aria-hidden="true">
+              <img
+                v-if="thumb(m)"
+                :src="publicAsset(thumb(m))"
+                alt=""
+                loading="lazy"
+                @error="unavailable.add(m.id)"
+              />
+              <svg
+                v-else-if="['video', 'youtube'].includes(m.media_type)"
+                viewBox="0 0 24 24"
+                width="26"
+                height="26"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linejoin="round"
+              >
+                <circle cx="12" cy="12" r="9.5" />
+                <path d="M10 8 16 12 10 16Z" />
+              </svg>
+              <DashboardNavIcon
+                v-else
+                :name="m.media_type === 'lottie' ? 'layers' : m.media_type"
+              />
+              <svg
+                v-if="m.id === currentId"
+                class="mp-check"
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="m6 12 4 4 8-9"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                />
+              </svg>
+            </span>
+            <span class="mp-title">{{ m.title || m.animation_key }}</span>
+            <span class="mp-meta"
+              >{{ kindName(m)
+              }}<template v-if="m.id === currentId"> · current</template
+              ><template v-if="hasScope && scope === 'all' && inChapter(m)">
+                · this chapter</template
+              ></span
+            >
+          </button>
+        </li>
+      </ul>
+      <p v-else class="mp-empty">
+        {{
+          elsewhere
+            ? "Nothing in this chapter matches."
+            : "Nothing in the library matches."
+        }}
+      </p>
+    </template>
     <template #footer>
       <Button
-        v-if="currentId"
+        v-if="currentId && !loading"
         variant="danger"
         size="sm"
         @click="emit('remove')"
@@ -401,20 +439,26 @@ function thumb(m) {
 .mp-grid {
   list-style: none;
   margin: 10px 0 0;
-  padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(146px, 100%), 1fr));
   gap: 10px;
-  max-height: 60vh;
+  max-height: clamp(12rem, calc(100dvh - 25rem), 28rem);
+  padding: 3px;
+  overscroll-behavior: contain;
   overflow-y: auto;
 }
 .mp-item {
   display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: rgb(var(--color-ink));
   gap: 4px;
   width: 100%;
   padding: 6px;
   border: 1px solid rgb(var(--color-line));
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: rgb(var(--color-paper));
   text-align: left;
   cursor: pointer;
@@ -434,30 +478,76 @@ function thumb(m) {
   background: rgb(var(--color-accent) / 0.06);
 }
 .mp-thumb {
+  position: relative;
   display: grid;
   place-items: center;
-  aspect-ratio: 4 / 3;
-  max-width: 100%;
-  border-radius: 5px;
+  aspect-ratio: 16/10;
+  width: 100%;
   overflow: hidden;
   background: rgb(var(--color-bg));
+  color: color-mix(in srgb, rgb(var(--color-ink)) 75%, rgb(var(--color-mute)));
+}
+.mp-thumb[data-kind="lottie"] {
+  background: rgb(var(--color-complete) / 0.11);
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-complete)) 52%,
+    rgb(var(--color-ink))
+  );
+}
+.mp-thumb[data-kind="widget"] {
+  background: rgb(var(--color-accent) / 0.075);
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 62%,
+    rgb(var(--color-ink))
+  );
+}
+.mp-thumb :deep(.nav-icon) {
+  width: 26px;
+  height: 26px;
+  stroke-width: 1.65;
 }
 .mp-thumb img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  min-width: 0;
+  min-height: 0;
 }
-.mp-type,
+.mp-check {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  background: rgb(var(--color-ink));
+  color: rgb(var(--color-paper));
+  border-radius: 50%;
+}
 .mp-meta {
   font-family: var(--font-mono);
-  font-size: var(--ui-size-10);
-  letter-spacing: 0.06em;
+  font-size: var(--ui-size-11);
+  letter-spacing: 0.035em;
   text-transform: uppercase;
-  color: rgb(var(--color-mute));
+  color: color-mix(in srgb, rgb(var(--color-ink)) 70%, rgb(var(--color-paper)));
 }
 .mp-title {
-  font-size: var(--ui-size-13);
+  margin-block: 4px;
+  font-size: var(--ui-size-14);
   line-height: 1.3;
+  font-weight: 500;
+}
+@media (max-width: 480px) {
+  .mp-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-height: clamp(9rem, calc(100dvh - 31rem), 22rem);
+    gap: 8px;
+  }
+  .mp-filters {
+    gap: 8px;
+  }
+  .mp-search :deep(input) {
+    font-size: 1rem;
+  }
 }
 .mp-empty {
   margin: 12px 0 0;

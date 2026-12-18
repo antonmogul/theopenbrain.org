@@ -37,6 +37,23 @@ describe("ProgressCard", () => {
     );
   });
 
+  it("keeps the chapter history's course even without an embedded course", () => {
+    const wrapper = mount(ProgressCard, {
+      props: {
+        continueReading: {
+          ...continueReading,
+          course: null,
+          courseId: "course-2",
+        },
+      },
+      global: { stubs: { RouterLink: RouterLinkStub } },
+    });
+    expect(wrapper.getComponent(RouterLinkStub).props("to").query).toEqual({
+      resume: "1",
+      courseId: "course-2",
+    });
+  });
+
   it("exposes the visual percentage as an accessible progressbar", () => {
     const wrapper = mount(ProgressCard, {
       props: { continueReading },

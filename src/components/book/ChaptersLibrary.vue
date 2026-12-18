@@ -17,7 +17,7 @@ import { useRoute } from "vue-router";
 import { useAuth } from "@/composables/useAuth";
 import { useAuthStore } from "@/stores/auth";
 import { useBookContents } from "@/composables/useBookContents";
-import { useMyChapters } from "@/composables/useMyChapters";
+import { useMyChapters, resumeQuery } from "@/composables/useMyChapters";
 import { coverForModule } from "@/helper/chapterCover";
 import { rampForModule } from "@/helper/chapterTheme";
 import { ROLE_UNAVAILABLE_QUERY } from "@/router/guards";
@@ -71,7 +71,7 @@ const cont = computed(() => {
     percent: Math.round(c.scrollPosition || 0),
     route: {
       path: `/chapter/${c.module.order_index}/${c.module.slug}`,
-      query: { resume: "1" },
+      query: resumeQuery(c.courseId),
     },
   };
 });

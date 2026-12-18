@@ -11,15 +11,17 @@ const open = (isFlipped = false) =>
   });
 
 describe("FlashcardCard", () => {
-  it("is a toggle button that Enter flips", async () => {
+  it("flips on Enter or Space once per press", async () => {
     const w = open();
     const button = w.get('[data-testid="flashcard-card"]');
     expect(button.attributes("role")).toBe("button");
     expect(button.attributes("tabindex")).toBe("0");
     expect(button.attributes("aria-pressed")).toBe("false");
     await button.trigger("keydown", { key: "Enter" });
+    await button.trigger("keydown", { key: " " });
+    await button.trigger("keydown", { key: " ", repeat: true });
     await button.trigger("click");
-    expect(w.emitted("flip")).toHaveLength(2);
+    expect(w.emitted("flip")).toHaveLength(3);
   });
 
   it("hides the face that is turned away from screen readers", async () => {

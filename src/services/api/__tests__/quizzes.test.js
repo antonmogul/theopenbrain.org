@@ -245,9 +245,19 @@ describe("one attempt", () => {
     });
     const [endpoint, options] = request.mock.calls[0];
     expect(endpoint).toBe(
-      "quiz_attempts?quiz_id=eq.q1&student_id=eq.u1&status=eq.completed&select=score,passed,completed_at&order=completed_at.desc&limit=1"
+      "quiz_attempts?quiz_id=eq.q1&student_id=eq.u1&status=eq.completed&select=score,total_points,passed,completed_at&order=completed_at.desc&limit=1"
     );
     expect(options).toBeUndefined();
+  });
+
+  it("shows an older single-attempt score as the same percentage as the dashboard", async () => {
+    const request = requestFor({
+      "quiz_attempts?": [{ score: 3, total_points: 4, passed: true }],
+    });
+    expect(await fetchEarlierResult("q1", "u1", request)).toMatchObject({
+      score: 75,
+      passed: true,
+    });
   });
 
   it("is null when there is none, and asks nothing without a reader", async () => {

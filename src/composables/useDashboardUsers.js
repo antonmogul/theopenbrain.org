@@ -1,19 +1,8 @@
 import { ref, computed } from "vue";
+import { readDashboardRows } from "./dashboardReadRows";
 import { authedRequest as supabaseRest } from "@/services/api/client";
 import { couldntLoad } from "@/composables/withAsyncState";
 
-/**
- * Creator-dashboard "Users" section: profiles data, paging, filter + role CRUD.
- *
- * Extracted verbatim from DashboardView.vue (#10 — dashboard section
- * composables). Behavior unchanged; only relocated.
- *
- * Cross-section note: `userRoleBreakdown` is *written* here (by fetchUsers) but
- * also *read* by the Analytics section (maxRoleCount bar-chart scaling) and the
- * Users + Analytics stat templates. Ownership follows the writer — it lives
- * here, and the view passes it to the analytics computed. This makes the
- * users→analytics read-dependency explicit ahead of the #11 component split.
- */
 /**
  * The `or=` filter for the search box. PostgREST reads commas, brackets and
  * dots in a bare value as syntax, so "Byron, Ada" broke the list; a quoted
@@ -38,48 +27,57 @@ export function useDashboardUsers() {
   const usersPerPage = 20;
   const usersTotalCount = ref(0);
   const selectedUser = ref(null);
-  // Produced here, consumed by the Analytics section (see note above).
+  // Overview totals stay independent of the user list filters.
   const userRoleBreakdown = ref({ creators: 0, professors: 0, students: 0 });
 
   // ---- fetch ----
-  async function fetchUsers() {
+  let requestId = 0;
+  async function fetchUsers({ totalsOnly = false } = {}) {
+    const current = ++requestId;
     usersLoading.value = true;
     usersError.value = null;
 
     try {
-      let endpoint = `profiles?select=*&order=created_at.desc&limit=${usersPerPage}&offset=${(usersPage.value - 1) * usersPerPage}`;
-
-      if (usersFilter.value !== "all") {
-        endpoint += `&role=eq.${usersFilter.value}`;
+      const filter =
+        (usersFilter.value === "all" ? "" : `&role=eq.${usersFilter.value}`) +
+        searchFilter(usersSearch.value);
+      const offset = (usersPage.value - 1) * usersPerPage;
+      // Only load names and email addresses when the user list is open.
+      // Page IDs to get exact totals even when the server caps a response.
+      const currentRequest = () => current === requestId;
+      const [data, countData, allProfiles] = await Promise.all([
+        totalsOnly
+          ? null
+          : supabaseRest(
+              `profiles?select=*&order=created_at.desc,id.asc&limit=${usersPerPage}&offset=${offset}${filter}`
+            ),
+        !totalsOnly && filter
+          ? readDashboardRows(
+              `profiles?select=id${filter}&order=id.asc`,
+              currentRequest
+            )
+          : null,
+        readDashboardRows(
+          "profiles?select=id,role&order=id.asc",
+          currentRequest
+        ),
+      ]);
+      if (!currentRequest()) return;
+      if (!totalsOnly) {
+        users.value = data;
+        usersTotalCount.value = (countData ?? allProfiles).length;
       }
-
-      endpoint += searchFilter(usersSearch.value);
-
-      const data = await supabaseRest(endpoint);
-      users.value = data;
-
-      // Get total count
-      let countEndpoint = "profiles?select=id";
-      if (usersFilter.value !== "all") {
-        countEndpoint += `&role=eq.${usersFilter.value}`;
-      }
-      // The pager counts what the search shows, not everyone.
-      countEndpoint += searchFilter(usersSearch.value);
-      const countData = await supabaseRest(countEndpoint);
-      usersTotalCount.value = countData.length;
-
-      // Get role breakdown
-      const allProfiles = await supabaseRest("profiles?select=role");
       userRoleBreakdown.value = {
         creators: allProfiles.filter((p) => p.role === "creator").length,
         professors: allProfiles.filter((p) => p.role === "professor").length,
         students: allProfiles.filter((p) => p.role === "student").length,
       };
     } catch (err) {
+      if (current !== requestId) return;
       console.error("Error fetching users:", err);
       usersError.value = couldntLoad("the users");
     } finally {
-      usersLoading.value = false;
+      if (current === requestId) usersLoading.value = false;
     }
   }
 

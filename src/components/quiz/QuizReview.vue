@@ -1,9 +1,11 @@
 <script setup>
 // Quiz "review" screen (#16 split). Presentational: lists answered questions
 // with results. Wraps the already-extracted QuizQuestion component.
+import Button from "@/components/dashboard/shared/Button.vue";
 import QuizQuestion from "@/components/quiz/QuizQuestion.vue";
 
 defineProps({
+  title: { type: String, default: "" },
   questions: { type: Array, default: () => [] },
   answers: { type: Object, default: () => ({}) },
   // False for a quiz set not to reveal its answers: each question is then
@@ -19,23 +21,13 @@ defineEmits(["exit", "retry"]);
 <template>
   <div class="review-container">
     <div class="review-header">
-      <button @click="$emit('exit')" class="btn-secondary">
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <polyline points="15 18 9 12 15 6"></polyline>
-        </svg>
-        Back to my dashboard
-      </button>
-      <h2>Review your answers</h2>
+      <div>
+        <p v-if="title" class="quiz-label">{{ title }}</p>
+        <h2 tabindex="-1">Review your answers</h2>
+      </div>
+      <Button variant="ghost" @click="$emit('exit')"
+        >Back to my dashboard</Button
+      >
     </div>
 
     <p v-if="!answersShown" class="review-note" data-testid="answers-hidden">
@@ -55,89 +47,70 @@ defineEmits(["exit", "retry"]);
     </div>
 
     <div class="review-actions">
-      <button v-if="canRetry" @click="$emit('retry')" class="btn-secondary">
-        Try again
-      </button>
-      <button @click="$emit('exit')" class="btn-primary">
-        Back to my dashboard
-      </button>
+      <Button v-if="canRetry" variant="outline" @click="$emit('retry')"
+        >Try again</Button
+      >
+      <Button @click="$emit('exit')">Back to my dashboard</Button>
     </div>
   </div>
 </template>
 
 <style scoped>
 .review-container {
-  max-width: 800px;
-  margin: 0 auto;
-}
-.review-header {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  margin-bottom: 0.9375rem;
-}
-.review-header h2 {
+  max-width: 48rem;
+  margin: auto;
+  container-type: inline-size;
   font-family: var(--font-body);
-  font-size: var(--ui-size-20);
-  font-weight: 500;
-  color: rgb(var(--color-ink));
-  margin: 0;
 }
-.review-note {
-  font-family: var(--font-ui);
-  font-size: var(--ui-size-14);
-  color: rgb(var(--color-mute));
-  margin: 0 0 0.9375rem 0;
-}
-.review-questions {
-  display: flex;
-  flex-direction: column;
-  gap: 0.9375rem;
-}
+.review-header,
 .review-actions {
   display: flex;
-  justify-content: center;
-  gap: 0.625rem;
-  margin-top: 1.25rem;
-  padding: 0.9375rem;
-  background: white;
-  border-radius: var(--radius-control);
-}
-
-/* Shared pill buttons (kept local so this screen is self-contained) */
-.btn-primary,
-.btn-secondary {
-  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 0.3125rem;
-  padding: 0.5rem 1rem;
-  border-radius: var(--radius-control);
-  font-family: var(--font-mono);
-  font-size: var(--ui-size-11);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  cursor: pointer;
-  transition:
-    background 0.12s ease,
-    color 0.12s ease,
-    border-color 0.12s ease;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
-.btn-primary {
-  background: rgb(var(--color-ink));
-  color: rgb(var(--color-paper));
-  border: 1px solid rgb(var(--color-ink));
+.review-header h2 {
+  font: 500 clamp(1.625rem, 3.5vw, 2.25rem)/1.15 var(--font-body);
+  letter-spacing: -0.02em;
+  margin: 0;
+  padding: 0;
+  outline: none;
 }
-.btn-primary:hover {
-  background: rgb(var(--color-ink) / 0.85);
+.quiz-label {
+  margin: 0 0 0.375rem;
+  color: rgb(var(--color-mute));
+  font-size: var(--ui-size-14);
 }
-.btn-secondary {
-  background: transparent;
-  color: rgb(var(--color-ink));
-  border: 1px solid rgb(var(--color-ink) / 0.85);
+.review-note {
+  line-height: 1.5;
+  color: rgb(var(--color-mute));
 }
-.btn-secondary:hover {
-  background: rgb(var(--color-ink));
-  color: rgb(var(--color-paper));
+.review-questions {
+  display: grid;
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+.review-questions > * {
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid rgb(var(--color-line));
+  background: rgb(var(--color-paper));
+}
+.review-actions {
+  justify-content: flex-end;
+}
+@container (max-width:35rem) {
+  .review-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .review-header {
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+  .review-header button {
+    padding-left: 0;
+  }
 }
 </style>

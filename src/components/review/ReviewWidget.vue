@@ -711,6 +711,12 @@ defineExpose({ startFromSelection, open: openPanel, close });
 
 /* A phone: a bottom sheet over the dock; the button shrinks to its icon. */
 @media (max-width: 639px) {
+  /* During a phone edit the floating button sits directly over the line
+     being typed. Bring it back on Save or Cancel and leave open reviews alone. */
+  body:has(.editable-block-wrapper.is-editing, .ce-block.is-editing)
+    .rv-fab:not(.is-open) {
+    visibility: hidden;
+  }
   .rv-fab {
     right: 12px;
     width: 44px;

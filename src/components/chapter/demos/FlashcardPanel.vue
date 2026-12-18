@@ -1,6 +1,6 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from "vue";
-import { useFlashcards } from "@/composables/useFlashcards";
+import { onMounted } from "vue";
+import { useFlashcardStudy } from "@/composables/useFlashcardStudy";
 
 import FlashcardCard from "@/components/flashcard/FlashcardCard.vue";
 import FlashcardRating from "@/components/flashcard/FlashcardRating.vue";
@@ -20,122 +20,21 @@ const {
   error,
   sessionStats,
   progress,
-  isLastCard,
-  hasCards,
-  sessionDuration,
-  startSession,
+  viewState,
+  sessionSummary,
+  reviewPending,
+  saveFailed,
+  ending,
+  summaryFailed,
+  reviewed,
+  formattedDuration,
+  openDeck,
   flipCard,
-  rateCard,
-  skipCard,
-  endSession,
-  resetSession,
-} = useFlashcards();
-
-const viewState = ref("loading");
-const sessionSummary = ref(null);
-const reviewPending = ref(false);
-
-function handleKeydown(e) {
-  if (viewState.value !== "studying") return;
-
-  switch (e.key) {
-    case " ":
-      e.preventDefault();
-      flipCard();
-      break;
-    case "1":
-      if (isFlipped.value) rateAndMoveNext(1);
-      break;
-    case "2":
-      if (isFlipped.value) rateAndMoveNext(2);
-      break;
-    case "3":
-      if (isFlipped.value) rateAndMoveNext(3);
-      break;
-    case "4":
-      if (isFlipped.value) rateAndMoveNext(4);
-      break;
-    case "s":
-    case "S":
-      if (isFlipped.value) handleSkip();
-      break;
-  }
-}
-
-onMounted(async () => {
-  if (props.moduleId) {
-    try {
-      await startSession(props.moduleId);
-      viewState.value = hasCards.value ? "studying" : "empty";
-    } catch (e) {
-      console.error("FlashcardPanel: Error starting session:", e);
-      viewState.value = "error";
-    }
-  }
-  window.addEventListener("keydown", handleKeydown);
-});
-
-onUnmounted(() => {
-  window.removeEventListener("keydown", handleKeydown);
-  resetSession();
-});
-
-async function rateAndMoveNext(rating) {
-  if (reviewPending.value || !isFlipped.value) return;
-  reviewPending.value = true;
-  // rateCard advances the index; remember which card was actually answered.
-  const wasLastCard = isLastCard.value;
-  try {
-    await rateCard(rating);
-    if (wasLastCard) {
-      await handleEndSession();
-    }
-  } catch (e) {
-    console.error("FlashcardPanel: Error rating card:", e);
-  } finally {
-    reviewPending.value = false;
-  }
-}
-
-async function handleSkip() {
-  if (reviewPending.value || !isFlipped.value) return;
-  reviewPending.value = true;
-  const wasLastCard = isLastCard.value;
-  try {
-    skipCard();
-    if (wasLastCard) await handleEndSession();
-  } finally {
-    reviewPending.value = false;
-  }
-}
-
-async function handleEndSession() {
-  try {
-    const summary = await endSession();
-    sessionSummary.value = summary;
-    viewState.value = "complete";
-  } catch (e) {
-    console.error("FlashcardPanel: Error ending session:", e);
-  }
-}
-
-async function handleStudyAgain() {
-  sessionSummary.value = null;
-  viewState.value = "loading";
-  try {
-    await startSession(props.moduleId);
-    viewState.value = hasCards.value ? "studying" : "empty";
-  } catch (e) {
-    console.error("FlashcardPanel: Error restarting session:", e);
-    viewState.value = "error";
-  }
-}
-
-const formattedDuration = computed(() => {
-  const secs = sessionDuration.value;
-  const mins = Math.floor(secs / 60);
-  const remainingSecs = secs % 60;
-  return `${mins}:${remainingSecs.toString().padStart(2, "0")}`;
+  finish,
+  respond,
+} = useFlashcardStudy(() => props.moduleId);
+onMounted(() => {
+  if (props.moduleId) openDeck();
 });
 </script>
 
@@ -164,9 +63,9 @@ const formattedDuration = computed(() => {
       <div class="study-header">
         <span class="timer">{{ formattedDuration }}</span>
         <div class="stats">
-          <span class="correct">{{ sessionStats.correct }}</span>
-          <span class="sep">/</span>
-          <span class="incorrect">{{ sessionStats.incorrect }}</span>
+          <span
+            >{{ reviewed }} reviewed · {{ sessionStats.skipped }} skipped</span
+          >
         </div>
       </div>
 
@@ -179,34 +78,55 @@ const formattedDuration = computed(() => {
         </div>
       </div>
 
-      <!-- How flashcards work, and a draft deck's notice (OPENBRAIN-102) -->
-      <FlashcardGuide :draft="!!currentCard?.tags?.includes('draft')" />
-
-      <div class="card-area">
-        <FlashcardCard
-          v-if="currentCard"
-          :card="currentCard"
-          :is-flipped="isFlipped"
-          :card-number="progress.current"
-          :total-cards="progress.total"
-          @flip="flipCard"
-        />
+      <div v-if="summaryFailed" class="summary-failed">
+        <p role="alert">
+          We couldn’t save the session summary. You don’t need to rate the last
+          card again.
+        </p>
+        <button
+          type="button"
+          class="btn-primary"
+          :disabled="ending"
+          @click="finish"
+        >
+          Retry saving summary
+        </button>
       </div>
+      <template v-else>
+        <p v-if="saveFailed" role="alert">
+          Your rating didn’t save. Check your connection and rate this card
+          again.
+        </p>
 
-      <Transition name="fade">
-        <div v-if="isFlipped" class="rating-area">
-          <FlashcardRating
-            :disabled="reviewPending"
-            @rate="rateAndMoveNext"
-            @skip="handleSkip"
+        <!-- How flashcards work, and a draft deck's notice (OPENBRAIN-102) -->
+        <FlashcardGuide :draft="!!currentCard?.tags?.includes('draft')" />
+
+        <div class="card-area">
+          <FlashcardCard
+            v-if="currentCard"
+            :card="currentCard"
+            :is-flipped="isFlipped"
+            :card-number="progress.current"
+            :total-cards="progress.total"
+            @flip="flipCard"
           />
         </div>
-      </Transition>
 
-      <div class="kbd-hints">
-        <span v-if="!isFlipped">Press <kbd>Space</kbd> to flip</span>
-        <span v-else>Press <kbd>1</kbd>-<kbd>4</kbd> to rate</span>
-      </div>
+        <Transition name="fade">
+          <div v-if="isFlipped" class="rating-area">
+            <FlashcardRating
+              :disabled="reviewPending"
+              @rate="respond"
+              @skip="respond(null)"
+            />
+          </div>
+        </Transition>
+
+        <div class="kbd-hints">
+          <span v-if="!isFlipped">Press <kbd>Space</kbd> to flip</span>
+          <span v-else>Press <kbd>1</kbd>-<kbd>4</kbd> to rate</span>
+        </div>
+      </template>
     </div>
 
     <!-- Complete -->
@@ -216,7 +136,7 @@ const formattedDuration = computed(() => {
     >
       <FlashcardStats
         :stats="sessionSummary"
-        @study-again="handleStudyAgain"
+        @study-again="openDeck"
         @continue="emit('close')"
       />
     </div>
@@ -288,30 +208,20 @@ const formattedDuration = computed(() => {
   font-weight: 600;
 }
 
-.correct {
-  color: #16a34a;
-}
-.incorrect {
-  color: #dc2626;
-}
-.sep {
-  color: rgb(var(--color-ink) / 0.18);
-}
-
 .progress-bar-wrap {
   margin-bottom: 0.9375rem;
 }
 
 .progress-bar {
   height: 4px;
-  background: rgba(139, 92, 246, 0.2);
+  background: rgb(var(--color-ink) / 0.12);
   border-radius: var(--radius-control);
   overflow: hidden;
 }
 
 .progress-fill {
   height: 100%;
-  background: #8b5cf6;
+  background: rgb(var(--color-complete));
   border-radius: var(--radius-control);
   transition: width 0.3s ease;
 }
@@ -356,7 +266,7 @@ const formattedDuration = computed(() => {
   font-size: var(--ui-size-15);
   font-weight: 500;
   cursor: pointer;
-  background: #8b5cf6;
+  background: rgb(var(--color-complete));
   color: white;
   border: none;
   transition: all 0.15s;

@@ -10,7 +10,21 @@
 import { computed, ref } from "vue";
 import { useAuth } from "@/composables/useAuth";
 import { useChapterCatalog } from "@/composables/useChapterCatalog";
-import { authedRequest } from "@/services/api/client";
+import { readDashboardRows } from "./dashboardReadRows";
+
+// Course and standalone reading positions are distinct in the reader.
+// The dashboard shares this promise across the chapter, course and stats
+// panels for one refresh, without caching another account's response.
+export function readStudentProgress(userId) {
+  if (!userId) return Promise.resolve([]);
+  return readDashboardRows(
+    `reading_progress?user_id=eq.${userId}&select=id,module_id,course_id,scroll_position,is_completed,last_accessed_at,time_spent_seconds&order=last_accessed_at.desc.nullslast,id.desc`
+  );
+}
+
+export function resumeQuery(courseId) {
+  return courseId ? { resume: "1", courseId } : { resume: "1" };
+}
 
 /**
  * The reader's chapters from catalog modules and reading_progress rows.
@@ -34,6 +48,7 @@ export function myChaptersFrom(modules, rows) {
       : Math.max(0, Math.min(100, Math.round(row.scroll_position || 0)));
     out.push({
       module: mod,
+      courseId: row.course_id || null,
       percent,
       status: row.is_completed ? "done" : percent > 0 ? "reading" : "opened",
       lastAccessedAt: row.last_accessed_at || null,
@@ -48,31 +63,37 @@ export function myChaptersFrom(modules, rows) {
 
 export function useMyChapters() {
   const { user } = useAuth();
-  const { modules, fetchCatalog } = useChapterCatalog();
+  const { modules, loaded, fetchCatalog } = useChapterCatalog();
   const rows = ref([]);
   const loading = ref(false);
   const error = ref(null);
 
-  async function fetchMyChapters() {
-    if (!user.value) {
-      rows.value = [];
-      return;
-    }
-    loading.value = true;
+  let requestId = 0;
+  async function fetchMyChapters(progressRows) {
+    const owner = user.value?.id;
+    const request = ++requestId;
+    const current = () => request === requestId && owner === user.value?.id;
+    rows.value = [];
     error.value = null;
+    loading.value = !!owner;
+    if (!owner) return;
     try {
       const [, progress] = await Promise.all([
         fetchCatalog(),
-        authedRequest(
-          `reading_progress?user_id=eq.${user.value.id}&select=module_id,scroll_position,is_completed,last_accessed_at,time_spent_seconds`
-        ),
+        progressRows ?? readStudentProgress(owner),
       ]);
+      if (!current()) return;
+      // fetchCatalog resolves with [] on a failed request so the reader
+      // shell can still mount. A dashboard needs to distinguish that from
+      // a successful, empty catalog and offer the reader a retry.
+      if (!loaded.value) throw new Error("Chapter catalog unavailable");
       rows.value = Array.isArray(progress) ? progress : [];
     } catch (e) {
+      if (!current()) return;
       console.warn("[useMyChapters] could not load reading progress", e);
       error.value = e;
     } finally {
-      loading.value = false;
+      if (request === requestId) loading.value = false;
     }
   }
 
@@ -83,6 +104,7 @@ export function useMyChapters() {
     return next
       ? {
           module: next.module,
+          courseId: next.courseId,
           lastAccessedAt: next.lastAccessedAt,
           scrollPosition: next.percent,
         }

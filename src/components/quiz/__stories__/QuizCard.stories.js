@@ -1,18 +1,11 @@
-/*
- * Student/Quiz/QuizCard — a quiz tile on the student dashboard.
- *
- * The card fetches the student's best score from `quiz_attempts` on mount, so
- * the score states are driven through `parameters.api` rather than props.
- */
 import { fn } from "storybook/test";
 import QuizCard from "../QuizCard.vue";
-import { apiFixtures, quizFixture } from "@/stories/openBrainFixtures";
+import { quizFixture } from "@/stories/openBrainFixtures";
 
 export default {
   title: "Student/Quiz/QuizCard",
   component: QuizCard,
   tags: ["autodocs"],
-  parameters: { auth: { authenticated: true }, api: apiFixtures },
   argTypes: {
     quiz: {
       control: "object",
@@ -22,7 +15,11 @@ export default {
     showStartButton: { control: "boolean" },
     onStart: { description: "Emitted with the quiz id." },
   },
-  args: { quiz: quizFixture, showStartButton: true, onStart: fn() },
+  args: {
+    quiz: { ...quizFixture, bestScore: 86 },
+    showStartButton: true,
+    onStart: fn(),
+  },
   render: (args) => ({
     components: { QuizCard },
     setup: () => ({ args }),
@@ -33,14 +30,14 @@ export default {
 /** Best attempt (86%) clears the 70% pass mark. */
 export const Default = {};
 
-/** A best attempt below the pass mark renders in the fail treatment. */
+/** A best attempt below the pass mark remains visible. */
 export const FailedBestScore = {
-  parameters: { api: { ...apiFixtures, "quiz_attempts?": [{ score: 52 }] } },
+  args: { quiz: { ...quizFixture, bestScore: 52 } },
 };
 
 /** No completed attempts yet — the score chip is absent. */
 export const NoAttempts = {
-  parameters: { api: { ...apiFixtures, "quiz_attempts?": [] } },
+  args: { quiz: { ...quizFixture, bestScore: null } },
 };
 
 /** No time limit — the clock meta item disappears. */
@@ -50,3 +47,9 @@ export const Untimed = {
 
 /** Embedded in a list that owns its own call to action. */
 export const WithoutStartButton = { args: { showStartButton: false } };
+
+export const SingleAttempt = {
+  args: {
+    quiz: { ...quizFixture, bestScore: 86, allow_multiple_attempts: false },
+  },
+};

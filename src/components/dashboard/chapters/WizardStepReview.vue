@@ -1,10 +1,11 @@
 <script setup>
 /**
- * WizardStepReview — Step 4: Review & Create
+ * WizardStepReview — Step 4: Review & create
  *
  * Shows a summary and "Create Chapter" button.
  * Emits 'create' when the user confirms.
  */
+import { Button, StatusBadge } from "@/components/dashboard/shared";
 import { computed } from "vue";
 
 const props = defineProps({
@@ -40,28 +41,34 @@ const wordCount = computed(() =>
     <!-- Success State -->
     <div v-if="createdChapter" class="success-state">
       <div class="success-icon">&#10003;</div>
-      <h2 class="success-title">Chapter Created!</h2>
+      <h2 class="success-title">Chapter created</h2>
       <p class="success-message">
         "{{ createdChapter.title }}" has been created as a draft with
-        {{ sections.length }} section(s).
+        {{ sections.length }}
+        {{ sections.length === 1 ? "section" : "sections" }}.
       </p>
       <div class="success-actions">
-        <router-link
-          :to="`/chapter/${createdChapter.order_index}/${createdChapter.slug}`"
-          class="action-btn primary"
+        <Button
+          as="router-link"
+          :to="`/dashboard/chapters/${createdChapter.slug}`"
+          >Edit chapter →</Button
         >
-          View Chapter
-        </router-link>
-        <router-link to="/dashboard" class="action-btn secondary">
-          Back to Dashboard
-        </router-link>
+        <Button
+          as="router-link"
+          variant="outline"
+          :to="`/chapter/${createdChapter.order_index}/${createdChapter.slug}`"
+          >View chapter</Button
+        >
+        <Button as="router-link" variant="ghost" to="/dashboard"
+          >Back to dashboard</Button
+        >
       </div>
     </div>
 
     <!-- Review State -->
     <template v-else>
       <div class="step-header">
-        <h2 class="step-title">Review & Create</h2>
+        <h2 class="step-title">Review & create</h2>
         <p class="step-description">
           Confirm the details below, then create your chapter.
         </p>
@@ -110,7 +117,7 @@ const wordCount = computed(() =>
         <div class="review-row">
           <span class="review-label">Status</span>
           <span class="review-value">
-            <span class="status-badge">Draft</span>
+            <StatusBadge status="draft" />
           </span>
         </div>
       </div>
@@ -126,27 +133,30 @@ const wordCount = computed(() =>
           >
             <span class="section-name">{{ section.title }}</span>
             <span class="section-meta"
-              >{{ section.paragraphs.length }} paragraphs</span
+              >{{ section.paragraphs.length }}
+              {{
+                section.paragraphs.length === 1 ? "paragraph" : "paragraphs"
+              }}</span
             >
           </li>
         </ol>
       </div>
 
       <!-- Error -->
-      <div v-if="createError" class="create-error">
+      <div v-if="createError" role="alert" class="create-error">
         {{ createError }}
       </div>
 
       <!-- Create Button -->
       <div class="create-actions">
-        <button
+        <Button
           class="create-btn"
-          :disabled="creating || sections.length === 0"
+          :disabled="sections.length === 0"
+          :loading="creating"
           @click="emit('create')"
         >
-          <span v-if="creating" class="spinner" />
-          {{ creating ? "Creating Chapter..." : "Create Chapter" }}
-        </button>
+          {{ creating ? "Creating chapter…" : "Create draft chapter" }}
+        </Button>
       </div>
     </template>
   </div>
@@ -162,7 +172,7 @@ const wordCount = computed(() =>
 }
 
 .step-title {
-  font-family: "IBM Plex Sans", sans-serif;
+  font-family: var(--font-body);
   font-size: var(--ui-size-20);
   font-weight: 600;
   color: rgb(var(--color-ink));
@@ -170,7 +180,7 @@ const wordCount = computed(() =>
 }
 
 .step-description {
-  font-family: "IBM Plex Sans", sans-serif;
+  font-family: var(--font-body);
   font-size: var(--ui-size-14);
   color: rgb(var(--color-mute));
   margin: 0;
@@ -178,7 +188,7 @@ const wordCount = computed(() =>
 
 /* Review Card */
 .review-card {
-  background: #ffffff;
+  background: rgb(var(--color-paper));
   border: 1px solid rgb(var(--color-line));
   border-radius: var(--radius-control);
   padding: 1.25rem;
@@ -194,7 +204,7 @@ const wordCount = computed(() =>
 }
 
 .review-label {
-  font-family: "IBM Plex Mono", monospace;
+  font-family: var(--font-mono);
   font-size: var(--ui-size-12);
   color: rgb(var(--color-mute));
   text-transform: uppercase;
@@ -203,7 +213,7 @@ const wordCount = computed(() =>
 }
 
 .review-value {
-  font-family: "IBM Plex Sans", sans-serif;
+  font-family: var(--font-body);
   font-size: var(--ui-size-15);
   color: rgb(var(--color-ink));
   text-align: right;
@@ -211,7 +221,7 @@ const wordCount = computed(() =>
 }
 
 .review-value.mono {
-  font-family: "IBM Plex Mono", monospace;
+  font-family: var(--font-mono);
   font-size: var(--ui-size-14);
 }
 
@@ -227,25 +237,13 @@ const wordCount = computed(() =>
   margin: 0.25rem 0;
 }
 
-.status-badge {
-  display: inline-block;
-  padding: 0.1875rem 0.625rem;
-  background: rgba(234, 179, 8, 0.12);
-  /* Amber on its own tint was 2.7 : 1; deepened with ink, like StatusBadge. */
-  color: color-mix(in srgb, #ca8a04 45%, rgb(var(--color-ink)));
-  border-radius: var(--radius-control);
-  font-family: "IBM Plex Mono", monospace;
-  font-size: var(--ui-size-11);
-  text-transform: uppercase;
-}
-
 /* Sections Summary */
 .sections-summary {
   margin-top: 1.5rem;
 }
 
 .summary-title {
-  font-family: "IBM Plex Sans", sans-serif;
+  font-family: var(--font-body);
   font-size: var(--ui-size-14);
   font-weight: 600;
   color: rgb(var(--color-ink) / 0.7);
@@ -267,13 +265,13 @@ const wordCount = computed(() =>
 }
 
 .section-name {
-  font-family: "IBM Plex Sans", sans-serif;
+  font-family: var(--font-body);
   font-size: var(--ui-size-14);
   color: rgb(var(--color-ink));
 }
 
 .section-meta {
-  font-family: "IBM Plex Mono", monospace;
+  font-family: var(--font-mono);
   font-size: var(--ui-size-11);
   color: rgb(var(--color-mute));
 }
@@ -285,8 +283,8 @@ const wordCount = computed(() =>
   background: rgba(239, 68, 68, 0.08);
   border: 1px solid rgba(239, 68, 68, 0.2);
   border-radius: var(--radius-control);
-  color: #dc2626;
-  font-family: "IBM Plex Mono", monospace;
+  color: color-mix(in srgb, #dc2626 45%, rgb(var(--color-ink)));
+  font-family: var(--font-mono);
   font-size: var(--ui-size-13);
 }
 
@@ -295,48 +293,6 @@ const wordCount = computed(() =>
   margin-top: 2rem;
 }
 
-.create-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 1rem 2.5rem;
-  background: rgb(151, 71, 255);
-  border: none;
-  border-radius: var(--radius-control);
-  color: white;
-  font-family: "IBM Plex Mono", monospace;
-  font-size: var(--ui-size-16);
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.create-btn:hover:not(:disabled) {
-  background: rgb(var(--color-dark-surface));
-  color: white;
-}
-
-.create-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.spinner {
-  width: 16px;
-  height: 16px;
-  border: 2px solid rgba(151, 71, 255, 0.3);
-  border-top-color: white;
-  border-radius: 50%;
-  animation: spin 0.6s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-/* Success State */
 .success-state {
   text-align: center;
   padding: 2.5rem 1.25rem;
@@ -356,7 +312,7 @@ const wordCount = computed(() =>
 }
 
 .success-title {
-  font-family: "IBM Plex Sans", sans-serif;
+  font-family: var(--font-body);
   font-size: 1.5rem;
   font-weight: 600;
   color: rgb(var(--color-ink));
@@ -364,46 +320,29 @@ const wordCount = computed(() =>
 }
 
 .success-message {
-  font-family: "IBM Plex Sans", sans-serif;
+  font-family: var(--font-body);
   font-size: var(--ui-size-15);
   color: rgb(var(--color-ink) / 0.7);
   margin: 0 0 2rem;
 }
 
 .success-actions {
+  flex-wrap: wrap;
   display: flex;
   gap: 1rem;
   justify-content: center;
 }
 
-.action-btn {
-  padding: 0.75rem 1.75rem;
-  border-radius: var(--radius-control);
-  font-family: "IBM Plex Mono", monospace;
-  font-size: var(--ui-size-14);
-  font-weight: 500;
-  text-decoration: none;
-  transition: all 0.2s;
-}
-
-.action-btn.primary {
-  background: rgb(151, 71, 255);
-  color: white;
-}
-
-.action-btn.primary:hover {
-  background: rgb(var(--color-dark-surface));
-  color: white;
-}
-
-.action-btn.secondary {
-  background: transparent;
-  border: 1px solid rgb(var(--color-ink) / 0.18);
-  color: rgb(var(--color-ink) / 0.7);
-}
-
-.action-btn.secondary:hover {
-  border-color: rgb(var(--color-mute) / 0.6);
-  color: rgb(var(--color-ink));
+@media (max-width: 520px) {
+  .review-row,
+  .section-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+  }
+  .review-value {
+    text-align: left;
+    min-width: 0;
+  }
 }
 </style>

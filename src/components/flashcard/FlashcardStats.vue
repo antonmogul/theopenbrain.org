@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from "vue";
+import Button from "@/components/dashboard/shared/Button.vue";
 
 const props = defineProps({
   stats: {
@@ -13,7 +14,7 @@ defineEmits(["continue", "study-again"]);
 
 const accuracy = computed(() => {
   const total = props.stats.correct + props.stats.incorrect;
-  if (total === 0) return 0;
+  if (total === 0) return null;
   return Math.round((props.stats.correct / total) * 100);
 });
 
@@ -25,10 +26,11 @@ const formatDuration = (seconds) => {
 };
 
 const performanceMessage = computed(() => {
-  if (accuracy.value >= 90) return "Excellent memory!";
-  if (accuracy.value >= 75) return "Great progress!";
-  if (accuracy.value >= 50) return "Keep practicing!";
-  return "Don't give up!";
+  if (accuracy.value == null)
+    return "You skipped every card. Start again when you’re ready.";
+  if (props.stats.incorrect)
+    return "Cards rated Again or Hard need more practice.";
+  return "Cards you knew will come back later.";
 });
 
 const cardsReviewed = computed(
@@ -66,9 +68,14 @@ const cardsReviewed = computed(
 
       <div
         class="stat-card accuracy"
-        :class="{ high: accuracy >= 75, low: accuracy < 50 }"
+        :class="{
+          high: accuracy >= 75,
+          low: accuracy != null && accuracy < 50,
+        }"
       >
-        <span class="stat-value">{{ accuracy }}%</span>
+        <span class="stat-value">{{
+          accuracy == null ? "—" : accuracy + "%"
+        }}</span>
         <span class="stat-label">Accuracy</span>
       </div>
 
@@ -94,9 +101,9 @@ const cardsReviewed = computed(
     </div>
 
     <div class="stats-actions">
-      <button
+      <Button
         @click="$emit('study-again')"
-        class="btn-secondary"
+        variant="outline"
         data-testid="study-again"
       >
         <svg
@@ -114,15 +121,15 @@ const cardsReviewed = computed(
           <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
         </svg>
         Study again
-      </button>
+      </Button>
 
-      <button
+      <Button
         @click="$emit('continue')"
-        class="btn-primary"
+        variant="solid"
         data-testid="continue-learning"
       >
         Back to my dashboard
-      </button>
+      </Button>
     </div>
   </div>
 </template>
@@ -131,9 +138,10 @@ const cardsReviewed = computed(
 /* Flashcard session summary — token-driven; teal=correct/high, magenta=low,
    amber=incorrect. Bordered stat cards, mono labels, serif values. */
 .stats-container {
-  background: transparent;
-  padding: 1.25rem;
-  max-width: 480px;
+  background: rgb(var(--color-paper));
+  border: 1px solid rgb(var(--color-line));
+  padding: clamp(1rem, 4vw, 2.5rem);
+  width: min(100%, 36rem);
   margin: 0 auto;
   text-align: center;
   font-family: var(--font-body);
@@ -153,12 +161,17 @@ const cardsReviewed = computed(
   align-items: center;
   justify-content: center;
   margin: 0 auto 0.625rem;
-  color: rgb(var(--color-complete));
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-complete)) 45%,
+    rgb(var(--color-ink))
+  );
 }
 
 .stats-title {
+  padding: 0;
   font-family: var(--font-body);
-  font-size: var(--ui-size-20);
+  font-size: var(--ui-size-24);
   font-weight: 500;
   color: rgb(var(--color-ink));
   margin: 0 0 0.15625rem 0;
@@ -173,7 +186,7 @@ const cardsReviewed = computed(
 
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.46875rem;
   margin-bottom: 0.9375rem;
 }
@@ -183,6 +196,10 @@ const cardsReviewed = computed(
   border: 1px solid rgb(var(--color-line));
   border-radius: var(--radius-control);
   padding: 0.625rem;
+  overflow-wrap: anywhere;
+}
+.stat-card:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 
 .stat-value {
@@ -195,15 +212,23 @@ const cardsReviewed = computed(
 
 .stat-card.accuracy.high .stat-value,
 .stat-card.correct .stat-value {
-  color: rgb(var(--color-complete));
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-complete)) 45%,
+    rgb(var(--color-ink))
+  );
 }
 
 .stat-card.accuracy.low .stat-value {
-  color: rgb(var(--color-accent));
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 45%,
+    rgb(var(--color-ink))
+  );
 }
 
 .stat-card.incorrect .stat-value {
-  color: rgb(var(--color-warn));
+  color: color-mix(in srgb, rgb(var(--color-warn)) 45%, rgb(var(--color-ink)));
 }
 
 .stat-card.time .stat-value {
@@ -213,7 +238,7 @@ const cardsReviewed = computed(
 .stat-label {
   display: block;
   font-family: var(--font-mono);
-  font-size: 0.5625rem;
+  font-size: var(--ui-size-11);
   text-transform: uppercase;
   letter-spacing: 0.1em;
   color: rgb(var(--color-mute));
@@ -222,56 +247,12 @@ const cardsReviewed = computed(
 
 .stats-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.46875rem;
   justify-content: center;
 }
 
-.btn-primary,
-.btn-secondary {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.3125rem;
-  padding: 0.5rem 1rem;
-  border-radius: var(--radius-control);
-  font-family: var(--font-mono);
-  font-size: var(--ui-size-11);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  cursor: pointer;
-  transition:
-    background 0.12s ease,
-    color 0.12s ease,
-    border-color 0.12s ease;
-}
-
-.btn-primary {
-  background: rgb(var(--color-ink));
-  color: rgb(var(--color-paper));
-  border: 1px solid rgb(var(--color-ink));
-}
-
-.btn-primary:hover {
-  background: rgb(var(--color-ink) / 0.85);
-}
-
-.btn-secondary {
-  background: transparent;
-  color: rgb(var(--color-ink));
-  border: 1px solid rgb(var(--color-ink) / 0.85);
-}
-
-.btn-secondary:hover {
-  background: rgb(var(--color-ink));
-  color: rgb(var(--color-paper));
-}
-
-/* Responsive */
 @media (max-width: 480px) {
-  .stats-grid {
-    grid-template-columns: 1fr;
-  }
-
   .stats-actions {
     flex-direction: column;
   }

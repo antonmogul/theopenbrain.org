@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import { useAuth } from "@/composables/useAuth";
+import { readStudentProgress } from "@/composables/useMyChapters";
 import { authedRequest as supabaseRest } from "@/services/api/client";
 
 export const useStudentStore = defineStore("student", () => {
@@ -112,9 +113,12 @@ export const useStudentStore = defineStore("student", () => {
     }
   }
 
-  async function fetchStudyStats() {
+  let statsRequest = 0;
+  async function fetchStudyStats(progressRows) {
     const { user } = useAuth();
-    if (!user.value) return;
+    const owner = user.value?.id;
+    const request = ++statsRequest;
+    if (!owner) return false;
 
     try {
       // Calculate time spent this week
@@ -122,29 +126,27 @@ export const useStudentStore = defineStore("student", () => {
       oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
       const oneWeekAgoStr = oneWeekAgo.toISOString();
 
-      // Fetch progress data for time calculation
-      const progressData = await supabaseRest(
-        `reading_progress?user_id=eq.${user.value.id}&last_accessed_at=gte.${oneWeekAgoStr}&select=time_spent_seconds,is_completed`
-      );
+      const [progress, highlightsData, notesData] = await Promise.all([
+        progressRows ?? readStudentProgress(owner),
+        supabaseRest(
+          `highlights?user_id=eq.${user.value.id}&created_at=gte.${oneWeekAgoStr}&select=id`
+        ),
+        supabaseRest(
+          `notes?user_id=eq.${user.value.id}&created_at=gte.${oneWeekAgoStr}&select=id`
+        ),
+      ]);
 
-      // Fetch highlights count this week
-      const highlightsData = await supabaseRest(
-        `highlights?user_id=eq.${user.value.id}&created_at=gte.${oneWeekAgoStr}&select=id`
+      if (owner !== user.value?.id || request !== statsRequest) return false;
+      const progressData = progress.filter(
+        (row) => Date.parse(row.last_accessed_at) >= oneWeekAgo.getTime()
       );
-
-      // Fetch notes count this week
-      const notesData = await supabaseRest(
-        `notes?user_id=eq.${user.value.id}&created_at=gte.${oneWeekAgoStr}&select=id`
-      );
-
-      // Calculate stats
       const timeSpent = progressData.reduce(
         (sum, p) => sum + (p.time_spent_seconds || 0),
         0
       );
-      const modulesCompleted = progressData.filter(
-        (p) => p.is_completed
-      ).length;
+      const modulesCompleted = new Set(
+        progressData.filter((p) => p.is_completed).map((p) => p.module_id)
+      ).size;
 
       studyStats.value = {
         timeSpentThisWeek: timeSpent,
@@ -152,8 +154,10 @@ export const useStudentStore = defineStore("student", () => {
         highlightsMade: highlightsData.length,
         notesTaken: notesData.length,
       };
+      return true;
     } catch (e) {
       console.error("useStudentStore: Error fetching stats:", e);
+      return false;
     }
   }
 

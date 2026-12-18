@@ -1,10 +1,5 @@
 <script setup>
 import { publicAsset } from "@/helper/publicAsset.mjs";
-// Creator dashboard — reskinned to the unified token design (sub-project D).
-// Adopts DashboardShell (accent=magenta, the default) + the shared component
-// library. All fetch/CRUD/wizard logic is preserved verbatim; supabaseRest is
-// kept local. Only chrome/markup changed. The abandoned DashboardViewRefactored
-// stays dead code — this is the live monolith, reskinned in place.
 import { ref, computed, watch, onMounted, defineAsyncComponent } from "vue";
 import { useAuth } from "@/composables/useAuth";
 import { useVersions } from "@/composables/useVersions";
@@ -17,14 +12,18 @@ import { useDashboardAnalytics } from "@/composables/useDashboardAnalytics";
 import { useDashboardQuizzes } from "@/composables/useDashboardQuizzes";
 import { useRouter, useRoute } from "vue-router";
 import { authedRequest as supabaseRest } from "@/services/api/client";
+import { readDashboardRows } from "@/composables/dashboardReadRows";
 import { couldntLoad } from "@/composables/withAsyncState";
-import { highlightQuote, relativeLong as formatDate } from "@/utils/format";
+import {
+  countOf,
+  highlightQuote,
+  relativeLong as formatDate,
+} from "@/utils/format";
 import { attemptPercent } from "@/utils/quizLabels";
 import VersionsSection from "@/components/dashboard/sections/VersionsSection.vue";
 import MediaSection from "@/components/dashboard/sections/MediaSection.vue";
 import WidgetsSection from "@/components/dashboard/sections/WidgetsSection.vue";
 import { coverForModule } from "@/helper/chapterCover";
-import { importChapter } from "@/services/api/chapterImport";
 import ProfessorInvites from "@/components/settings/ProfessorInvites.vue";
 import CreatorReaders from "@/components/settings/CreatorReaders.vue";
 import UsersSection from "@/components/dashboard/sections/UsersSection.vue";
@@ -37,6 +36,8 @@ import { isBetaHidden } from "@/constants/beta";
 // Shared dashboard library (token-based)
 import {
   DashboardShell,
+  SearchInput,
+  FilterChips,
   SectionHeader,
   BaseCard,
   StatCard,
@@ -50,14 +51,10 @@ import {
   Button,
 } from "@/components/dashboard/shared";
 
-// Wizard step components
-import WizardStepMeta from "@/components/dashboard/chapters/WizardStepMeta.vue";
-import WizardStepImport from "@/components/dashboard/chapters/WizardStepImport.vue";
-import WizardStepStructure from "@/components/dashboard/chapters/WizardStepStructure.vue";
-import WizardStepReview from "@/components/dashboard/chapters/WizardStepReview.vue";
-
-// Wizard API functions
-import { fetchChapters as apiFetchChapters } from "@/services/api/chapters";
+// Import parsers and the four authoring steps only when starting a chapter.
+const ChapterWizard = defineAsyncComponent(
+  () => import("@/components/dashboard/chapters/ChapterWizard.vue")
+);
 
 // Decks (OPENBRAIN-129) loads on first open: its slide thumbnails bring the
 // 16 deck layouts and deck.css, which the rest of the dashboard never needs.
@@ -69,28 +66,36 @@ const router = useRouter();
 const route = useRoute();
 const { user, profile, loading, profileLoading, isAuthenticated } = useAuth();
 
-// Current active section in sidebar
-const activeSection = ref("dashboard");
-
-// Mobile sidebar toggle
-const sidebarOpen = ref(false);
-
 // Dashboard home loading state
 const dashboardLoading = ref(true);
 
 // Navigation items for Creator role
 const creatorNavItems = [
   { id: "dashboard", label: "Dashboard", icon: "grid" },
-  { id: "chapters", label: "Chapters", icon: "book" },
+  {
+    id: "chapters",
+    group: "Book",
+    label: "Chapters",
+    icon: "book",
+    sections: ["chapter-wizard"],
+  },
   { id: "versions", label: "Versions", icon: "layers" },
   { id: "media", label: "Media", icon: "image" },
   { id: "widgets", label: "Widgets", icon: "widget" },
   { id: "quizzes", label: "Quizzes", icon: "quiz" },
-  { id: "users", label: "Users", icon: "users" },
+  { id: "decks", label: "Decks", icon: "slides" },
+  { id: "users", group: "Community", label: "Users", icon: "users" },
   { id: "analytics", label: "Analytics", icon: "chart" },
   { id: "feedback", label: "Feedback", icon: "notes" },
-  { id: "decks", label: "Decks", icon: "slides" },
 ].filter((item) => !isBetaHidden(`dashboard.${item.id}`));
+
+const activeSection = computed(() => {
+  const id = route.query.section;
+  const known = creatorNavItems.some(
+    (item) => item.id === id || item.sections?.includes(id)
+  );
+  return known ? id : "dashboard";
+});
 
 // Filter/segmented-control option sets (shared components)
 const mediaFilterOptions = [
@@ -99,12 +104,9 @@ const mediaFilterOptions = [
   { value: "video", label: "Video" },
   { value: "image", label: "Image" },
   { value: "youtube", label: "YouTube" },
-];
-const usersFilterOptions = [
-  { value: "all", label: "All" },
-  { value: "creator", label: "Creators" },
-  { value: "professor", label: "Professors" },
-  { value: "student", label: "Students" },
+  { value: "gsap", label: "GSAP" },
+  { value: "css", label: "CSS" },
+  { value: "widget", label: "Widget" },
 ];
 const analyticsRangeOptions = [
   { value: "7days", label: "7 days" },
@@ -121,6 +123,35 @@ const roleSelectOptions = [
 const chapters = ref([]);
 const chaptersLoading = ref(false);
 const chaptersError = ref(null);
+const chapterSearch = ref("");
+const chapterStatus = ref("all");
+const chapterFilters = computed(() => [
+  { value: "all", label: "All", count: chapters.value.length },
+  {
+    value: "draft",
+    label: "Drafts",
+    count: dashboardStats.value.draftChapters,
+  },
+  {
+    value: "published",
+    label: "Published",
+    count: dashboardStats.value.publishedChapters,
+  },
+]);
+const visibleChapters = computed(() => {
+  const term = chapterSearch.value.trim().toLowerCase();
+  return chapters.value.filter(
+    (ch) =>
+      (chapterStatus.value === "all" ||
+        (ch.status || "draft") === chapterStatus.value) &&
+      (ch.title.toLowerCase().includes(term) || String(ch.order_index) === term)
+  );
+});
+function clearChapterFilters() {
+  chapterStatus.value = "all";
+  chapterSearch.value = "";
+}
+
 // ============ VERSIONS SECTION ============
 // State + CRUD extracted to useVersions composable (#10).
 const {
@@ -136,10 +167,9 @@ const {
 } = useVersions(profile);
 
 // ============ MEDIA SECTION ============
-// Library state + CRUD extracted to useDashboardMedia (#10). The media picker
-// below stays in the view — it is glue to the chapters section.
 const {
   mediaItems,
+  mediaTotal,
   mediaLoading,
   mediaError,
   mediaNotice,
@@ -250,6 +280,7 @@ watch([canReadCreatorData, creatorIdentity], ([allowed]) => {
     if (feedbackView.value === "review") fetchReviewNotes();
   }
   if (activeSection.value === "analytics") fetchAnalytics();
+  if (activeSection.value === "dashboard") fetchDashboardData();
 });
 
 // ============ QUIZZES SECTION ============
@@ -257,6 +288,8 @@ watch([canReadCreatorData, creatorIdentity], ([allowed]) => {
 const {
   quizzes,
   quizzesLoading,
+  quizSaving,
+  questionSaving,
   quizzesError,
   quizNotice,
   showQuizEditor,
@@ -276,56 +309,57 @@ const {
   deleteQuestion,
 } = useDashboardQuizzes(profile);
 
-// ============ FETCH ALL CHAPTERS ============
+// Page each table once, keeping the chapter cards and overview in sync.
+// No per-chapter fan-out or long lists of section IDs in the URL.
+let chapterRequest = 0;
 async function fetchAllChapters() {
+  const request = ++chapterRequest;
+  const isCurrent = () => request === chapterRequest;
   chaptersLoading.value = true;
   chaptersError.value = null;
-
   try {
-    // Fetch all modules (chapters)
-    const modules = await supabaseRest(
-      "modules?select=id,title,slug,order_index,status,updated_at,ramp,cover_image_url&order=order_index.asc"
+    const [modules, sections, paragraphs] = await Promise.all([
+      readDashboardRows(
+        "modules?select=id,title,slug,order_index,status,updated_at,ramp,cover_image_url,cover&order=order_index.asc,id.asc",
+        isCurrent
+      ),
+      readDashboardRows("sections?select=id,module_id&order=id.asc", isCurrent),
+      readDashboardRows(
+        "paragraphs?select=id,section_id,content_text&order=id.asc",
+        isCurrent
+      ),
+    ]);
+    if (!isCurrent()) return;
+    const stats = new Map(
+      modules.map((chapter) => [
+        chapter.id,
+        { sectionCount: 0, paragraphCount: 0, wordCount: 0 },
+      ])
     );
-
-    // For each module, fetch section and paragraph counts
-    const chaptersWithStats = await Promise.all(
-      modules.map(async (mod) => {
-        const sections = await supabaseRest(
-          `sections?module_id=eq.${mod.id}&select=id`
-        );
-        const sectionIds = sections.map((s) => s.id);
-
-        let paragraphCount = 0;
-        let wordCount = 0;
-
-        if (sectionIds.length > 0) {
-          const idsParam = sectionIds.map((id) => `"${id}"`).join(",");
-          const paragraphs = await supabaseRest(
-            `paragraphs?section_id=in.(${idsParam})&select=id,content_text`
-          );
-          paragraphCount = paragraphs.length;
-          wordCount = paragraphs.reduce((sum, p) => {
-            const text = p.content_text || "";
-            return sum + text.split(/\s+/).filter(Boolean).length;
-          }, 0);
-        }
-
-        return {
-          ...mod,
-          sectionCount: sections.length,
-          paragraphCount,
-          wordCount,
-          readingTime: Math.ceil(wordCount / 200),
-        };
-      })
-    );
-
-    chapters.value = chaptersWithStats;
+    const bySection = new Map();
+    for (const section of sections) {
+      const chapter = stats.get(section.module_id);
+      if (!chapter) continue;
+      chapter.sectionCount++;
+      bySection.set(section.id, chapter);
+    }
+    for (const paragraph of paragraphs) {
+      const chapter = bySection.get(paragraph.section_id);
+      if (!chapter) continue;
+      chapter.paragraphCount++;
+      chapter.wordCount += paragraph.content_text?.match(/\S+/g)?.length || 0;
+    }
+    chapters.value = modules.map((mod) => ({
+      ...mod,
+      ...stats.get(mod.id),
+      readingTime: Math.ceil(stats.get(mod.id).wordCount / 200),
+    }));
   } catch (err) {
+    if (!isCurrent()) return;
     console.error("Error fetching chapters:", err);
     chaptersError.value = couldntLoad("the chapters");
   } finally {
-    chaptersLoading.value = false;
+    if (isCurrent()) chaptersLoading.value = false;
   }
 }
 
@@ -381,13 +415,26 @@ const displayName = computed(() => {
   return profile.value?.full_name || user.value?.email?.split("@")[0] || "User";
 });
 
-const setActiveSection = (sectionId) => {
-  activeSection.value = sectionId;
-  sidebarOpen.value = false;
+// Let the router finish any draft check before changing the displayed
+// section. Rail clicks, deep links and Back/Forward follow the same path.
+const setActiveSection = (section) => {
+  const query = { ...route.query };
+  if (section === "dashboard") delete query.section;
+  else query.section = section;
+  if (section !== "feedback") delete query.view;
+  return router.push({ query });
 };
+async function startQuiz() {
+  const failure = await setActiveSection("quizzes");
+  if (!failure) openQuizEditor();
+}
 
 // Shared-control change handlers (FilterChips/SegmentedControl emit
 // update:modelValue, not native @change — these wrap the old inline handlers).
+function onMediaUploaded() {
+  mediaSearch.value = "";
+  onMediaFilter("all");
+}
 function onMediaFilter(value) {
   mediaFilter.value = value;
   fetchMedia();
@@ -412,177 +459,23 @@ function goToUsersPage(page) {
   fetchUsers();
 }
 
-// ============ CHAPTER WIZARD STATE ============
-const wizardCurrentStep = ref(1);
-const wizardSteps = [
-  { number: 1, label: "Details" },
-  { number: 2, label: "Import" },
-  { number: 3, label: "Structure" },
-  { number: 4, label: "Review" },
-];
-
-const wizardMeta = ref({
-  title: "",
-  description: "",
-  ramp: null,
-  slug: "",
-  order_index: 0,
-});
-
-const wizardSections = ref([]);
-const wizardReferences = ref([]);
-const wizardCreating = ref(false);
-const wizardCreateError = ref(null);
-const wizardCreatedChapter = ref(null);
-const stepMetaRef = ref(null);
-
-async function initWizardOrderIndex() {
-  try {
-    const chapters = await apiFetchChapters();
-    const maxOrder = chapters.reduce(
-      (max, ch) => Math.max(max, ch.order_index),
-      1
-    );
-    wizardMeta.value.order_index = maxOrder + 1;
-  } catch {
-    wizardMeta.value.order_index = 3;
-  }
-}
-
-function startChapterWizard() {
-  // Reset wizard state
-  wizardCurrentStep.value = 1;
-  wizardMeta.value = {
-    title: "",
-    description: "",
-    ramp: null,
-    slug: "",
-    order_index: 0,
-  };
-  wizardSections.value = [];
-  wizardReferences.value = [];
-  wizardCreating.value = false;
-  wizardCreateError.value = null;
-  wizardCreatedChapter.value = null;
-  activeSection.value = "chapter-wizard";
-  initWizardOrderIndex();
-}
-
-const wizardCanGoNext = computed(() => {
-  switch (wizardCurrentStep.value) {
-    case 1:
-      return wizardMeta.value.title.trim().length > 0;
-    case 2:
-      return wizardSections.value.length > 0;
-    case 3:
-      return wizardSections.value.length > 0;
-    case 4:
-      return !wizardCreating.value;
-    default:
-      return false;
-  }
-});
-
-function wizardNextStep() {
-  if (wizardCurrentStep.value < 4 && wizardCanGoNext.value) {
-    wizardCurrentStep.value++;
-  }
-}
-
-function wizardPrevStep() {
-  if (wizardCurrentStep.value > 1) {
-    wizardCurrentStep.value--;
-  }
-}
-
-function wizardGoToStep(step) {
-  if (step <= wizardCurrentStep.value) {
-    wizardCurrentStep.value = step;
-  }
-  if (step === 2 && wizardMeta.value.title.trim()) wizardCurrentStep.value = 2;
-  if (step === 3 && wizardSections.value.length > 0)
-    wizardCurrentStep.value = 3;
-  if (step === 4 && wizardSections.value.length > 0)
-    wizardCurrentStep.value = 4;
-}
-
-function onWizardContentParsed(result) {
-  if (result.sections) {
-    wizardSections.value = result.sections;
-  }
-}
-
-async function handleWizardCreate() {
-  wizardCreating.value = true;
-  wizardCreateError.value = null;
-
-  try {
-    // One all-or-nothing import (OPENBRAIN-78): bulk inserts, and a failure
-    // removes whatever was created instead of leaving half a chapter.
-    const chapter = await importChapter({
-      meta: wizardMeta.value,
-      sections: wizardSections.value,
-      references: wizardReferences.value,
-      userId: user.value?.id,
-    });
-
-    wizardCreatedChapter.value = chapter;
-
-    // Refresh the chapters list
-    await fetchAllChapters();
-  } catch (err) {
-    wizardCreateError.value =
-      err.message || "Failed to create chapter. Please try again.";
-    console.error("Chapter creation error:", err);
-  } finally {
-    wizardCreating.value = false;
-  }
-}
-
-// The address bar follows the section (OPENBRAIN-53), so Back/Forward, reload
-// and shared links land where you were. Overview is the bare /dashboard.
-watch(activeSection, (section) => {
-  const wanted = section === "dashboard" ? undefined : section;
-  if (route.query.section !== wanted) {
-    const query = { ...route.query };
-    if (wanted) query.section = wanted;
-    else delete query.section;
-    if (section !== "feedback") delete query.view;
-    router.push({ query });
-  }
-  // Each section starts at its top, not at the last section's scroll offset.
-  window.scrollTo({ top: 0 });
-});
-
-watch(
-  () => route.query.section,
-  (section) => {
-    const target = section || "dashboard";
-    if (target === activeSection.value) return;
-    if (target === "chapter-wizard") startChapterWizard();
-    else if (creatorNavItems.some((i) => i.id === target))
-      activeSection.value = target;
-  }
-);
-
-// Watch for section changes to fetch data
-watch(activeSection, (newSection) => {
+function loadSection(newSection, previousSection) {
   switch (newSection) {
     case "dashboard":
       // Opened on another section first (?section=, /editor), so the
       // overview's data was never fetched.
       if (dashboardLoading.value) fetchDashboardData();
+      else if (previousSection === "media" || mediaTotal.value == null)
+        fetchMedia({ totalsOnly: true });
       break;
     case "chapters":
       if (chapters.value.length === 0) fetchAllChapters();
-      // Figure badges and the remove prompt name figures by their media title.
-      if (mediaItems.value.length === 0) fetchMedia();
       break;
     case "versions":
       if (versions.value.length === 0) fetchVersions();
       break;
     case "media":
-      if (mediaItems.value.length === 0) fetchMedia();
+      if (mediaItems.value.length === 0 || mediaError.value) fetchMedia();
       break;
     case "users":
       if (users.value.length === 0) fetchUsers();
@@ -600,6 +493,10 @@ watch(activeSection, (newSection) => {
       if (chapters.value.length === 0) fetchAllChapters();
       break;
   }
+}
+watch(activeSection, (section, previous) => {
+  window.scrollTo({ top: 0 });
+  loadSection(section, previous);
 });
 
 // Dashboard stats computed from fetched data
@@ -611,12 +508,16 @@ const dashboardStats = computed(() => ({
     0
   ),
   totalWords: chapters.value.reduce((s, c) => s + (c.wordCount || 0), 0),
-  totalUsers: usersTotalCount.value,
+  totalUsers: Object.values(userRoleBreakdown.value).reduce(
+    (sum, count) => sum + count,
+    0
+  ),
   totalQuizzes: quizzes.value.length,
-  totalMedia: mediaItems.value.length,
+  totalMedia: mediaTotal.value ?? "—",
   publishedChapters: chapters.value.filter((c) => c.status === "published")
     .length,
-  draftChapters: chapters.value.filter((c) => c.status === "draft").length,
+  draftChapters: chapters.value.filter((c) => !c.status || c.status === "draft")
+    .length,
   avgReadingTime: chapters.value.length
     ? Math.round(
         chapters.value.reduce((s, c) => s + (c.readingTime || 0), 0) /
@@ -627,49 +528,50 @@ const dashboardStats = computed(() => ({
 
 // Sorted chapters for dashboard display
 const recentChapters = computed(() => {
-  return [...chapters.value].sort((a, b) => {
-    const dateA = a.updated_at ? new Date(a.updated_at) : 0;
-    const dateB = b.updated_at ? new Date(b.updated_at) : 0;
-    return dateB - dateA;
-  });
+  return [...chapters.value]
+    .sort((a, b) => {
+      const dateA = a.updated_at ? new Date(a.updated_at) : 0;
+      const dateB = b.updated_at ? new Date(b.updated_at) : 0;
+      return dateB - dateA;
+    })
+    .slice(0, 4);
 });
 
+const roleRows = computed(() => [
+  { label: "Creators", count: userRoleBreakdown.value.creators },
+  { label: "Professors", count: userRoleBreakdown.value.professors },
+  { label: "Students", count: userRoleBreakdown.value.students },
+]);
+const overviewError = computed(
+  () =>
+    chaptersError.value ||
+    quizzesError.value ||
+    mediaError.value ||
+    usersError.value ||
+    (analyticsError.value && "We couldn’t load trending highlights.")
+);
 // Max role count for bar chart scaling
 const maxRoleCount = computed(() => {
   const b = userRoleBreakdown.value;
   return Math.max(b.creators, b.professors, b.students, 1);
 });
 
+let dashboardRequest = 0;
 async function fetchDashboardData() {
+  if (!canReadCreatorData.value) return;
+  const request = ++dashboardRequest;
   dashboardLoading.value = true;
   await Promise.allSettled([
     fetchAllChapters(),
-    fetchUsers(),
+    fetchUsers({ totalsOnly: true }),
     fetchQuizzes(),
-    fetchMedia(),
-    fetchAnalytics(),
+    fetchMedia({ totalsOnly: true }),
+    fetchAnalytics({ highlightsOnly: true }),
   ]);
-  dashboardLoading.value = false;
+  if (request === dashboardRequest) dashboardLoading.value = false;
 }
 
-onMounted(() => {
-  // Check for query param to open a specific section (e.g., from redirect)
-  if (route.query.section === "chapter-wizard") {
-    startChapterWizard();
-    return;
-  }
-  const requested = creatorNavItems.find((i) => i.id === route.query.section);
-  if (requested && requested.id !== "dashboard") {
-    activeSection.value = requested.id; // the section watcher fetches its data
-    return;
-  }
-
-  if (activeSection.value === "dashboard") {
-    fetchDashboardData();
-  } else if (activeSection.value === "chapters") {
-    fetchAllChapters();
-  }
-});
+onMounted(() => loadSection(activeSection.value));
 </script>
 
 <template>
@@ -703,177 +605,196 @@ onMounted(() => {
   >
     <!-- DASHBOARD -->
     <section v-if="activeSection === 'dashboard'" class="section">
-      <SectionHeader eyebrow="01 · Overview" title="Creator console" />
+      <div class="creator-intro">
+        <div>
+          <SectionHeader eyebrow="The Open Brain" title="Creator console" />
+          <div class="btn-row">
+            <Button @click="setActiveSection('chapter-wizard')"
+              >+ New chapter</Button
+            >
+            <Button variant="outline" @click="startQuiz">+ New quiz</Button>
+          </div>
+        </div>
+        <div aria-hidden="true" class="creator-art">
+          <img
+            :src="
+              publicAsset(
+                '/publicAssets/images/covers/foundations-hero/head/poster.webp'
+              )
+            "
+            alt=""
+          />
+        </div>
+      </div>
 
       <LoadingState v-if="dashboardLoading" message="Loading dashboard data…" />
-
       <template v-else>
-        <!-- A. Top metrics -->
-        <StatGrid :columns="5">
+        <div v-if="overviewError" class="overview-error" role="alert">
+          Some figures are unavailable. {{ overviewError }}
+          <Button variant="outline" size="sm" @click="fetchDashboardData"
+            >Try again</Button
+          >
+        </div>
+        <StatGrid :columns="4">
           <StatCard
-            class="stat-click"
-            :value="dashboardStats.chapters"
+            icon="book"
+            :value="chaptersError ? '—' : dashboardStats.chapters"
             label="Chapters"
             @click="setActiveSection('chapters')"
           />
           <StatCard
-            class="stat-click"
-            :value="dashboardStats.totalUsers"
-            label="Users"
-            @click="setActiveSection('users')"
-          />
-          <StatCard
-            class="stat-click"
-            :value="dashboardStats.totalQuizzes"
-            label="Quizzes"
-            @click="setActiveSection('quizzes')"
-          />
-          <StatCard :value="dashboardStats.totalWords" label="Words" />
-          <StatCard
-            class="stat-click"
-            :value="dashboardStats.totalMedia"
+            icon="image"
+            :value="
+              mediaError || mediaLoading ? '—' : dashboardStats.totalMedia
+            "
             label="Media assets"
             @click="setActiveSection('media')"
           />
-        </StatGrid>
-
-        <!-- B. Recent chapters -->
-        <div>
-          <div class="card-head">
-            <h3 class="card-title">Recent chapters</h3>
-            <Button
-              variant="ghost"
-              size="sm"
-              @click="setActiveSection('chapters')"
-              >View all</Button
-            >
-          </div>
-          <EmptyState
-            v-if="recentChapters.length === 0"
-            title="No chapters yet"
-            message="Create your first chapter to get started."
-            action-label="New chapter"
-            @action="startChapterWizard()"
+          <StatCard
+            icon="quiz"
+            :value="quizzesError ? '—' : dashboardStats.totalQuizzes"
+            label="Quizzes"
+            @click="setActiveSection('quizzes')"
           />
-          <BaseCard v-else>
-            <ListRow
-              v-for="ch in recentChapters"
-              :key="ch.id"
-              :label="ch.title"
-              :hint="`Ch ${ch.order_index} · ${ch.sectionCount} sections · ${ch.readingTime} min read`"
-              interactive
-              @click="setActiveSection('chapters')"
-            >
-              <StatusBadge :status="ch.status || 'draft'" />
-            </ListRow>
-          </BaseCard>
-        </div>
-
-        <!-- C. Users by role + quick actions -->
-        <div class="grid-2">
-          <BaseCard>
-            <h3 class="card-title">Users by role</h3>
-            <div class="role-bars">
-              <div class="role-bar-row">
-                <span class="role-bar-label">Creators</span>
-                <span class="role-bar-count">{{
-                  userRoleBreakdown.creators
-                }}</span>
-                <div class="role-bar-track">
-                  <div
-                    class="role-bar-fill"
-                    :style="{
-                      width:
-                        (userRoleBreakdown.creators / maxRoleCount) * 100 + '%',
-                    }"
-                  ></div>
-                </div>
-              </div>
-              <div class="role-bar-row">
-                <span class="role-bar-label">Professors</span>
-                <span class="role-bar-count">{{
-                  userRoleBreakdown.professors
-                }}</span>
-                <div class="role-bar-track">
-                  <div
-                    class="role-bar-fill"
-                    :style="{
-                      width:
-                        (userRoleBreakdown.professors / maxRoleCount) * 100 +
-                        '%',
-                    }"
-                  ></div>
-                </div>
-              </div>
-              <div class="role-bar-row">
-                <span class="role-bar-label">Students</span>
-                <span class="role-bar-count">{{
-                  userRoleBreakdown.students
-                }}</span>
-                <div class="role-bar-track">
-                  <div
-                    class="role-bar-fill"
-                    :style="{
-                      width:
-                        (userRoleBreakdown.students / maxRoleCount) * 100 + '%',
-                    }"
-                  ></div>
-                </div>
-              </div>
-            </div>
-          </BaseCard>
-
-          <BaseCard>
-            <h3 class="card-title">Quick actions</h3>
-            <div class="qa-list">
+          <StatCard
+            icon="users"
+            :value="usersError ? '—' : dashboardStats.totalUsers"
+            label="Users"
+            @click="setActiveSection('users')"
+          />
+        </StatGrid>
+        <div class="overview-split">
+          <div>
+            <div class="card-head">
+              <h3 class="card-title">Recent chapters</h3>
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
-                block
-                @click="startChapterWizard()"
-                >+ New chapter</Button
-              >
-              <Button
-                variant="outline"
-                size="sm"
-                block
                 @click="
-                  setActiveSection('quizzes');
-                  openQuizEditor();
+                  clearChapterFilters();
+                  setActiveSection('chapters');
                 "
-                >+ New quiz</Button
-              >
-              <Button
-                variant="outline"
-                size="sm"
-                block
-                @click="setActiveSection('users')"
-                >Manage users</Button
-              >
-              <Button
-                v-if="!isBetaHidden('dashboard.analytics')"
-                variant="outline"
-                size="sm"
-                block
-                @click="setActiveSection('analytics')"
-                >View analytics</Button
+                >View all →</Button
               >
             </div>
-          </BaseCard>
+            <ErrorState
+              v-if="chaptersError"
+              title="Chapters unavailable"
+              :message="chaptersError"
+              @retry="fetchAllChapters"
+            />
+            <EmptyState
+              v-else-if="!recentChapters.length"
+              title="No chapters yet"
+              message="Create a chapter above to start writing."
+            />
+            <BaseCard v-else padding="none">
+              <router-link
+                v-for="ch in recentChapters"
+                :key="ch.id"
+                :to="`/dashboard/chapters/${ch.slug}`"
+                class="chapter-link"
+              >
+                <img :src="publicAsset(coverForModule(ch))" alt="" />
+                <span
+                  ><span class="chapter-link-title">{{ ch.title }}</span>
+                  <span class="chapter-hint"
+                    >Ch. {{ ch.order_index }} ·
+                    {{ countOf(ch.sectionCount, "section") }} ·
+                    {{ ch.readingTime }} min read</span
+                  >
+                </span>
+                <StatusBadge :status="ch.status || 'draft'" dot />
+                <span class="edit-label">Edit →</span>
+              </router-link>
+            </BaseCard>
+          </div>
+          <div>
+            <div class="card-head">
+              <h3 class="card-title">Users by role</h3>
+              <Button
+                variant="ghost"
+                size="sm"
+                @click="setActiveSection('users')"
+                >Manage users →</Button
+              >
+            </div>
+            <BaseCard>
+              <ErrorState
+                v-if="usersError"
+                title="Users unavailable"
+                :message="usersError"
+                @retry="fetchUsers({ totalsOnly: true })"
+              />
+              <div v-else class="role-bars">
+                <div
+                  v-for="row in roleRows"
+                  :key="row.label"
+                  class="role-bar-row"
+                >
+                  <span class="role-bar-label">{{ row.label }}</span>
+                  <div class="role-bar-track">
+                    <div
+                      class="role-bar-fill"
+                      :style="{ width: (row.count / maxRoleCount) * 100 + '%' }"
+                    ></div>
+                  </div>
+                  <span class="role-bar-count">{{ row.count }}</span>
+                </div>
+              </div>
+            </BaseCard>
+          </div>
         </div>
-
         <!-- D. Quiz performance -->
         <div>
-          <h3 id="quiz-performance-title" class="card-title">
-            Quiz performance
-          </h3>
+          <div class="card-head">
+            <h3 id="quiz-performance-title" class="card-title">
+              Quiz performance
+            </h3>
+            <Button
+              v-if="!isBetaHidden('dashboard.analytics')"
+              variant="ghost"
+              size="sm"
+              @click="setActiveSection('analytics')"
+              >View analytics →</Button
+            >
+          </div>
+          <ErrorState
+            v-if="quizzesError"
+            title="Quizzes unavailable"
+            :message="quizzesError"
+            @retry="fetchQuizzes"
+          />
           <EmptyState
-            v-if="quizzes.length === 0"
+            v-else-if="quizzes.length === 0"
             title="No quizzes created yet"
           />
           <BaseCard v-else padding="none" class="mt-3">
-            <!-- Five columns are wider than a phone: the table scrolls inside
-                 its card (reachable by keyboard), the page does not. -->
+            <!-- Keep an accessible table on wide screens and labelled rows
+                 on phones so scores never sit off screen. -->
+            <div class="quiz-results">
+              <div v-for="q in quizzes" :key="q.id">
+                <h4>{{ q.title }}</h4>
+                <dl>
+                  <div>
+                    <dt>Questions</dt>
+                    <dd>{{ q.questionCount }}</dd>
+                  </div>
+                  <div>
+                    <dt>Attempts</dt>
+                    <dd>{{ q.attemptCount }}</dd>
+                  </div>
+                  <div>
+                    <dt>Avg score</dt>
+                    <dd>{{ attemptPercent(q.avgScore, q.attemptCount) }}</dd>
+                  </div>
+                  <div>
+                    <dt>Pass rate</dt>
+                    <dd>{{ attemptPercent(q.passRate, q.attemptCount) }}</dd>
+                  </div>
+                </dl>
+              </div>
+            </div>
             <div
               class="data-tbl-scroll"
               role="region"
@@ -908,7 +829,16 @@ onMounted(() => {
         <div class="grid-2">
           <BaseCard>
             <h3 class="card-title">Content stats</h3>
-            <div class="mini-stats wrap mt-3">
+            <p class="muted" v-if="chaptersError">
+              Chapter figures unavailable
+            </p>
+            <div v-else class="mini-stats wrap mt-3">
+              <div class="mini-stat">
+                <span class="mini-value">{{
+                  dashboardStats.totalWords.toLocaleString()
+                }}</span
+                ><span class="mini-label">Words</span>
+              </div>
               <div class="mini-stat">
                 <span class="mini-value">{{
                   dashboardStats.totalSections
@@ -939,8 +869,11 @@ onMounted(() => {
 
           <BaseCard>
             <h3 class="card-title">Trending highlights</h3>
+            <p class="muted" v-if="analyticsError || analyticsAccessDenied">
+              Highlights unavailable
+            </p>
             <EmptyState
-              v-if="trendingHighlights.length === 0"
+              v-else-if="trendingHighlights.length === 0"
               title="No highlights yet"
             />
             <div v-else class="mt-3">
@@ -961,9 +894,12 @@ onMounted(() => {
 
     <!-- CHAPTERS -->
     <section v-else-if="activeSection === 'chapters'" class="section">
-      <SectionHeader eyebrow="02 · Chapters" title="Book content">
+      <SectionHeader eyebrow="Book" title="Chapters">
         <template #actions>
-          <Button variant="solid" size="sm" @click="startChapterWizard()"
+          <Button
+            variant="solid"
+            size="sm"
+            @click="setActiveSection('chapter-wizard')"
             >New chapter</Button
           >
         </template>
@@ -977,11 +913,31 @@ onMounted(() => {
       />
 
       <div v-else class="stack">
+        <div v-if="chapters.length" class="filters-bar">
+          <FilterChips
+            v-model="chapterStatus"
+            :options="chapterFilters"
+            show-counts
+          />
+          <SearchInput
+            v-model="chapterSearch"
+            class="search-grow"
+            placeholder="Search by title or chapter number"
+            :debounce="100"
+          />
+        </div>
+        <EmptyState
+          v-if="chapters.length && !visibleChapters.length"
+          title="No matching chapters"
+          message="Try another title or publication status."
+          action-label="Clear filters"
+          @action="clearChapterFilters"
+        />
         <!-- One card per chapter: stats and actions. Editing happens on the
              chapter's own page (OPENBRAIN-60), not in an inline expand. -->
         <div class="chapter-grid">
           <BaseCard
-            v-for="chapter in chapters"
+            v-for="chapter in visibleChapters"
             :key="chapter.id"
             padding="none"
             class="chapter-card"
@@ -989,10 +945,12 @@ onMounted(() => {
             <div
               class="chapter-card-cover"
               :data-chapter="chapter.ramp || null"
-              :style="{
-                '--cover': `url(${publicAsset(coverForModule(chapter))})`,
-              }"
             >
+              <img
+                :src="publicAsset(coverForModule(chapter))"
+                alt=""
+                loading="lazy"
+              />
               <span class="chapter-card-n">{{ chapter.order_index }}</span>
             </div>
             <div class="chapter-card-body">
@@ -1021,14 +979,16 @@ onMounted(() => {
                 <router-link
                   :to="`/dashboard/chapters/${chapter.slug}`"
                   class="chapter-edit"
-                  >Edit chapter</router-link
+                  :aria-label="'Edit chapter: ' + chapter.title"
+                  >Edit</router-link
                 >
                 <a
                   :href="readerPath(chapter)"
                   target="_blank"
                   rel="noopener"
                   class="chapter-action"
-                  >Open in reader ↗</a
+                  :aria-label="'Read in new tab: ' + chapter.title"
+                  >Read ↗</a
                 >
                 <Button
                   variant="ghost"
@@ -1048,106 +1008,20 @@ onMounted(() => {
           v-if="chapters.length === 0"
           variant="outline"
           size="md"
-          @click="startChapterWizard()"
+          @click="setActiveSection('chapter-wizard')"
           >+ Add your first chapter</Button
         >
       </div>
     </section>
 
     <!-- CHAPTER WIZARD (sub-view of Chapters) -->
-    <section v-else-if="activeSection === 'chapter-wizard'" class="section">
-      <div class="wizard-head-row">
-        <Button variant="ghost" size="sm" @click="activeSection = 'chapters'"
-          >← Back to chapters</Button
-        >
-        <h2 class="wizard-title">New chapter</h2>
-      </div>
-
-      <!-- Stepper -->
-      <div class="wizard-stepper">
-        <button
-          v-for="step in wizardSteps"
-          :key="step.number"
-          type="button"
-          class="wizard-step"
-          :class="{
-            active: wizardCurrentStep === step.number,
-            completed: wizardCurrentStep > step.number,
-            clickable: step.number <= wizardCurrentStep,
-          }"
-          @click="wizardGoToStep(step.number)"
-        >
-          <span class="wizard-step-num">
-            <template v-if="wizardCurrentStep > step.number">&#10003;</template>
-            <template v-else>{{ step.number }}</template>
-          </span>
-          <span class="wizard-step-label">{{ step.label }}</span>
-        </button>
-      </div>
-
-      <!-- Step content -->
-      <div class="wizard-content">
-        <WizardStepMeta
-          v-if="wizardCurrentStep === 1"
-          ref="stepMetaRef"
-          v-model="wizardMeta"
-          :existing-chapter-count="wizardMeta.order_index"
-        />
-        <WizardStepImport
-          v-if="wizardCurrentStep === 2"
-          :sections="wizardSections"
-          :references="wizardReferences"
-          @update:sections="wizardSections = $event"
-          @update:references="wizardReferences = $event"
-          @parsed="onWizardContentParsed"
-        />
-        <WizardStepStructure
-          v-if="wizardCurrentStep === 3"
-          :sections="wizardSections"
-          :references="wizardReferences"
-          @update:sections="wizardSections = $event"
-          @update:references="wizardReferences = $event"
-        />
-        <WizardStepReview
-          v-if="wizardCurrentStep === 4"
-          :meta="wizardMeta"
-          :sections="wizardSections"
-          :references="wizardReferences"
-          :creating="wizardCreating"
-          :create-error="wizardCreateError"
-          :created-chapter="wizardCreatedChapter"
-          @create="handleWizardCreate"
-        />
-      </div>
-
-      <!-- Footer nav -->
-      <div v-if="!wizardCreatedChapter" class="wizard-footer">
-        <Button
-          v-if="wizardCurrentStep > 1"
-          variant="outline"
-          size="sm"
-          @click="wizardPrevStep"
-          >Back</Button
-        >
-        <div class="wizard-footer-spacer" />
-        <Button
-          v-if="wizardCurrentStep < 4"
-          variant="solid"
-          size="sm"
-          :disabled="!wizardCanGoNext"
-          @click="wizardNextStep"
-        >
-          Continue
-        </Button>
-      </div>
-
-      <div v-if="wizardCreatedChapter" class="wizard-footer">
-        <div class="wizard-footer-spacer" />
-        <Button variant="solid" size="sm" @click="activeSection = 'chapters'"
-          >View chapters</Button
-        >
-      </div>
-    </section>
+    <ChapterWizard
+      v-else-if="activeSection === 'chapter-wizard'"
+      :key="user?.id"
+      :user-id="user?.id"
+      @created="fetchAllChapters"
+      @back="setActiveSection('chapters')"
+    />
 
     <!-- VERSIONS -->
     <VersionsSection
@@ -1180,7 +1054,7 @@ onMounted(() => {
       @filter="onMediaFilter"
       @select="selectMedia"
       @delete="deleteMedia"
-      @uploaded="fetchMedia"
+      @uploaded="onMediaUploaded"
     />
 
     <WidgetsSection v-else-if="activeSection === 'widgets'" />
@@ -1189,6 +1063,8 @@ onMounted(() => {
       v-else-if="activeSection === 'quizzes'"
       :quizzes="quizzes"
       :quizzes-loading="quizzesLoading"
+      :quiz-saving="quizSaving"
+      :question-saving="questionSaving"
       :quizzes-error="quizzesError"
       :editing-quiz="editingQuiz"
       :editing-question="editingQuestion"
@@ -1209,34 +1085,36 @@ onMounted(() => {
       @delete-question="deleteQuestion"
     />
 
-    <template v-else-if="activeSection === 'users'">
-      <ProfessorInvites
-        v-if="canReadCreatorData"
-        :key="'invites-' + creatorIdentity"
-        @changed="fetchUsers()" />
-      <CreatorReaders v-if="canReadCreatorData" :key="creatorIdentity" />
-      <UsersSection
-        :users="users"
-        :users-loading="usersLoading"
-        :users-error="usersError"
-        :users-filter="usersFilter"
-        :users-filter-options="usersFilterOptions"
-        :users-search="usersSearch"
-        :users-page="usersPage"
-        :users-total-pages="usersTotalPages"
-        :users-total-count="usersTotalCount"
-        :user-role-breakdown="userRoleBreakdown"
-        :role-select-options="roleSelectOptions"
-        :current-user-id="user?.id || null"
-        :notice="usersNotice"
-        v-model:selected-user="selectedUser"
-        @fetch="fetchUsers"
-        @filter="onUsersFilter"
-        @search="onUsersSearch"
-        @select="selectUser"
-        @page="goToUsersPage"
-        @update-role="updateUserRole"
-    /></template>
+    <UsersSection
+      v-else-if="activeSection === 'users'"
+      :users="users"
+      :users-loading="usersLoading"
+      :users-error="usersError"
+      :users-filter="usersFilter"
+      :users-search="usersSearch"
+      :users-page="usersPage"
+      :users-total-pages="usersTotalPages"
+      :users-total-count="usersTotalCount"
+      :user-role-breakdown="userRoleBreakdown"
+      :role-select-options="roleSelectOptions"
+      :current-user-id="user?.id || null"
+      :notice="usersNotice"
+      v-model:selected-user="selectedUser"
+      @fetch="fetchUsers"
+      @filter="onUsersFilter"
+      @search="onUsersSearch"
+      @select="selectUser"
+      @page="goToUsersPage"
+      @update-role="updateUserRole"
+    >
+      <template v-if="canReadCreatorData" #management>
+        <ProfessorInvites
+          :key="'invites-' + creatorIdentity"
+          @changed="fetchUsers()"
+        />
+        <CreatorReaders :key="creatorIdentity" />
+      </template>
+    </UsersSection>
 
     <AnalyticsSection
       v-else-if="activeSection === 'analytics'"
@@ -1327,10 +1205,282 @@ onMounted(() => {
    (OPENBRAIN-57). */
 @import "@/styles/dashboard-sections.css";
 
+/* Users-by-role bars (dashboard) */
+.role-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.role-bar-row {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+.role-bar-label {
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  color: rgb(var(--color-ink));
+}
+.role-bar-count {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  color: rgb(var(--color-mute));
+  text-align: right;
+}
+.role-bar-track {
+  height: 7px;
+  background: rgb(var(--color-ink) / 0.06);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+.role-bar-row:nth-child(2) .role-bar-fill {
+  background: rgb(var(--color-warn));
+}
+.role-bar-row:nth-child(3) .role-bar-fill {
+  background: rgb(var(--color-complete));
+}
+.role-bar-fill {
+  height: 100%;
+  background: rgb(var(--color-accent));
+  border-radius: var(--radius-control);
+  transition: width 0.3s ease;
+}
+
+/* Simple data table (dashboard quiz performance) */
+.data-tbl {
+  width: 100%;
+  border-collapse: collapse;
+}
+/* A table wider than its card scrolls inside it; at 390px the five columns
+   pushed the whole page sideways (OPENBRAIN-72). */
+.data-tbl-scroll {
+  overflow-x: auto;
+}
+.data-tbl-scroll:focus-visible {
+  outline: 2px solid rgb(var(--color-accent));
+  outline-offset: -2px;
+}
+.data-tbl thead th {
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: var(--ui-size-11);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: rgb(var(--color-mute));
+  padding: 12px 16px;
+  border-bottom: 1px solid rgb(var(--color-line));
+  white-space: nowrap;
+}
+.data-tbl tbody td {
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  color: rgb(var(--color-ink));
+  padding: 14px 16px;
+  border-bottom: 1px solid rgb(var(--color-line));
+}
+.data-tbl tbody tr:last-child td {
+  border-bottom: 0;
+}
+.data-tbl tbody tr:hover {
+  background: rgb(var(--color-ink) / 0.03);
+}
+.cell-strong {
+  font-weight: 500;
+}
+
+.creator-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  background: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 9%,
+    rgb(var(--color-paper))
+  );
+  padding: clamp(1.25rem, 3vw, 3rem);
+  isolation: isolate;
+  overflow: hidden;
+}
+.creator-intro .btn-row {
+  margin-top: 1.75rem;
+}
+.creator-intro :deep(.eyebrow) {
+  color: rgb(var(--color-ink));
+}
+.creator-art {
+  position: absolute;
+  right: 0;
+  inset-block: 0;
+  width: 48%;
+  z-index: -1;
+  background: radial-gradient(
+      rgb(var(--color-ink) / 0.18) 0.8px,
+      transparent 1px
+    )
+    0 0/12px 12px;
+  mask-image: linear-gradient(to right, transparent, black 25%);
+}
+.creator-art::before {
+  content: "";
+  position: absolute;
+  width: 55%;
+  aspect-ratio: 1;
+  left: 23%;
+  top: 13%;
+  background: rgb(var(--color-accent) / 0.65);
+  border-radius: 50%;
+}
+.creator-art img {
+  position: absolute;
+  height: 110%;
+  bottom: -2%;
+  width: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+}
+.overview-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(18rem, 1fr);
+  gap: 1.5rem;
+}
+.chapter-link {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr) auto auto;
+  gap: 1rem;
+  align-items: center;
+  padding: 1rem;
+  text-decoration: none;
+  color: inherit;
+}
+.chapter-link + .chapter-link {
+  border-top: 1px solid rgb(var(--color-line));
+}
+.chapter-link:hover {
+  background: rgb(var(--color-ink) / 0.035);
+}
+.chapter-link img {
+  width: 4rem;
+  height: 4rem;
+  object-fit: cover;
+  object-position: 50% 21%;
+}
+.chapter-link-title {
+  font-weight: 500;
+  font-size: var(--ui-size-16);
+}
+.chapter-hint {
+  display: block;
+  color: rgb(var(--color-mute));
+  font-size: var(--ui-size-13);
+  margin-top: 0.25rem;
+}
+.edit-label {
+  font-size: var(--ui-size-14);
+  white-space: nowrap;
+}
+.overview-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 1rem;
+  background: rgb(var(--color-warn) / 0.12);
+}
+@media (max-width: 1150px) {
+  .overview-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .creator-art {
+    width: 46%;
+    height: 62%;
+  }
+  .creator-art img {
+    object-fit: cover;
+    object-position: 50% 64%;
+  }
+  .creator-art::before {
+    width: 75%;
+    left: 13%;
+    top: 18%;
+  }
+  .creator-intro :deep(.section-header) {
+    max-width: 60%;
+  }
+  .creator-intro :deep(.eyebrow) {
+    letter-spacing: 0.06em;
+    font-size: var(--ui-size-10);
+  }
+  .creator-intro :deep(.eyebrow)::before {
+    display: none;
+  }
+  .creator-intro .btn-row {
+    margin-top: 1.25rem;
+  }
+  .chapter-link {
+    grid-template-columns: 3rem 1fr auto;
+    gap: 0.5rem;
+  }
+  .chapter-link img {
+    width: 3rem;
+    height: 3.5rem;
+    grid-row: 1/3;
+  }
+  .chapter-link > span:nth-child(2) {
+    grid-column: 2/-1;
+  }
+  .chapter-link :deep(.badge) {
+    justify-self: start;
+  }
+  .edit-label {
+    justify-self: end;
+  }
+}
+.data-tbl .cell-strong {
+  min-width: 12rem;
+}
+.quiz-results {
+  display: none;
+}
+@media (max-width: 700px) {
+  .quiz-results {
+    display: block;
+  }
+  .data-tbl-scroll {
+    display: none;
+  }
+  .quiz-results > div {
+    padding: 1rem;
+  }
+  .quiz-results > div + div {
+    border-top: 1px solid rgb(var(--color-line));
+  }
+  .quiz-results h4 {
+    font-size: var(--ui-size-16);
+    font-weight: 500;
+  }
+  .quiz-results dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(4rem, 1fr));
+    gap: 0.75rem 0.375rem;
+    margin-top: 0.875rem;
+  }
+  .quiz-results dt {
+    font-size: var(--ui-size-12);
+    color: rgb(var(--color-mute));
+  }
+  .quiz-results dd {
+    font-weight: 500;
+  }
+}
 /* Chapters: one card per chapter (OPENBRAIN-60) */
 .chapter-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
   gap: 16px;
 }
 .chapter-card {
@@ -1340,32 +1490,31 @@ onMounted(() => {
 }
 .chapter-card-cover {
   position: relative;
-  height: 120px;
-  /* The chapter's cover (the one the reader opens on), under a wash of its
-     subject colour so the number stays legible. */
-  background:
-    linear-gradient(
-      160deg,
-      rgb(var(--color-chapter, var(--color-accent)) / 0.25),
-      rgb(var(--color-chapter-deep, var(--color-accent)) / 0.85)
-    ),
-    var(--cover, none) center / cover no-repeat,
-    rgb(var(--color-chapter-deep, var(--color-accent)));
+  height: 10rem;
+  background: rgb(var(--color-line));
+}
+.chapter-card-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 21%;
 }
 .chapter-card-n {
   position: absolute;
-  left: 16px;
-  bottom: 10px;
+  left: 0;
+  bottom: 0;
+  background: rgb(var(--color-dark-surface));
+  padding: 0.5rem 1rem;
   font-family: var(--font-mono);
   font-size: 2rem;
   line-height: 1;
   color: rgb(255 255 255 / 0.9);
 }
 .chapter-card-body {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 12px;
-  padding: 16px;
-  align-content: start;
+  padding: 1.125rem;
 }
 .chapter-card-top {
   display: flex;
@@ -1383,14 +1532,14 @@ onMounted(() => {
 }
 .chapter-card-stats dt {
   font-family: var(--font-mono);
-  font-size: 0.625rem;
+  font-size: var(--ui-size-11);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: rgb(var(--color-mute));
 }
 .chapter-card-stats dd {
   margin: 2px 0 0;
-  font-family: var(--font-ui);
+  font-family: var(--font-body);
   font-size: 1.125rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -1401,58 +1550,33 @@ onMounted(() => {
   align-items: center;
   gap: 6px;
 }
-.chapter-edit {
-  padding: 7px 14px;
-  border-radius: var(--radius-control);
-  background: rgb(var(--color-ink));
-  color: rgb(var(--color-bg));
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  text-decoration: none;
-}
-.chapter-edit:hover,
-.chapter-edit:focus-visible {
-  background: rgb(var(--color-accent));
-}
-.chapter-edit:focus-visible {
-  outline: 2px solid rgb(var(--color-accent));
-  outline-offset: 2px;
-}
-.chapter-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
+.chapter-edit,
 .chapter-action {
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 0.65rem;
+  min-height: 2.5rem;
+  font: 500 var(--ui-size-14)/1.4 var(--font-body);
   color: rgb(var(--color-ink));
   text-decoration: none;
-  padding: 6px 10px;
-  border-radius: var(--radius-control);
 }
-.chapter-action:hover,
-.chapter-action:focus-visible {
+.chapter-edit {
+  background: rgb(var(--color-ink));
+  color: rgb(var(--color-paper));
+}
+.chapter-edit:hover {
+  background: rgb(var(--color-ink) / 0.85);
+}
+.chapter-action:hover {
   background: rgb(var(--color-line));
 }
-.chapter-action:focus-visible {
-  outline: 2px solid rgb(var(--color-accent));
-  outline-offset: 2px;
+.chapter-card-stats {
+  margin-top: auto;
 }
-/*
- * Shared section layout/visual classes live in
- * src/styles/dashboard-sections.css (imported below) so the per-section
- * components (#11 split) and this view render identically from one source.
- * Only scoped-only rules remain here: full-screen states and :deep() targets
- * that reach into shared library components.
- *
- * NOTE: root font-size is the browser default (16px), so one rem equals 16px.
- */
-
+.chapter-card-actions :deep(.btn) {
+  margin-left: auto;
+}
 /* Full-screen states (loading / access denied) */
 .screen {
   min-height: 100vh;
@@ -1460,21 +1584,5 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   background: rgb(var(--color-bg));
-}
-
-/* Clickable StatCards (dashboard metrics, users role filters) — class falls
-   through to the StatCard root, so :deep targets it through the StatGrid slot. */
-:deep(.stat-click) {
-  cursor: pointer;
-  transition: background 0.12s ease;
-}
-:deep(.stat-click:hover) {
-  background: rgb(var(--color-ink) / 0.03);
-}
-
-/* Lottie SVG fill inside the media modal preview (scoped :deep). */
-.media-modal-lottie :deep(svg) {
-  width: 100%;
-  height: 100%;
 }
 </style>

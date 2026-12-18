@@ -1,6 +1,6 @@
 <script setup>
-// Debounced search field. Debounce/clear logic preserved from original; token chrome.
-import { ref, watch } from "vue";
+// Remote searches debounce by default. Local filters can opt into immediate results.
+import { onBeforeUnmount, ref, watch } from "vue";
 const props = defineProps({
   modelValue: { type: String, default: "" },
   placeholder: { type: String, default: "Search…" },
@@ -11,24 +11,28 @@ const props = defineProps({
 const emit = defineEmits(["update:modelValue", "search"]);
 const localValue = ref(props.modelValue);
 let debounceTimer = null;
+onBeforeUnmount(() => clearTimeout(debounceTimer));
 watch(
   () => props.modelValue,
   (v) => {
+    clearTimeout(debounceTimer);
     localValue.value = v;
   }
 );
+function publish() {
+  emit("update:modelValue", localValue.value);
+  emit("search", localValue.value);
+}
 function handleInput(e) {
   localValue.value = e.target.value;
-  if (debounceTimer) clearTimeout(debounceTimer);
-  debounceTimer = setTimeout(() => {
-    emit("update:modelValue", localValue.value);
-    emit("search", localValue.value);
-  }, props.debounce);
+  clearTimeout(debounceTimer);
+  if (props.debounce <= 0) publish();
+  else debounceTimer = setTimeout(publish, props.debounce);
 }
 function clear() {
+  clearTimeout(debounceTimer);
   localValue.value = "";
-  emit("update:modelValue", "");
-  emit("search", "");
+  publish();
 }
 </script>
 
@@ -55,6 +59,7 @@ function clear() {
       :placeholder="placeholder"
       :aria-label="ariaLabel || placeholder"
       class="search-input"
+      @keydown.esc.stop="clear"
       @input="handleInput"
     />
     <button
@@ -85,10 +90,12 @@ function clear() {
   width: 100%;
   border: 1px solid rgb(var(--color-line));
   border-radius: var(--radius-control);
-  background: transparent;
-  padding: 9px 34px 9px 36px;
+  background: rgb(var(--color-paper));
+  padding: 9px 42px 9px 36px;
+  min-height: 44px;
+  min-width: 0;
   font-family: var(--font-body);
-  font-size: var(--ui-size-14);
+  font-size: var(--ui-size-16);
   color: rgb(var(--color-ink));
   outline: none;
   transition: border-color 0.12s ease;
@@ -98,12 +105,15 @@ function clear() {
 }
 .search-input:focus {
   border-color: rgb(var(--color-ink));
+  outline: 1px solid rgb(var(--color-ink));
 }
 .search-clear {
   position: absolute;
-  right: 10px;
+  right: 1px;
+  width: 2.5rem;
+  height: calc(100% - 2px);
   border: 0;
-  background: transparent;
+  background: rgb(var(--color-paper));
   color: rgb(var(--color-mute));
   cursor: pointer;
   font-size: var(--ui-size-13);

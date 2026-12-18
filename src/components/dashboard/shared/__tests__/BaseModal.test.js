@@ -125,6 +125,42 @@ describe("BaseModal keyboard", () => {
     expect(document.activeElement.className).toBe("first");
   });
 
+  it("closes only the top dialog, preserving the page lock and original overflow", async () => {
+    document.body.style.overflow = "auto";
+    open({ title: "Edit" });
+    const top = mount(BaseModal, {
+      props: { modelValue: true, title: "Discard?" },
+      attachTo: document.body,
+    });
+    try {
+      await flushPromises();
+      expect(document.body.style.overflow).toBe("hidden");
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+      expect(top.emitted("close")).toHaveLength(1);
+      expect(wrapper.emitted("close")).toBeUndefined();
+      await top.setProps({ modelValue: false });
+      expect(document.body.style.overflow).toBe("hidden");
+      await wrapper.setProps({ modelValue: false });
+      expect(document.body.style.overflow).toBe("auto");
+    } finally {
+      top.unmount();
+      document.body.style.overflow = "";
+    }
+  });
+
+  it("keeps the page locked when an unrelated closed dialog unmounts", () => {
+    open({ title: "Edit" });
+    const other = mount(BaseModal);
+    other.unmount();
+    expect(document.body.style.overflow).toBe("hidden");
+  });
+
   it("has a close button big enough to tap", () => {
     open({ title: "User" });
     const close = document.body.querySelector(".modal-close");

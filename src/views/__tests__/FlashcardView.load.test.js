@@ -23,7 +23,7 @@ const serverError = () =>
   Object.assign(new Error('API Error 500: {"code":"XX000"}'), { status: 500 });
 const deck = async (endpoint, options) => {
   if (options?.method === "POST") return [{ id: "session-1" }];
-  if (endpoint.startsWith("flashcards?"))
+  if (endpoint.startsWith("flashcards?") && endpoint.endsWith("&offset=0"))
     return [{ id: "card-1", front: "Rod", back: "Dim light" }];
   return [];
 };
@@ -49,6 +49,21 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => wrapper?.unmount());
+
+it("shows elapsed study time and clears the clock on leaving", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  try {
+    authedRequest.mockImplementation(deck);
+    await open();
+    await vi.advanceTimersByTimeAsync(63000);
+    expect(wrapper.get(".session-timer").text()).toBe("1:03");
+    wrapper.unmount();
+    wrapper = null;
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 describe("FlashcardView, when the deck doesn't load", () => {
   it("says so without the server's reply", async () => {

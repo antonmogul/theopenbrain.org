@@ -211,8 +211,7 @@ const saveContent = inject("saveContent", null);
 // Handle save from editable block
 // Level-2 subsection paragraphs are ordinary paragraph rows; TextComp's
 // saveContent now handles this type (these edits used to be dropped).
-const handleSave = ({ paragraphId, content }) =>
-  saveContent({ paragraphId, content, type: "subSubParagraph" });
+const handleSave = (edit) => saveContent({ ...edit, type: "subSubParagraph" });
 </script>
 
 <style lang="scss" scoped></style>

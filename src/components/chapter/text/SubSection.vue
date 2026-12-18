@@ -30,6 +30,7 @@
         v-if="isCreator"
         :content="subSections.title"
         :paragraph-id="`subsection-title-${subSections.id}`"
+        :block-id="subSections.id"
         :is-creator="isCreator"
         tag="h3"
         :class-name="
@@ -38,10 +39,10 @@
             : 'subT'
         "
         @save="
-          ({ content }) =>
+          (edit) =>
             handleSave({
+              ...edit,
               paragraphId: subSections.id,
-              content,
               type: 'subsection-title',
             })
         "
@@ -241,8 +242,8 @@ const saveContent = inject("saveContent", null);
 
 // One save, returned so EditableBlock can show a failure; not re-emitted
 // (SectionComp and TextComp used to save the same row again — OPENBRAIN-58).
-const handleSave = ({ paragraphId, content, type = "paragraph" }) =>
-  saveContent({ paragraphId, content, type });
+const handleSave = (edit) =>
+  saveContent({ ...edit, type: edit.type || "paragraph" });
 </script>
 
 <style scoped></style>

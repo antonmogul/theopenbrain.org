@@ -44,7 +44,11 @@ const title = computed(() =>
   line-height: 1.6;
   vertical-align: 0.35em;
   background: rgb(var(--color-accent) / 0.12);
-  color: rgb(var(--color-accent));
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 50%,
+    rgb(var(--color-ink))
+  );
   cursor: default;
   user-select: none;
 }

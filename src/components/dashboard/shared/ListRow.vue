@@ -42,10 +42,10 @@ const onKeydown = (event) =>
 .list-row {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: clamp(8px, 1vw, 16px);
   padding: 14px 0;
 }
-.list-row.divider {
+.list-row.divider:not(:last-child) {
   border-bottom: 1px solid rgb(var(--color-line));
 }
 .list-row.interactive {
@@ -66,6 +66,7 @@ const onKeydown = (event) =>
   min-width: 0;
 }
 .row-label {
+  font-weight: 500;
   font-family: var(--font-body);
   font-size: var(--ui-size-15);
   color: rgb(var(--color-ink));
@@ -79,5 +80,6 @@ const onKeydown = (event) =>
 }
 .row-action {
   flex: none;
+  max-width: 45%;
 }
 </style>

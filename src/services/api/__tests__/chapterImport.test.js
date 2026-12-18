@@ -86,4 +86,17 @@ describe("importChapter", () => {
     );
     expect(del).not.toHaveBeenCalled();
   });
+
+  it("keeps a database conflict out of the message shown to the author", async () => {
+    const conflict = Object.assign(
+      new Error("API Error 409: internal detail"),
+      { status: 409 }
+    );
+    post.mockRejectedValue(conflict);
+    await expect(importChapter({ meta, sections })).rejects.toMatchObject({
+      cause: conflict,
+      userMessage:
+        "The chapter details conflict with an existing entry. Check the URL slug and chapter order, then try again.",
+    });
+  });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { myChaptersFrom } from "../useMyChapters.js";
+import { myChaptersFrom, resumeQuery } from "../useMyChapters.js";
 
 // "My chapters": every chapter the student has opened, from reading_progress
 // (Stuart, 24 Sep; OPENBRAIN-101).
@@ -34,22 +34,29 @@ describe("myChaptersFrom", () => {
       ["h", "reading", 42],
     ]);
     expect(list[1].route).toBe("/chapter/1/foundations-of-neuroscience");
+    expect(resumeQuery(list[1].courseId)).toEqual({ resume: "1" });
   });
 
   it("keeps the most recent row when a chapter was read in two courses", () => {
     const [c] = myChaptersFrom(modules, [
       {
         module_id: "h",
+        course_id: "older",
         scroll_position: 10,
         last_accessed_at: "2026-09-01T00:00:00Z",
       },
       {
         module_id: "h",
+        course_id: "recent",
         scroll_position: 60,
         last_accessed_at: "2026-09-05T00:00:00Z",
       },
     ]);
     expect(c.percent).toBe(60);
+    expect(resumeQuery(c.courseId)).toEqual({
+      resume: "1",
+      courseId: "recent",
+    });
   });
 
   it("marks a chapter opened but not scrolled, and ignores unknown modules", () => {

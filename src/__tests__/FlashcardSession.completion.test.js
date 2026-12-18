@@ -40,8 +40,10 @@ beforeEach(() => {
     { id: "last", tags: [] },
   ];
   api.request.mockImplementation(async (path, options) => {
-    if (path.startsWith("flashcards?")) return cards.map((c) => ({ ...c }));
-    if (path.startsWith("flashcard_responses?")) return [];
+    if (path.startsWith("flashcards?"))
+      return path.endsWith("&offset=0")
+        ? cards.map((c) => ({ ...c, latest: [] }))
+        : [];
     if (path === "flashcard_sessions" && options?.method === "POST")
       return [{ id: "session-1" }];
     return [];
@@ -114,6 +116,29 @@ for (const [name, component] of [
       }
     );
 
+    it("counts Hard as needing review in both the saved responses and summary", async () => {
+      const wrapper = await open();
+      for (const rating of [2, 4]) {
+        await wrapper.get(".test-card").trigger("click");
+        await wrapper.get(`[data-testid="rate-${rating}"]`).trigger("click");
+        await flushPromises();
+      }
+      expect(
+        writes("flashcard_responses", "POST").map(
+          ([, options]) => JSON.parse(options.body).was_correct
+        )
+      ).toEqual([false, true]);
+      const [[, session]] = writes(
+        "flashcard_sessions?id=eq.session-1",
+        "PATCH"
+      );
+      expect(JSON.parse(session.body)).toMatchObject({
+        cards_reviewed: 2,
+        cards_correct: 1,
+      });
+      expect(wrapper.get(".test-summary").text()).toContain("1 correct");
+    });
+
     it("keeps a failed answer on the same card and counts its successful retry once", async () => {
       const wrapper = await open();
       const normalRequest = api.request.getMockImplementation();
@@ -163,6 +188,33 @@ for (const [name, component] of [
       expect(
         writes("flashcard_sessions?id=eq.session-1", "PATCH")
       ).toHaveLength(0);
+    });
+
+    it("retries a failed final summary without recording the last response twice", async () => {
+      cards = [{ id: "only" }];
+      const wrapper = await open();
+      const request = api.request.getMockImplementation();
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      let fail = true;
+      api.request.mockImplementation((path, options) => {
+        if (options?.method === "PATCH" && fail) {
+          fail = false;
+          throw new Error("offline");
+        }
+        return request(path, options);
+      });
+      await wrapper.get(".test-card").trigger("click");
+      await wrapper.get('[data-testid="rate-3"]').trigger("click");
+      await flushPromises();
+      expect(wrapper.find(".test-card").exists()).toBe(false);
+      expect(wrapper.get('[role="alert"]').text()).toContain("session summary");
+      await wrapper.get(".summary-failed button").trigger("click");
+      await flushPromises();
+      expect(wrapper.get(".test-summary").text()).toContain("1 correct");
+      expect(writes("flashcard_responses", "POST")).toHaveLength(1);
+      expect(
+        writes("flashcard_sessions?id=eq.session-1", "PATCH")
+      ).toHaveLength(2);
     });
 
     it("finishes a one-card deck only after answering and can start it again", async () => {

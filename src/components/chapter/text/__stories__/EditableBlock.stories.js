@@ -54,6 +54,16 @@ export const HeadingCreator = {
   parameters: { auth: { role: "creator" } },
 };
 
+// Actual section rows store a plain title. Only label and text controls
+// should be offered. Rich fragments (below) retain the legacy Link field.
+export const SectionTitle = {
+  ...HeadingCreator,
+  args: { ...HeadingCreator.args, plainTitle: true, onSave: async () => {} },
+  play: async ({ canvasElement }) => {
+    canvasElement.querySelector(".edit-indicator")?.click();
+  },
+};
+
 /**
  * A title's link: the address is typed into a field under the block, as in
  * the chapter editor (OPENBRAIN-74; it was a browser prompt). The story opens
