@@ -8,6 +8,13 @@ import { createPinia, setActivePinia } from "pinia";
 
 const state = vi.hoisted(() => ({ auth: null, route: null, push: null }));
 vi.mock("@/composables/useAuth", () => ({ useAuth: () => state.auth }));
+vi.mock("@/composables/useChapterCatalog", () => ({
+  useChapterCatalog: () => ({
+    modules: ref([]),
+    loaded: ref(true),
+    fetchCatalog: vi.fn(),
+  }),
+}));
 vi.mock("vue-router", () => ({
   useRoute: () => state.route,
   useRouter: () => ({ push: state.push }),

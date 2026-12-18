@@ -62,7 +62,10 @@ onBeforeUnmount(() => {
       :class="store.activeMenu ? 'pointer-events-none' : ''"
     >
       <transition :name="route.meta?.transitionName || 'routeT'">
-        <component :is="Component" />
+        <component
+          :is="Component"
+          :key="route.name === 'chapter-editor' ? route.params.slug : undefined"
+        />
       </transition>
     </RouterView>
     <NavDrawer />

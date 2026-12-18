@@ -31,7 +31,7 @@ describe("EditableBlock link field", () => {
     const prompt = vi.spyOn(window, "prompt").mockReturnValue("https://x.org");
     await editing();
     tiptap().commands.setTextSelection(3);
-    await linkButton().trigger("mousedown");
+    await linkButton().trigger("click");
     await flushPromises();
 
     expect(prompt).not.toHaveBeenCalled();
@@ -45,7 +45,7 @@ describe("EditableBlock link field", () => {
     const prompt = vi.spyOn(window, "prompt").mockReturnValue(null);
     await editing();
     tiptap().commands.selectAll();
-    await linkButton().trigger("mousedown");
+    await linkButton().trigger("click");
     await flushPromises();
 
     expect(prompt).not.toHaveBeenCalled();
@@ -66,7 +66,7 @@ describe("EditableBlock link field", () => {
   it("refuses an unsafe address and says why, keeping what was typed", async () => {
     await editing();
     tiptap().commands.selectAll();
-    await linkButton().trigger("mousedown");
+    await linkButton().trigger("click");
     await flushPromises();
     await form().get("input").setValue("javascript:alert(1)");
     await form().trigger("submit");
@@ -83,7 +83,7 @@ describe("EditableBlock link field", () => {
   it("offers Remove link on words that are already a link", async () => {
     await editing('<a href="https://example.org">Retinal</a> circuits');
     tiptap().commands.setTextSelection(3);
-    await linkButton().trigger("mousedown");
+    await linkButton().trigger("click");
     await flushPromises();
 
     expect(form().get("input").element.value).toBe("https://example.org");
@@ -99,7 +99,7 @@ describe("EditableBlock link field", () => {
   it("Escape in the field closes the field, not the editor", async () => {
     await editing();
     tiptap().commands.selectAll();
-    await linkButton().trigger("mousedown");
+    await linkButton().trigger("click");
     await flushPromises();
     await form().get("input").trigger("keydown", { key: "Escape" });
     await flushPromises();

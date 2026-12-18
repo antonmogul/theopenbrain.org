@@ -1,49 +1,43 @@
+import { readDashboardRows } from "./dashboardReadRows";
 import { loadLottie } from "./useLottie.js";
 import { ref, computed, nextTick } from "vue";
 import { authedRequest as supabaseRest } from "@/services/api/client";
-import { couldntLoad, withAsyncState } from "@/composables/withAsyncState";
+import { couldntLoad } from "@/composables/withAsyncState";
 
-/**
- * Creator-dashboard "Media" library section: animations/media data + CRUD.
- *
- * Extracted verbatim from DashboardView.vue (#10 — dashboard section
- * composables). Behavior unchanged; only relocated.
- *
- * Scope note: this owns only the media *library* (browse/filter/select/delete).
- * The media *picker* (attach/detach media to a content block) stays in the view
- * because it is glue between the chapters section (expandedChapterId,
- * fetchChapterContent) and this library — it will move with the chapters
- * section component in the #11 split. The view passes this composable's
- * `fetchMedia`/`mediaItems` to the picker.
- */
 export function useDashboardMedia() {
   // ---- state ----
   const mediaItems = ref([]);
+  const mediaTotal = ref(null);
   const mediaLoading = ref(false);
   const mediaError = ref(null);
   const mediaNotice = ref(""); // a delete that failed
-  const mediaFilter = ref("all"); // all, lottie, video, image, youtube
+  const mediaFilter = ref("all");
   const mediaSearch = ref("");
   const selectedMedia = ref(null);
-  const showMediaUploadModal = ref(false);
 
   // ---- fetch ----
-  async function fetchMedia() {
-    await withAsyncState(
-      { loading: mediaLoading, error: mediaError },
-      "Error fetching media:",
-      async () => {
-        let endpoint = "animations?select=*&order=media_type,title";
-
-        if (mediaFilter.value !== "all") {
-          endpoint += `&media_type=eq.${mediaFilter.value}`;
-        }
-
-        const data = await supabaseRest(endpoint);
-        mediaItems.value = data;
-      },
-      couldntLoad("the media library")
-    );
+  let requestId = 0;
+  async function fetchMedia({ totalsOnly = false } = {}) {
+    const current = ++requestId;
+    const filter = mediaFilter.value;
+    mediaLoading.value = true;
+    mediaError.value = null;
+    try {
+      const query = totalsOnly
+        ? "animations?select=id&order=id.asc"
+        : "animations?select=*&order=media_type,title,id" +
+          (filter === "all" ? "" : "&media_type=eq." + filter);
+      const data = await readDashboardRows(query, () => current === requestId);
+      if (current !== requestId) return;
+      if (!totalsOnly) mediaItems.value = data;
+      if (totalsOnly || filter === "all") mediaTotal.value = data.length;
+    } catch (err) {
+      if (current !== requestId) return;
+      console.error("Error fetching media:", err);
+      mediaError.value = couldntLoad("the media library");
+    } finally {
+      if (current === requestId) mediaLoading.value = false;
+    }
   }
 
   // ---- derived ----
@@ -66,13 +60,13 @@ export function useDashboardMedia() {
       youtube: [],
       gsap: [],
       css: [],
+      widget: [],
+      other: [],
     };
 
     filteredMedia.value.forEach((item) => {
       const type = item.media_type || "other";
-      if (groups[type]) {
-        groups[type].push(item);
-      }
+      (Object.hasOwn(groups, type) ? groups[type] : groups.other).push(item);
     });
 
     return groups;
@@ -123,7 +117,9 @@ export function useDashboardMedia() {
     } catch (err) {
       console.error("Error loading media usage:", err);
       if (selectedMedia.value?.id === id)
-        mediaUsage.value = { error: err.message };
+        mediaUsage.value = {
+          error: "Usage information is unavailable. Reopen the asset to retry.",
+        };
     }
   }
 
@@ -159,7 +155,11 @@ export function useDashboardMedia() {
   async function deleteMedia(mediaId) {
     // Deleting a used asset breaks a figure or silently drops its states.
     // The section asks first (ConfirmDialog); this only deletes.
-    if (mediaUsage.value?.inUse || !mediaUsage.value) return;
+    if (
+      mediaUsage.value?.inUse !== false ||
+      selectedMedia.value?.id !== mediaId
+    )
+      return;
     mediaNotice.value = "";
 
     try {
@@ -167,6 +167,7 @@ export function useDashboardMedia() {
         method: "DELETE",
       });
       selectedMedia.value = null;
+      mediaTotal.value = null;
       await fetchMedia();
     } catch (err) {
       console.error("Error deleting media:", err);
@@ -184,6 +185,7 @@ export function useDashboardMedia() {
   return {
     // state
     mediaItems,
+    mediaTotal,
     mediaLoading,
     mediaError,
     mediaNotice,
@@ -191,7 +193,6 @@ export function useDashboardMedia() {
     mediaSearch,
     selectedMedia,
     mediaUsage,
-    showMediaUploadModal,
     // derived
     filteredMedia,
     mediaByType,

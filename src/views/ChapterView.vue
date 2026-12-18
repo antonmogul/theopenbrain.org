@@ -10,7 +10,13 @@ import {
   toRaw,
 } from "vue";
 import { useFeedback } from "@/composables/useFeedback";
-import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
+import { useReaderEdits } from "@/composables/useReaderEdits";
+import {
+  onBeforeRouteLeave,
+  onBeforeRouteUpdate,
+  useRoute,
+  useRouter,
+} from "vue-router";
 import Text from "@/components/chapter/TextComp.vue";
 import Illustration from "@/components/chapter/Illus/IllustrationsComp.vue";
 import SectionCards from "@/components/chapter/section-cards/SectionCards.vue";
@@ -74,6 +80,8 @@ import {
 
 const route = useRoute();
 const router = useRouter();
+const readerEdits = useReaderEdits();
+provide("readerEdits", readerEdits);
 const store = useGeneral();
 
 // Back after a jump (contents, section menu, timeline, sidebar): the entry
@@ -609,11 +617,15 @@ onMounted(async () => {
 // every route update, including the same-chapter history entry a reader
 // jump pushes (readerJump's jumpHistory), and reloaded the chapter under
 // the jump (OPENBRAIN-145). A string only changes when a part does.
+const readingKey = (location) =>
+  [location.params.number, location.params.slug, location.query.courseId].join(
+    "\u0000"
+  );
+onBeforeRouteUpdate(
+  (to, from) => readingKey(to) === readingKey(from) || readerEdits.canLeave()
+);
 watch(
-  () =>
-    [route.params.number, route.params.slug, route.query.courseId].join(
-      "\u0000"
-    ),
+  () => readingKey(route),
   async () => {
     const generation = ++chapterExperienceGeneration;
     clearUserReaderState();
@@ -646,6 +658,7 @@ watch(
 // percentage is measured against the document the user actually read. Awaiting
 // also ensures navigation cannot tear it down before the save is queued.
 onBeforeRouteLeave(async () => {
+  if (!(await readerEdits.canLeave())) return false;
   await stopReadingProgress();
 });
 

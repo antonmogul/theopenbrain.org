@@ -1,4 +1,5 @@
-import { ref, computed } from "vue";
+import { ref, computed, getCurrentScope, watch } from "vue";
+import { readDashboardRows } from "./dashboardReadRows";
 import { useAuth } from "./useAuth";
 import { authedRequest as supabaseRest } from "@/services/api/client";
 import { couldntLoad } from "./withAsyncState";
@@ -7,10 +8,30 @@ import { couldntLoad } from "./withAsyncState";
 // reply is for the console, never for the reader.
 export const FLASHCARDS_LOAD_MESSAGE = couldntLoad("the flashcards");
 
+// One embedded response per card keeps the session and its dashboard tile
+// on the same review history. Do not build an IN filter from an entire deck.
+function cardsForReader(
+  moduleFilter,
+  student,
+  { summary = false, current } = {}
+) {
+  const fields = summary ? "id,module_id,module:modules(title)" : "*";
+  const response = summary
+    ? "created_at,interval_days"
+    : "created_at,interval_days,ease_factor,repetitions";
+  return readDashboardRows(
+    `flashcards?module_id=${moduleFilter}&select=${fields},latest:flashcard_responses(${response})` +
+      `&latest.student_id=eq.${student}&latest.order=created_at.desc,id.desc&latest.limit=1&order=module_id.asc,id.asc`,
+    current
+  );
+}
+
 export function useFlashcards() {
   const flashcards = ref([]);
   const flashcardDecks = ref([]);
-  const dueCardsCount = ref(0);
+  const dueCardsCount = computed(() =>
+    flashcardDecks.value.reduce((sum, deck) => sum + deck.stats.dueCards, 0)
+  );
   const currentSession = ref(null);
   const currentCardIndex = ref(0);
   const isFlipped = ref(false);
@@ -50,35 +71,15 @@ export function useFlashcards() {
     error.value = null;
 
     try {
-      // Get all cards for module
-      const cards = await supabaseRest(
-        `flashcards?module_id=eq.${moduleId}&select=*`
-      );
-
-      if (!cards || cards.length === 0) {
-        flashcards.value = [];
-        return;
-      }
-
-      // Get user's response history
-      const cardIds = cards.map((c) => `"${c.id}"`).join(",");
-      const responses = await supabaseRest(
-        `flashcard_responses?student_id=eq.${user.value.id}&flashcard_id=in.(${cardIds})&select=*&order=created_at.desc`
-      );
-
-      // Create a map of latest response per card
-      const latestResponses = {};
-      for (const response of responses || []) {
-        if (!latestResponses[response.flashcard_id]) {
-          latestResponses[response.flashcard_id] = response;
-        }
-      }
-
+      const student = user.value.id;
+      const cards = await cardsForReader(`eq.${moduleId}`, student, {
+        current: () => user.value?.id === student,
+      });
       const now = new Date();
 
       // Calculate priority based on SM-2 spaced repetition
-      const prioritizedCards = cards.map((card) => {
-        const lastResponse = latestResponses[card.id];
+      const prioritizedCards = cards.map(({ latest, ...card }) => {
+        const lastResponse = latest?.[0];
         let priority = 100; // New cards: high priority
 
         if (lastResponse) {
@@ -116,103 +117,73 @@ export function useFlashcards() {
     } catch (e) {
       console.error("useFlashcards: Error fetching prioritized flashcards:", e);
       error.value = FLASHCARDS_LOAD_MESSAGE;
-      // Fallback to simple fetch
-      await fetchFlashcards(moduleId);
+      // An incomplete page or missing history must not start a session
+      // with a partial deck or reset the reader's review schedule.
+      flashcards.value = [];
     } finally {
       loading.value = false;
     }
   }
 
-  // Fetch available flashcard decks for multiple modules (for dashboard)
+  // Each card arrives with at most one response for this reader. The
+  // embedded limit applies per card, so both the overview and all deck
+  // tiles can use the same results, even across multiple pages of cards.
+  let deckRequest = 0;
   async function fetchAvailableDecks(moduleIds) {
+    const student = user.value?.id;
+    const requestId = ++deckRequest;
+    const current = () =>
+      requestId === deckRequest && student === user.value?.id;
     loading.value = true;
     error.value = null;
-
+    flashcardDecks.value = [];
     try {
-      if (!moduleIds || moduleIds.length === 0) {
-        flashcardDecks.value = [];
-        return;
+      if (!student || !moduleIds?.length) return;
+      const cards = await cardsForReader(
+        `in.(${moduleIds.join(",")})`,
+        student,
+        { summary: true, current }
+      );
+      if (!current()) return;
+      const decks = new Map();
+      const now = Date.now();
+      for (const card of cards) {
+        if (!card.module) continue;
+        if (!decks.has(card.module_id)) {
+          decks.set(card.module_id, {
+            module_id: card.module_id,
+            module_title: card.module.title,
+            stats: {
+              totalCards: 0,
+              dueCards: 0,
+              masteredCards: 0,
+              lastStudied: null,
+            },
+          });
+        }
+        const { stats } = decks.get(card.module_id);
+        stats.totalCards++;
+        const response = card.latest?.[0];
+        if (!response) {
+          stats.dueCards++;
+          continue;
+        }
+        const last = Date.parse(response.created_at);
+        if ((now - last) / 86400000 >= (response.interval_days || 1))
+          stats.dueCards++;
+        if (response.interval_days >= 21) stats.masteredCards++;
+        if (!stats.lastStudied || last > Date.parse(stats.lastStudied))
+          stats.lastStudied = response.created_at;
       }
-
-      // Get flashcard counts per module
-      const moduleIdList = moduleIds.join(",");
-      const query = `modules?id=in.(${moduleIdList})&select=id,title,flashcards(count)`;
-
-      const data = await supabaseRest(query);
-
-      // Transform data to deck format
-      flashcardDecks.value = (data || [])
-        .map((module) => ({
-          module_id: module.id,
-          module_title: module.title,
-          card_count: module.flashcards?.[0]?.count || 0,
-        }))
-        .filter((deck) => deck.card_count > 0);
+      flashcardDecks.value = moduleIds
+        .map((id) => decks.get(id))
+        .filter(Boolean);
     } catch (e) {
+      if (!current()) return;
       console.error("useFlashcards: Error fetching available decks:", e);
       error.value = couldntLoad("your flashcards");
-      flashcardDecks.value = [];
     } finally {
-      loading.value = false;
-    }
-  }
-
-  // Fetch count of cards due for review across multiple modules
-  async function fetchDueCardsCount(moduleIds) {
-    if (!user.value || !moduleIds || moduleIds.length === 0) {
-      dueCardsCount.value = 0;
-      return 0;
-    }
-
-    try {
-      // Get all flashcards for modules
-      const moduleIdList = moduleIds.join(",");
-      const cards = await supabaseRest(
-        `flashcards?module_id=in.(${moduleIdList})&select=id`
-      );
-
-      if (!cards || cards.length === 0) {
-        dueCardsCount.value = 0;
-        return 0;
-      }
-
-      // Get user's response history
-      const cardIds = cards.map((c) => `"${c.id}"`).join(",");
-      const responses = await supabaseRest(
-        `flashcard_responses?student_id=eq.${user.value.id}&flashcard_id=in.(${cardIds})&select=flashcard_id,interval_days,created_at&order=created_at.desc`
-      );
-
-      // Get latest response per card
-      const latestResponses = {};
-      for (const r of responses || []) {
-        if (!latestResponses[r.flashcard_id]) {
-          latestResponses[r.flashcard_id] = r;
-        }
-      }
-
-      // Count due cards
-      const now = new Date();
-      let dueCount = 0;
-
-      for (const card of cards) {
-        const resp = latestResponses[card.id];
-        if (!resp) {
-          dueCount++; // New card
-        } else {
-          const daysSince =
-            (now - new Date(resp.created_at)) / (1000 * 60 * 60 * 24);
-          if (daysSince >= resp.interval_days) {
-            dueCount++;
-          }
-        }
-      }
-
-      dueCardsCount.value = dueCount;
-      return dueCount;
-    } catch (e) {
-      console.error("useFlashcards: Error fetching due cards count:", e);
-      dueCardsCount.value = 0;
-      return 0;
+      if (requestId === deckRequest) loading.value = false;
     }
   }
 
@@ -344,6 +315,7 @@ export function useFlashcards() {
       // Save response
       const nextReview = new Date();
       nextReview.setDate(nextReview.getDate() + interval);
+      const wasCorrect = rating >= 3;
 
       await supabaseRest("flashcard_responses", {
         method: "POST",
@@ -351,7 +323,7 @@ export function useFlashcards() {
           session_id: currentSession.value.id,
           flashcard_id: card.id,
           student_id: user.value.id,
-          was_correct: rating >= 3,
+          was_correct: wasCorrect,
           ease_factor: easeFactor,
           interval_days: interval,
           repetitions: repetitions,
@@ -360,8 +332,8 @@ export function useFlashcards() {
       });
 
       // Count only a saved response: an offline retry must not count twice.
-      if (rating === 1) sessionStats.value.incorrect++;
-      else if ([2, 3, 4].includes(rating)) sessionStats.value.correct++;
+      if (wasCorrect) sessionStats.value.correct++;
+      else sessionStats.value.incorrect++;
 
       // Update local card data for potential re-review
       card.lastResponse = {
@@ -465,66 +437,6 @@ export function useFlashcards() {
     }
   }
 
-  // Get study stats for a module
-  async function getStudyStats(moduleId) {
-    if (!user.value) return null;
-
-    try {
-      // Get total cards
-      const cards = await supabaseRest(
-        `flashcards?module_id=eq.${moduleId}&select=id`
-      );
-      const totalCards = cards?.length || 0;
-
-      // Get cards due for review
-      const cardIds = cards?.map((c) => `"${c.id}"`).join(",");
-      if (!cardIds) return { totalCards: 0, dueCards: 0, masteredCards: 0 };
-
-      const responses = await supabaseRest(
-        `flashcard_responses?student_id=eq.${user.value.id}&flashcard_id=in.(${cardIds})&select=flashcard_id,ease_factor,interval_days,created_at&order=created_at.desc`
-      );
-
-      // Get latest response per card
-      const latestResponses = {};
-      for (const r of responses || []) {
-        if (!latestResponses[r.flashcard_id]) {
-          latestResponses[r.flashcard_id] = r;
-        }
-      }
-
-      const now = new Date();
-      let dueCards = 0;
-      let masteredCards = 0;
-
-      for (const card of cards || []) {
-        const resp = latestResponses[card.id];
-        if (!resp) {
-          dueCards++; // New card
-        } else {
-          const daysSince =
-            (now - new Date(resp.created_at)) / (1000 * 60 * 60 * 24);
-          if (daysSince >= resp.interval_days) {
-            dueCards++;
-          }
-          // Consider mastered if interval > 21 days
-          if (resp.interval_days >= 21) {
-            masteredCards++;
-          }
-        }
-      }
-
-      return {
-        totalCards,
-        dueCards,
-        masteredCards,
-        reviewedCards: Object.keys(latestResponses).length,
-      };
-    } catch (e) {
-      console.error("useFlashcards: Error getting study stats:", e);
-      return null;
-    }
-  }
-
   // Computed properties
   const currentCard = computed(
     () => flashcards.value[currentCardIndex.value] || null
@@ -549,10 +461,23 @@ export function useFlashcards() {
 
   const hasCards = computed(() => flashcards.value.length > 0);
 
-  const sessionDuration = computed(() => {
-    if (!sessionStartTime.value) return 0;
-    return Math.floor((new Date() - sessionStartTime.value) / 1000);
-  });
+  // Date.now() alone is not a reactive dependency. Run a clock only
+  // while a mounted study surface has an active session. The timestamp
+  // stays authoritative even when the browser throttles a background tab.
+  const sessionDuration = ref(0);
+  if (getCurrentScope()) {
+    watch(sessionStartTime, (started, _, onCleanup) => {
+      sessionDuration.value = 0;
+      if (!started) return;
+      const timer = setInterval(() => {
+        sessionDuration.value = Math.max(
+          0,
+          Math.floor((Date.now() - started.getTime()) / 1000)
+        );
+      }, 1000);
+      onCleanup(() => clearInterval(timer));
+    });
+  }
 
   return {
     // State
@@ -578,7 +503,6 @@ export function useFlashcards() {
     fetchFlashcards,
     fetchFlashcardsWithPriority,
     fetchAvailableDecks,
-    fetchDueCardsCount,
     startSession,
     flipCard,
     rateCard,
@@ -588,6 +512,5 @@ export function useFlashcards() {
     endSession,
     resetSession,
     fetchSessionHistory,
-    getStudyStats,
   };
 }

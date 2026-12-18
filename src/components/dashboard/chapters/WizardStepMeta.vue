@@ -15,18 +15,11 @@ const props = defineProps({
     type: Object,
     required: true,
   },
-  existingChapterCount: {
-    type: Number,
-    default: 0,
-  },
 });
 
 const emit = defineEmits(["update:modelValue"]);
 
-const meta = computed({
-  get: () => props.modelValue,
-  set: (val) => emit("update:modelValue", val),
-});
+const meta = computed(() => props.modelValue);
 
 function updateField(field, value) {
   emit("update:modelValue", { ...props.modelValue, [field]: value });
@@ -52,18 +45,12 @@ function onSlugInput(e) {
   slugManuallyEdited = true;
   updateField("slug", toSlug(e.target.value));
 }
-
-const isValid = computed(() => {
-  return meta.value.title && meta.value.title.trim().length > 0;
-});
-
-defineExpose({ isValid });
 </script>
 
 <template>
   <div class="wizard-step-meta">
     <div class="step-header">
-      <h2 class="step-title">Chapter Details</h2>
+      <h2 class="step-title">Chapter details</h2>
       <p class="step-description">
         Set the title and basic information for your new chapter.
       </p>
@@ -82,6 +69,7 @@ defineExpose({ isValid });
           placeholder="e.g. Foundations of Neuroscience"
           :value="meta.title"
           @input="onTitleInput"
+          required
           autofocus
         />
       </div>
@@ -129,17 +117,24 @@ defineExpose({ isValid });
 
       <div class="form-row">
         <div class="form-group">
-          <label class="form-label" for="chapter-slug"> URL Slug </label>
+          <label class="form-label" for="chapter-slug"> URL slug </label>
           <div class="slug-preview">
             <span class="slug-prefix">/chapter/{{ meta.order_index }}/</span>
             <input
               id="chapter-slug"
+              required
               type="text"
               class="form-input slug-input"
               :value="meta.slug"
               @input="onSlugInput"
             />
           </div>
+          <span
+            v-if="meta.title.trim() && !meta.slug"
+            class="help"
+            role="status"
+            >Enter a URL slug with letters or numbers.</span
+          >
         </div>
 
         <div class="form-group form-group-narrow">
@@ -150,9 +145,13 @@ defineExpose({ isValid });
             class="form-input"
             :value="meta.order_index"
             @input="
-              updateField('order_index', parseInt($event.target.value) || 0)
+              updateField(
+                'order_index',
+                $event.target.value === '' ? null : $event.target.valueAsNumber
+              )
             "
             min="0"
+            required
           />
         </div>
       </div>
@@ -211,7 +210,7 @@ defineExpose({ isValid });
 }
 
 .step-title {
-  font-family: "IBM Plex Sans", sans-serif;
+  font-family: var(--font-body);
   font-size: var(--ui-size-20);
   font-weight: 600;
   color: rgb(var(--color-ink));
@@ -219,7 +218,7 @@ defineExpose({ isValid });
 }
 
 .step-description {
-  font-family: "IBM Plex Sans", sans-serif;
+  font-family: var(--font-body);
   font-size: var(--ui-size-14);
   color: rgb(var(--color-mute));
   margin: 0;
@@ -259,7 +258,7 @@ defineExpose({ isValid });
 }
 
 .form-label {
-  font-family: "IBM Plex Mono", monospace;
+  font-family: var(--font-mono);
   font-size: var(--ui-size-12);
   font-weight: 500;
   color: rgb(var(--color-ink) / 0.7);
@@ -286,7 +285,7 @@ defineExpose({ isValid });
   border: 1px solid rgb(var(--color-ink) / 0.18);
   border-radius: var(--radius-control);
   padding: 0.75rem 1rem;
-  font-family: "IBM Plex Sans", sans-serif;
+  font-family: var(--font-body);
   font-size: var(--ui-size-15);
   color: rgb(var(--color-ink));
   transition: border-color 0.2s;
@@ -306,7 +305,7 @@ defineExpose({ isValid });
   border: 1px solid rgb(var(--color-ink) / 0.18);
   border-radius: var(--radius-control);
   padding: 0.75rem 1rem;
-  font-family: "IBM Plex Sans", sans-serif;
+  font-family: var(--font-body);
   font-size: var(--ui-size-15);
   color: rgb(var(--color-ink));
   resize: vertical;
@@ -334,7 +333,7 @@ defineExpose({ isValid });
 
 .slug-prefix {
   padding: 0.75rem 0 0.75rem 1rem;
-  font-family: "IBM Plex Mono", monospace;
+  font-family: var(--font-mono);
   font-size: var(--ui-size-13);
   color: rgb(var(--color-mute));
   white-space: nowrap;
@@ -355,5 +354,9 @@ defineExpose({ isValid });
 
 .slug-preview:focus-within {
   border-color: rgb(var(--color-accent));
+}
+.help {
+  font-size: var(--ui-size-13);
+  color: rgb(var(--color-mute));
 }
 </style>

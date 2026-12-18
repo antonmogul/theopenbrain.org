@@ -39,7 +39,10 @@ async function toggle() {
   if (open.value) {
     document.addEventListener("mousedown", onDocClick);
     await nextTick();
-    root.value?.querySelector(".im-item")?.focus();
+    root.value?.querySelector(".im-item")?.focus({ preventScroll: true });
+    root.value
+      ?.querySelector(".im-menu")
+      ?.scrollIntoView?.({ block: "nearest" });
   } else close();
 }
 function close() {
@@ -105,6 +108,8 @@ onBeforeUnmount(close);
     >
       <span aria-hidden="true">+</span>
     </button>
+    <!-- In WebKit a press can move focus to the containing section before
+         click. Keep the menu mounted until the choice has been delivered. -->
     <div
       v-if="open"
       class="im-menu"
@@ -118,6 +123,7 @@ onBeforeUnmount(close);
         type="button"
         role="menuitem"
         class="im-item"
+        @mousedown.prevent
         @click="choose(o.type)"
       >
         <span class="im-label">{{ o.label }}</span>
@@ -154,8 +160,8 @@ onBeforeUnmount(close);
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
   margin-left: -4px;
   border: 1px solid rgb(var(--color-line));
   border-radius: 50%;
@@ -164,7 +170,7 @@ onBeforeUnmount(close);
   font-size: var(--ui-size-15);
   line-height: 1;
   cursor: pointer;
-  opacity: 0;
+  opacity: 1;
   transition: opacity 0.12s ease;
 }
 .im:hover .im-plus,
@@ -178,7 +184,7 @@ onBeforeUnmount(close);
   outline: 2px solid rgb(var(--color-accent));
   outline-offset: 2px;
 }
-/* Under a finger the 22px plus answers to presses 5px around it; the circle
+/* Under a finger the plus answers to presses around it; the circle
    keeps its size between the blocks (OPENBRAIN-74). */
 @media (pointer: coarse) {
   .im-plus::after {
@@ -190,6 +196,9 @@ onBeforeUnmount(close);
 .im-menu {
   position: absolute;
   top: 24px;
+  scroll-margin-block: calc(var(--editor-bar-height, 0px) + 44px) 16px;
+  max-height: max(140px, calc(100dvh - var(--editor-bar-height, 0px) - 72px));
+  overflow: auto;
   left: 0;
   z-index: 30;
   display: grid;
@@ -198,7 +207,7 @@ onBeforeUnmount(close);
   width: min(360px, calc(100vw - 48px));
   padding: 6px;
   border: 1px solid rgb(var(--color-line));
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   background: rgb(var(--color-paper));
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.12);
 }
@@ -207,7 +216,7 @@ onBeforeUnmount(close);
   gap: 1px;
   padding: 8px 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: transparent;
   text-align: left;
   cursor: pointer;

@@ -1,10 +1,11 @@
 <script setup>
-// Big-number stat: value + mono uppercase label, optional delta + icon.
+// Big-number stat: value + label, optional delta + icon.
 // Replaces MetricCard. Delta tone maps to semantic tokens (not hardcoded green/red).
 // A tile given a click handler is a control: it becomes a button for the
 // keyboard and for screen readers, and `pressed` says whether the filter it
 // sets is the one that is on (OPENBRAIN-67).
 import { computed, useAttrs } from "vue";
+import DashboardNavIcon from "./DashboardNavIcon.vue";
 import PreviewTag from "./PreviewTag.vue";
 import { pressableAttrs, pressOnKey } from "./pressable.js";
 const attrs = useAttrs();
@@ -12,6 +13,7 @@ const clickable = computed(() => typeof attrs.onClick === "function");
 const onKeydown = (event) =>
   clickable.value && pressOnKey(event, (e) => attrs.onClick(e));
 const props = defineProps({
+  icon: { type: String, default: "" },
   label: { type: String, required: true },
   value: { type: [String, Number], default: "" },
   prefix: { type: String, default: "" },
@@ -43,6 +45,7 @@ const deltaTone = computed(() => {
     :aria-pressed="clickable && pressed !== undefined ? pressed : undefined"
     @keydown="onKeydown"
   >
+    <DashboardNavIcon v-if="icon" class="metric-icon" :name="icon" />
     <span class="stat-value"
       >{{ prefix }}{{ display }}{{ preview ? "" : suffix }}</span
     >
@@ -59,7 +62,32 @@ const deltaTone = computed(() => {
 
 <style scoped>
 .stat.pad {
-  padding: 20px 10px;
+  padding: clamp(0.875rem, 1.55vw, 1.625rem);
+  position: relative;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.metric-icon {
+  margin-bottom: 0.875rem;
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-ink))
+  );
+}
+.clickable:not([aria-pressed])::after {
+  content: "↗";
+  position: absolute;
+  top: 0.65rem;
+  right: 0.875rem;
+  color: rgb(var(--color-mute));
+}
+.stat.clickable:hover,
+.stat.clickable[aria-pressed="true"] {
+  background: rgb(var(--color-accent) / 0.08);
+}
+.stat.clickable:not([aria-pressed]) {
+  padding-right: 2rem;
 }
 .stat.clickable {
   cursor: pointer;
@@ -71,7 +99,8 @@ const deltaTone = computed(() => {
 .stat-value {
   display: block;
   font-family: var(--font-body);
-  font-size: var(--ui-size-32);
+  font-size: clamp(1.5rem, 2.3vw, 2rem);
+  font-variant-numeric: tabular-nums;
   font-weight: 500;
   line-height: 1;
   letter-spacing: -0.01em;
@@ -79,10 +108,8 @@ const deltaTone = computed(() => {
 }
 .stat-label {
   display: block;
-  font-family: var(--font-mono);
-  font-size: var(--ui-size-10);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
+  font-family: var(--font-body);
+  font-size: var(--ui-size-14);
   color: rgb(var(--color-mute));
   margin-top: 6px;
 }

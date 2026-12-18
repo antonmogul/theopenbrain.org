@@ -1,3 +1,4 @@
+import { paged } from "./dashboardFixtures.mjs";
 import { quizFunctions } from "./quizFunctions";
 
 export const moduleFixture = {
@@ -78,14 +79,14 @@ export const apiFixtures = {
   "flashcard_sessions?": [
     { id: "session-1", completed_at: "2026-08-26T15:00:00Z" },
   ],
-  "reading_progress?": [
+  "reading_progress?": paged([
     {
       module_id: moduleFixture.id,
       scroll_position: 42,
       time_spent_seconds: 1860,
       is_completed: false,
     },
-  ],
+  ]),
   "courses?": [courseFixture],
   "course_enrollments?": [
     {

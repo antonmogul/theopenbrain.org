@@ -27,11 +27,8 @@ defineProps({
   gap: 6px;
 }
 .field-label {
-  font-family: var(--font-mono);
-  font-size: var(--ui-size-10);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: rgb(var(--color-mute));
+  font: 500 var(--ui-size-14)/1.4 var(--font-body);
+  color: rgb(var(--color-ink));
 }
 /* Magenta as text is under 4.5 : 1 here; deepened with ink it is over 7 : 1,
    as the filter chips and badges are (OPENBRAIN-72). */
@@ -65,12 +62,13 @@ defineProps({
 .field :deep(select),
 .field :deep(textarea) {
   width: 100%;
-  border: 1px solid rgb(var(--color-line));
+  border: 1px solid rgb(var(--color-ink) / 0.3);
   border-radius: var(--radius-control);
-  background: transparent;
+  background: rgb(var(--color-paper));
   padding: 10px 12px;
   font-family: var(--font-body);
-  font-size: var(--ui-size-14);
+  font-size: var(--ui-size-16);
+  min-height: 44px;
   color: rgb(var(--color-ink));
   outline: none;
   transition: border-color 0.12s ease;
@@ -79,6 +77,7 @@ defineProps({
 .field :deep(select:focus),
 .field :deep(textarea:focus) {
   border-color: rgb(var(--color-ink));
+  outline: 1px solid rgb(var(--color-ink));
 }
 .field :deep(textarea) {
   line-height: 1.5;

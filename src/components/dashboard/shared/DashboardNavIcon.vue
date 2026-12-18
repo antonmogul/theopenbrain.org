@@ -26,6 +26,10 @@ defineProps({ name: { type: String, required: true } });
       <rect x="14" y="14" width="7" height="7" />
       <rect x="3" y="14" width="7" height="7" />
     </template>
+    <template v-else-if="name === 'clock'">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 6V12L16 14" />
+    </template>
     <template v-else-if="name === 'book'">
       <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
       <path

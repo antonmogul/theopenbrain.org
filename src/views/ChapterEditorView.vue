@@ -1,4 +1,5 @@
 <script setup>
+import { compareText } from "@/editor/compareText";
 import { publicAsset } from "@/helper/publicAsset.mjs";
 /*
  * Chapter block page — /dashboard/chapters/:slug (OPENBRAIN-60/61, plan
@@ -24,19 +25,21 @@ import { publicAsset } from "@/helper/publicAsset.mjs";
  */
 import {
   computed,
-  inject,
   nextTick,
   onBeforeUnmount,
   onMounted,
   ref,
   watch,
 } from "vue";
-import {
-  matchedRouteKey,
-  onBeforeRouteLeave,
-  useRoute,
-  useRouter,
-} from "vue-router";
+import { useRoute } from "vue-router";
+import { canPosition } from "@/editor/blockOrder";
+import { useBlockPosition } from "@/composables/useBlockPosition";
+import BlockPositionDialog from "@/components/chapterEditor/BlockPositionDialog.vue";
+import { useChapterWriting } from "@/composables/useChapterWriting";
+import { paragraphText } from "@/editor/plainText";
+import { clickedText } from "@/editor/editCaret";
+import { chapterLockReason } from "@/editor/safety";
+import { reducedMotionPreferred } from "@/helper/readerJump";
 import {
   SaveConflict,
   blocksToPlainText,
@@ -48,6 +51,8 @@ import InsertMenu from "@/components/chapterEditor/InsertMenu.vue";
 import WidgetPicker from "@/components/chapterEditor/WidgetPicker.vue";
 import BoxCardEditor from "@/components/chapterEditor/BoxCardEditor.vue";
 import MediaPicker from "@/components/chapterEditor/MediaPicker.vue";
+import ChapterFinder from "@/components/chapterEditor/ChapterFinder.vue";
+import ChapterOutline from "@/components/chapterEditor/ChapterOutline.vue";
 import ChapterDetails from "@/components/chapterEditor/ChapterDetails.vue";
 import FigureSettings from "@/components/chapterEditor/FigureSettings.vue";
 import FigureWidgetSettings from "@/components/chapterEditor/FigureWidgetSettings.vue";
@@ -86,23 +91,23 @@ import {
 } from "@/components/dashboard/shared";
 
 const route = useRoute();
-const router = useRouter();
 const ed = useChapterEditor(route.params.slug);
 
-const editingId = ref(null);
-const editError = ref("");
 const toast = ref(null);
 let toastTimer = null;
 
 const isPublished = computed(() => ed.module.value?.status === "published");
 const readerHref = computed(() =>
   ed.module.value
-    ? `/chapter/${ed.module.value.order_index}/${ed.module.value.slug}`
+    ? `/chapter/${ed.module.value.order_index}/${ed.module.value.slug}${editingId.value ? "#" + encodeURIComponent(editingId.value) : ""}`
     : "#"
 );
 const savedLabel = computed(() => {
   if (ed.saving.value) return "Saving…";
-  if (!ed.lastSavedAt.value) return "No changes yet";
+  if (editDirty.value && detailsDirty.value) return "Block and details unsaved";
+  if (editDirty.value) return "Unsaved block";
+  if (detailsDirty.value) return "Unsaved details";
+  if (!ed.lastSavedAt.value) return "";
   return `Saved ${ed.lastSavedAt.value.toLocaleTimeString([], {
     hour: "2-digit",
     minute: "2-digit",
@@ -122,6 +127,8 @@ function showToast(message, { undo = false, error = false } = {}) {
 // when the focus was really lost: a dialog or a new editor that has taken it
 // keeps it.
 const root = ref(null);
+const topBar = ref(null);
+let barObserver;
 // A focused arrow that has just been turned off (the block reached the end
 // of its section) counts: browsers differ on whether it keeps the focus.
 const focusLost = () => {
@@ -146,11 +153,25 @@ const focusSectionTool = (id, ...names) =>
 // ---- published chapters ask once before the first change ----
 const confirmedLive = ref(false);
 const pendingAction = ref(null);
-function whenLive(action) {
+function whenLive(action, { independent = false } = {}) {
+  // In particular a pending insertion is tied to a gap between two rows.
+  // Never reorder/delete that gap while text is being composed.
+  if (ed.saving.value || (!independent && writing.value && editDirty.value)) {
+    const draft = action.draftOf;
+    if (draft) draft.select.settle(draft.key, draft.draft);
+    showToast(
+      ed.saving.value
+        ? "Please wait for the change to finish saving."
+        : "Save or cancel the open block first."
+    );
+    return;
+  }
+  if (!independent && writing.value) cancelEdit();
   if (isPublished.value && !confirmedLive.value) pendingAction.value = action;
   else action();
 }
 function confirmLive() {
+  if (ed.saving.value) return;
   confirmedLive.value = true;
   const action = pendingAction.value;
   pendingAction.value = null;
@@ -179,90 +200,125 @@ async function attempt(fn, done) {
   }
 }
 
-// ---- unsaved text (OPENBRAIN-67) ----
-// `editDirty` follows the open block's editor, `detailsDirty` the title /
-// subtitle / authors form. `pendingDiscard` is what the editor asked to do
-// while a block had unsaved changes; it runs once they agree to lose them.
-const editDirty = ref(false);
-const detailsDirty = ref(false);
-const pendingDiscard = ref(null);
-watch(editingId, (id) => {
-  editDirty.value = false;
-  // A move that finds the chapter changed somewhere else re-reads the
-  // section; the open block keeps the text it was opened with (OPENBRAIN-71).
-  ed.holdText(id);
+// One editing session, whether the author is revising or inserting.
+const {
+  editingId,
+  caret,
+  pendingInsert,
+  editError,
+  editDirty,
+  detailsDirty,
+  pendingDiscard,
+  writing,
+  hasUnsaved,
+  confirmDiscard,
+  cancelEdit,
+  startEdit,
+  startInsert,
+  leaveEdit,
+  finishWriting,
+  capture,
+  copyStatus,
+  restored,
+  recovery,
+  reviewCopy,
+  target: restoreAt,
+  resumeCopy,
+  discardCopy,
+} = useChapterWriting(ed, { whenLive, showToast, focusBlockTool });
+
+const discardMessage = computed(() => {
+  const parts = [];
+  if (editDirty.value)
+    parts.push(
+      "Discarding your block edit also removes its copy from this tab."
+    );
+  if (detailsDirty.value && pendingDiscard.value?.leavingChapter) {
+    parts.push("You’ll lose your unsaved chapter details.");
+    if (recovery.value)
+      parts.push("Your earlier block draft will stay in this tab.");
+  }
+  return parts.join(" ");
 });
-const hasUnsaved = computed(
-  () => (!!editingId.value && editDirty.value) || detailsDirty.value
-);
-// Saved, cancelled or discarded: focus goes back to the block that was open.
-watch(editingId, (now, before) => {
-  if (before && !now) focusBlockTool(before, "edit");
+
+const nextBlock = computed(() => {
+  if (!editingId.value) return null;
+  const list = ed.sections.value.flatMap((section) => rowsOf(section.id));
+  const i = list.findIndex((p) => p.id === editingId.value);
+  return i < 0
+    ? null
+    : list
+        .slice(i + 1)
+        .find((p) => !chapterLockReason(p.content?.blocks || []));
 });
-
-function leaveEdit(next) {
-  if (editingId.value && editDirty.value) pendingDiscard.value = next;
-  else next();
+async function advanceTo(next) {
+  if (!next || editDirty.value || ed.saving.value) return;
+  startEdit(next, { start: true });
+  await returnToEdit();
 }
-function confirmDiscard() {
-  const next = pendingDiscard.value;
-  pendingDiscard.value = null;
-  editDirty.value = false;
-  editingId.value = null;
-  next?.();
+async function returnToEdit() {
+  await nextTick();
+  const block = root.value?.querySelector(".ce-block.is-editing");
+  const input =
+    block?.querySelector(".pe-preview-head button, .pe-link input") ||
+    block?.querySelector(".tiptap") ||
+    block?.querySelector("button");
+  input?.focus({ preventScroll: true });
+  block?.scrollIntoView?.({ block: "start", behavior: "instant" });
 }
-function cancelEdit() {
-  leaveEdit(() => (editingId.value = null));
-}
-
-// Closing the tab or reloading: the browser's own "Leave site?" question.
-function warnUnload(event) {
-  if (!hasUnsaved.value) return;
-  event.preventDefault();
-  event.returnValue = "";
-}
-// Any link out of the editor (the back link, the browser's Back button). The
-// guard needs the page to be a route: a story renders it without a router
-// view.
-let leaving = false;
-if (inject(matchedRouteKey, null)?.value)
-  onBeforeRouteLeave((to) => {
-    if (leaving || !hasUnsaved.value) return true;
-    pendingDiscard.value = () => {
-      leaving = true;
-      router.push(to.fullPath);
-    };
-    return false;
-  });
-
-// ---- editing a block ----
-function startEdit(p) {
-  if (editingId.value === p.id) return;
-  leaveEdit(() =>
-    whenLive(() => {
-      pendingInsert.value = null;
-      editError.value = "";
-      editingId.value = p.id;
-    })
-  );
-}
+watch(writing, (open) => {
+  if (open && toast.value?.undo) {
+    clearTimeout(toastTimer);
+    toast.value = null;
+  }
+});
+watch(restored, (blocks) => {
+  if (blocks) returnToEdit();
+});
 
 // A block whose text changed somewhere else after this page loaded it:
 // { paragraph, blocks (mine), theirs (the stored row) }. Nothing is written
 // until the editor picks a side.
 const conflict = ref(null);
 const plain = (blocks) => blocksToPlainText(blocks || []);
+const compared = computed(() =>
+  conflict.value
+    ? compareText(
+        plain(conflict.value.theirs.content?.blocks),
+        plain(conflict.value.blocks)
+      )
+    : []
+);
 
-async function save(p, blocks, { overwrite = false } = {}) {
+// A difference can be hundreds of words down in either scrollable pane.
+// Only move the pane, leaving dialog focus and the page underneath alone.
+function revealChange(element) {
+  const mark = element.querySelector("mark");
+  if (mark)
+    element.scrollTop = Math.max(0, mark.offsetTop - element.clientHeight / 3);
+}
+const vRevealChange = { mounted: revealChange, updated: revealChange };
+
+async function save(p, blocks, { reviewed = null, advance = false } = {}) {
+  if (ed.saving.value || editingId.value !== p.id) return;
+  const next = advance && nextBlock.value;
   editError.value = "";
   try {
-    await ed.saveBlocks(p.id, blocks, "Edit", { overwrite });
+    await ed.saveBlocks(p.id, blocks, "Edit", { reviewed });
     conflict.value = null;
-    editingId.value = null;
-    showToast("Saved.", { undo: true });
+    finishWriting();
+    if (next) {
+      await advanceTo(next);
+    } else showToast("Saved.", { undo: true });
   } catch (err) {
     if (err instanceof SaveConflict) {
-      conflict.value = { paragraph: p, blocks, theirs: err.theirs };
+      conflict.value = {
+        paragraph: p,
+        blocks,
+        theirs: err.theirs,
+        advance,
+        reviewedAgain: !!reviewed,
+      };
       return;
     }
     console.error("Chapter editor save failed:", err);
@@ -272,13 +328,14 @@ async function save(p, blocks, { overwrite = false } = {}) {
 }
 function saveMine() {
   const c = conflict.value;
-  if (c) save(c.paragraph, c.blocks, { overwrite: true });
+  if (c)
+    save(c.paragraph, c.blocks, { reviewed: c.theirs, advance: c.advance });
 }
 function useTheirs() {
+  if (ed.saving.value) return;
   ed.adoptStored(conflict.value.theirs);
   conflict.value = null;
-  editDirty.value = false;
-  editingId.value = null;
+  finishWriting();
   showToast("Showing the newer version. Your changes were not saved.");
 }
 
@@ -306,15 +363,6 @@ async function submitForm(form, fn, done) {
 // ---- inserting ----
 // Text-like blocks open in the editor first and are only created on Save,
 // so cancelling leaves nothing behind.
-const pendingInsert = ref(null); // { sectionId, index, blocks }
-const STARTERS = {
-  text: [{ type: "text", content: "" }],
-  heading: [{ type: "heading", level: 3, content: "" }],
-  quote: [{ type: "blockquote", content: "" }],
-  list: [{ type: "list", ordered: false, items: [""] }],
-  // A subsection heading: its text is the title in the contents list.
-  subsection: [{ type: "text", content: "" }],
-};
 const pickerFor = ref(null); // { kind: "image"|"widget"|"figure"|"widget-edit", ... }
 
 // ---- hover pictures (OPENBRAIN-70 D1) ----
@@ -391,26 +439,20 @@ function insertNow(sectionId, index, type) {
       videoForm.value = { sectionId, index, url: "", title: "" };
       return;
     }
-    if (STARTERS[type]) {
-      pendingInsert.value = {
-        sectionId,
-        index,
-        blocks: STARTERS[type],
-        kind: type,
-      };
-    } else {
+    if (!startInsert(sectionId, index, type)) {
       pickerFor.value = { kind: type, sectionId, index };
     }
   });
 }
 
 async function savePendingInsert(blocks) {
+  if (ed.saving.value || !pendingInsert.value) return;
   const { sectionId, index, kind } = pendingInsert.value;
   editError.value = "";
   try {
     if (kind === "subsection") {
       const { adopted } = await ed.insertSubsection(sectionId, index, blocks);
-      pendingInsert.value = null;
+      finishWriting();
       showToast(
         adopted
           ? `Subsection added, with the ${adopted === 1 ? "block" : `${adopted} blocks`} below it. Use ← Out to take one out.`
@@ -420,7 +462,7 @@ async function savePendingInsert(blocks) {
       return;
     }
     await ed.insertParagraph(sectionId, index, blocks);
-    pendingInsert.value = null;
+    finishWriting();
     showToast("Block added.", { undo: true });
   } catch (err) {
     console.error("Chapter editor insert failed:", err);
@@ -447,7 +489,10 @@ async function onPickImage(m) {
 
 // ---- chapter details (OPENBRAIN-70 C1, C2) ----
 function saveDetails(patch) {
-  whenLive(() => attempt(() => ed.setDetails(patch), "Chapter details saved."));
+  whenLive(
+    () => attempt(() => ed.setDetails(patch), "Chapter details saved."),
+    { independent: true }
+  );
 }
 
 // ---- cover (OPENBRAIN-67) ----
@@ -466,7 +511,7 @@ const coverMediaId = computed(() => {
   );
 });
 function chooseCover() {
-  whenLive(() => (pickerFor.value = { kind: "cover" }));
+  whenLive(() => (pickerFor.value = { kind: "cover" }), { independent: true });
 }
 async function applyCover(url, done) {
   pickerFor.value = null;
@@ -541,6 +586,15 @@ function editWidget(p) {
   });
 }
 
+const {
+  position,
+  choose: choosePosition,
+  confirmPosition,
+  startDrag,
+  over: dragOver,
+  drop,
+  endDrag,
+} = useBlockPosition(ed, { writing, whenLive, attempt, showToast, excerpt });
 function move(p, dir) {
   whenLive(async () => {
     await attempt(
@@ -806,9 +860,11 @@ watch(pendingAction, (now, before) => {
   }
 });
 onBeforeUnmount(() => {
+  clearTimeout(toastTimer);
+  endDrag();
+  barObserver?.disconnect();
   holds.dispose();
   colours.dispose();
-  window.removeEventListener("beforeunload", warnUnload);
 });
 
 async function onRemoveFigure() {
@@ -871,6 +927,13 @@ async function confirmDelete() {
 }
 
 async function undo() {
+  if (writing.value || ed.saving.value) return;
+  if (detailsDirty.value && ed.undoStack.value.at(-1)?.affectsDetails) {
+    showToast(
+      "Save or discard the open chapter details before undoing the previous change."
+    );
+    return;
+  }
   clearTimeout(toastTimer);
   toast.value = null;
   try {
@@ -885,10 +948,57 @@ async function undo() {
   }
 }
 
+const detailsOpen = ref(false);
+const byline = computed(() =>
+  ed.module.value?.authors
+    ?.map?.((author) => author?.name)
+    .filter(Boolean)
+    .join(" · ")
+);
+function toggleDetails() {
+  detailsOpen.value = !detailsOpen.value;
+  if (detailsOpen.value)
+    nextTick(() => root.value?.querySelector("#cd-title")?.focus());
+}
+function jumpToResult(sectionId, id) {
+  if (!id) return scrollToSection(sectionId);
+  const block = document.getElementById(`block-${id}`);
+  if (!block) return;
+  block.focus({ preventScroll: true });
+  block.scrollIntoView?.({
+    block: "start",
+    behavior: reducedMotionPreferred() ? "instant" : "smooth",
+  });
+}
+function openFromText(event, p) {
+  const selection = window.getSelection();
+  if (
+    event.defaultPrevented ||
+    event.target.closest(
+      "button,a,select,input,textarea,video,[role=button],.bp-widget"
+    ) ||
+    (selection?.type === "Range" &&
+      event.currentTarget.contains(selection.anchorNode))
+  )
+    return;
+  startEdit(p, clickedText(event));
+}
 function scrollToSection(id) {
-  document
-    .getElementById(`sec-${id}`)
-    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const section = document.getElementById(
+    id === "" ? "chapter-details" : `sec-${id}`
+  );
+  if (!section) return;
+  section.focus({ preventScroll: true });
+  section.scrollIntoView({
+    behavior: reducedMotionPreferred() ? "instant" : "smooth",
+    block: "start",
+  });
+}
+
+function jumpFromMenu(event) {
+  const id = event.target.value;
+  event.target.selectedIndex = 0;
+  scrollToSection(id);
 }
 
 const rowsOf = (sectionId) => ed.paragraphsBySection.value.get(sectionId) || [];
@@ -995,7 +1105,7 @@ function convertPlacements() {
 // A short name for a block, for menus and labels. Blocks with no text (an
 // image or a widget) are named by what they are.
 function excerpt(p) {
-  const text = p.content_text || "";
+  const text = p.content_text || paragraphText(p);
   if (text) return text.slice(0, 80) + (text.length > 80 ? "…" : "");
   const b = p.content?.blocks?.find((x) => x.type !== "text");
   if (b?.type === "image") return `Image: ${b.caption || b.alt || "untitled"}`;
@@ -1004,7 +1114,18 @@ function excerpt(p) {
 }
 
 onMounted(async () => {
-  window.addEventListener("beforeunload", warnUnload);
+  // The toolbar wraps with the chapter title and save controls. Let a
+  // jump land below it at all zoom levels, including on a phone.
+  if (typeof ResizeObserver !== "undefined") {
+    barObserver = new ResizeObserver(() => {
+      if (topBar.value)
+        root.value?.style.setProperty(
+          "--editor-bar-height",
+          `${topBar.value.offsetHeight}px`
+        );
+    });
+    barObserver.observe(topBar.value);
+  }
   await ed.load();
   if (ed.module.value)
     document.title = `Edit · ${ed.module.value.title} · The Open Brain`;
@@ -1012,35 +1133,127 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div ref="root" class="ce">
-    <header class="ce-top">
-      <router-link to="/dashboard?section=chapters" class="ce-back"
-        >← Chapters</router-link
+  <div
+    ref="root"
+    class="ce"
+    @dragover="dragOver"
+    @drop="drop"
+    @dragend="endDrag"
+  >
+    <header ref="topBar" class="ce-top">
+      <router-link
+        to="/dashboard?section=chapters"
+        class="ce-back"
+        aria-label="Back to chapters"
       >
+        <svg
+          viewBox="0 0 20 20"
+          width="18"
+          height="18"
+          stroke="currentColor"
+          fill="none"
+          stroke-width="1.6"
+          aria-hidden="true"
+        >
+          <path d="M17 10H3m6-6-6 6 6 6" />
+        </svg>
+        <span>Chapters</span>
+      </router-link>
       <div v-if="ed.module.value" class="ce-title">
         <span class="ce-eyebrow"
           >Chapter {{ ed.module.value.order_index }}</span
         >
-        <h1>{{ ed.module.value.title }}</h1>
+        <strong :title="ed.module.value.title">{{
+          ed.module.value.title
+        }}</strong>
       </div>
       <StatusBadge
         v-if="ed.module.value"
+        class="ce-badge"
+        dot
         :status="ed.module.value.status || 'draft'"
       />
-      <span class="ce-spacer" />
-      <span class="ce-saved" :class="{ 'is-saving': ed.saving.value }">{{
-        savedLabel
-      }}</span>
-      <Button
-        v-if="ed.undoStack.value.length"
-        variant="ghost"
-        size="sm"
-        @click="undo"
-        >Undo</Button
+      <div class="ce-status">
+        <span
+          v-if="savedLabel"
+          class="ce-saved"
+          :class="{ 'is-dirty': hasUnsaved }"
+          role="status"
+          >{{ savedLabel }}</span
+        >
+        <button
+          v-if="writing"
+          class="ce-return"
+          type="button"
+          @click="returnToEdit"
+        >
+          Back to edit
+        </button>
+        <button
+          v-if="recovery"
+          type="button"
+          class="ce-return"
+          @click="reviewCopy = true"
+        >
+          Review draft
+        </button>
+        <button
+          v-if="ed.undoStack.value.length && !writing"
+          type="button"
+          class="ce-undo"
+          :disabled="ed.saving.value"
+          @click="undo"
+        >
+          Undo
+        </button>
+      </div>
+      <ChapterFinder
+        v-if="ed.module.value && !ed.loading.value && !ed.error.value"
+        :sections="ed.sections.value"
+        :rows="ed.paragraphsBySection.value"
+        :media="ed.mediaById.value"
+        @jump="jumpToResult"
+      />
+      <a
+        v-if="ed.module.value"
+        :href="readerHref"
+        target="_blank"
+        rel="noopener"
+        aria-label="Preview in reader (opens a new tab)"
+        :title="
+          editDirty
+            ? 'Open the last saved version. Use the block preview to check unsaved edits.'
+            : 'Open this chapter in the reader'
+        "
+        class="ce-link"
       >
-      <a :href="readerHref" target="_blank" rel="noopener" class="ce-link"
-        >Preview in reader ↗</a
+        <span>Preview<span class="ce-long"> in reader</span></span>
+        <svg
+          viewBox="0 0 16 16"
+          width="14"
+          height="14"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          aria-hidden="true"
+        >
+          <path d="M3 13 13 3M4 3h9v9" />
+        </svg>
+      </a>
+      <select
+        v-if="ed.module.value && ed.sections.value.length"
+        class="ce-jump"
+        aria-label="Jump to a chapter section"
+        @change="jumpFromMenu"
       >
+        <option disabled selected value="jump">
+          {{ writing ? "Sections" : "Jump to section…" }}
+        </option>
+        <option value="">Chapter details</option>
+        <option v-for="(s, i) in ed.sections.value" :key="s.id" :value="s.id">
+          {{ i + 1 }}. {{ s.title }}
+        </option>
+      </select>
     </header>
 
     <LoadingState v-if="ed.loading.value" message="Loading chapter…" />
@@ -1051,33 +1264,13 @@ onMounted(async () => {
     />
 
     <div v-else-if="ed.module.value" class="ce-body">
-      <nav class="ce-toc" aria-label="Sections">
-        <p class="ce-toc-head">
-          {{ ed.stats.value.sections }} sections ·
-          {{ ed.stats.value.words.toLocaleString() }} words ·
-          {{ ed.stats.value.minutes }} min
-        </p>
-        <button
-          v-for="(s, i) in ed.sections.value"
-          :key="s.id"
-          type="button"
-          class="ce-toc-item"
-          @click="scrollToSection(s.id)"
-        >
-          <span class="ce-toc-n">{{ i + 1 }}</span>
-          <span>{{ s.title }}</span>
-        </button>
-        <button
-          type="button"
-          class="ce-toc-item ce-toc-add"
-          @click="askAddSection(ed.sections.value.length)"
-        >
-          <span class="ce-toc-n">+</span>
-          <span>Add section</span>
-        </button>
-      </nav>
-
-      <main class="ce-main">
+      <ChapterOutline
+        :sections="ed.sections.value"
+        :stats="ed.stats.value"
+        @jump="scrollToSection"
+        @add="askAddSection(ed.sections.value.length)"
+      />
+      <main id="chapter-details" class="ce-main" tabindex="-1">
         <div v-if="placementPlan.ready.length" class="ce-banner" role="note">
           <p>
             <strong
@@ -1099,41 +1292,82 @@ onMounted(async () => {
           >
         </div>
 
-        <ChapterDetails
-          :module="ed.module.value"
-          :saving="ed.saving.value"
-          @save="saveDetails"
-          @dirty="(d) => (detailsDirty = d)"
-        />
-
-        <section class="ce-cover" aria-label="Cover image">
-          <img :src="publicAsset(cover)" alt="" class="ce-cover-img" />
-          <div class="ce-cover-meta">
-            <h2>Cover image</h2>
-            <p>
-              The full-screen image that opens the chapter{{
-                coverIsDefault
-                  ? ". This is the default; choose one to replace it."
-                  : ", also shown on the chapter's card in the library."
-              }}
-            </p>
-            <Button variant="outline" size="sm" @click="chooseCover"
-              >Change cover</Button
-            >
+        <div class="ce-overview">
+          <div class="ce-cover">
+            <img :src="publicAsset(cover)" alt="" class="ce-cover-img" />
+            <div class="ce-cover-meta">
+              <span class="ce-eyebrow"
+                >Chapter {{ ed.module.value.order_index }}</span
+              >
+              <h1>{{ ed.module.value.title }}</h1>
+              <p v-if="byline">{{ byline }}</p>
+              <p class="ce-mobile-stats">
+                {{ ed.stats.value.sections }} sections ·
+                {{ ed.stats.value.words.toLocaleString() }} words
+              </p>
+            </div>
+            <div class="ce-cover-actions">
+              <button
+                type="button"
+                class="ce-edit-details"
+                aria-controls="ce-details"
+                :aria-expanded="detailsOpen"
+                @click="toggleDetails"
+              >
+                <svg
+                  viewBox="0 0 20 20"
+                  width="16"
+                  height="16"
+                  stroke="currentColor"
+                  fill="none"
+                  stroke-width="1.5"
+                  aria-hidden="true"
+                >
+                  <path d="m3 13 11-11 4 4L7 17l-5 1 1-5Zm9-9 4 4" />
+                </svg>
+                {{
+                  detailsOpen
+                    ? "Hide details"
+                    : detailsDirty
+                      ? "Unsaved details"
+                      : "Edit details"
+                }}
+              </button>
+              <button
+                type="button"
+                class="ce-edit-cover"
+                :title="
+                  coverIsDefault
+                    ? 'Replace the default cover'
+                    : 'Choose a different cover'
+                "
+                :disabled="ed.saving.value"
+                @click="chooseCover"
+              >
+                Change cover
+              </button>
+            </div>
           </div>
-        </section>
-
-        <p v-if="isPublished" class="ce-live-note">
-          This chapter is published: saved edits reach readers straight away.
-          Undo keeps the last 20 changes while this page stays open. There is no
-          saved draft or version to restore after leaving the page.
-        </p>
+          <div id="ce-details" v-show="detailsOpen">
+            <ChapterDetails
+              :module="ed.module.value"
+              :saving="ed.saving.value"
+              @save="saveDetails"
+              @dirty="(d) => (detailsDirty = d)"
+            />
+          </div>
+          <p v-if="isPublished" class="ce-live-note">
+            <strong>Saved changes go live immediately.</strong> You can undo up
+            to 20 changes before leaving this page.
+          </p>
+        </div>
 
         <section
           v-for="(s, i) in ed.sections.value"
           :id="`sec-${s.id}`"
           :key="s.id"
           :data-section-id="s.id"
+          tabindex="-1"
           class="ce-section"
         >
           <header class="ce-section-head">
@@ -1288,8 +1522,11 @@ onMounted(async () => {
             </div>
           </header>
 
-          <template v-for="(p, pi) in rowsOf(s.id)" :key="p.id">
-            <!-- A new block being written before paragraph pi -->
+          <template
+            v-for="(p, pi) in [...rowsOf(s.id), null]"
+            :key="p?.id ?? 'end'"
+          >
+            <!-- Include a final gap so the same editor handles an empty section or an append. -->
             <div
               v-if="
                 pendingInsert &&
@@ -1302,15 +1539,33 @@ onMounted(async () => {
                 hover-images
                 @hover-image="openHover"
                 :blocks="pendingInsert.blocks"
+                :restored="restored"
+                :copy-status="copyStatus"
                 :saving="ed.saving.value"
                 :error="editError"
                 @save="savePendingInsert"
-                @cancel="pendingInsert = null"
-              />
+                @dirty="(d) => (editDirty = d)"
+                @draft="capture"
+                @cancel="cancelEdit"
+              >
+                <template #preview="{ blocks }">
+                  <BlockPreview
+                    :paragraph="{
+                      content: { blocks },
+                      content_text: plain(blocks),
+                      is_subsection_header: pendingInsert.kind === 'subsection',
+                    }"
+                  />
+                </template>
+              </ParagraphEditor>
             </div>
             <InsertMenu
               v-else
-              :label="`Add a block before: ${excerpt(p)}`"
+              :label="
+                p
+                  ? `Add a block before: ${excerpt(p)}`
+                  : `Add a block at the end of ${s.title}`
+              "
               @choose="(t) => onInsert(s.id, pi, t)"
             />
 
@@ -1318,7 +1573,10 @@ onMounted(async () => {
                  a "button" holding the toolbar's buttons and the text's own
                  links (OPENBRAIN-71). -->
             <div
+              v-if="p"
+              :id="`block-${p.id}`"
               class="ce-block"
+              tabindex="-1"
               role="group"
               :aria-label="`Block: ${excerpt(p)}`"
               :data-block-id="p.id"
@@ -1337,10 +1595,29 @@ onMounted(async () => {
                   :blocks="p.content?.blocks || []"
                   :saving="ed.saving.value"
                   :error="editError"
+                  :restored="restored"
+                  :copy-status="copyStatus"
+                  :next-block="!!nextBlock"
+                  :initial-caret="caret"
+                  @next="advanceTo(nextBlock)"
                   @save="(blocks) => save(p, blocks)"
+                  @save-next="(blocks) => save(p, blocks, { advance: true })"
                   @dirty="(d) => (editDirty = d)"
+                  @draft="capture"
                   @cancel="cancelEdit"
-                />
+                >
+                  <template #preview="{ blocks }">
+                    <BlockPreview
+                      :paragraph="{
+                        ...p,
+                        content_text: plain(blocks),
+                        content: { ...p.content, blocks },
+                      }"
+                      :media-by-id="ed.mediaById.value"
+                      :in-pane="!ed.isBox(s)"
+                    />
+                  </template>
+                </ParagraphEditor>
                 <p v-if="p.content?.explore" role="status">
                   Explore card copy cannot be edited here. It is kept unchanged
                   when you edit this paragraph.
@@ -1349,7 +1626,7 @@ onMounted(async () => {
               <template v-else>
                 <!-- A click on the text opens it, for the mouse; the
                      toolbar's Edit button does the same for everyone. -->
-                <div class="ce-block-view" @click="startEdit(p)">
+                <div class="ce-block-view" @click="openFromText($event, p)">
                   <BlockPreview
                     :paragraph="p"
                     :media-by-id="ed.mediaById.value"
@@ -1399,6 +1676,38 @@ onMounted(async () => {
                     @click="move(p, 1)"
                   >
                     ↓
+                  </button>
+                  <button
+                    v-if="
+                      ed.positionAvailable.value &&
+                      canPosition(rowsOf(s.id), pi)
+                    "
+                    data-tool="position"
+                    type="button"
+                    :draggable="!writing && !ed.saving.value"
+                    :disabled="writing || ed.saving.value"
+                    title="Drag this block or choose a position"
+                    :aria-label="`Move block ${pi + 1} to a position`"
+                    aria-haspopup="dialog"
+                    @dragstart="startDrag($event, p, s, pi)"
+                    @click="choosePosition(p, s, pi)"
+                  >
+                    <svg
+                      width="12"
+                      height="15"
+                      viewBox="0 0 12 15"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <circle
+                        v-for="n in 6"
+                        :key="n"
+                        :cx="n % 2 ? 3 : 9"
+                        :cy="2.5 + Math.floor((n - 1) / 2) * 5"
+                        r="1.4"
+                      />
+                    </svg>
+                    Move
                   </button>
                   <button
                     v-if="p.is_subsection_header"
@@ -1527,31 +1836,10 @@ onMounted(async () => {
             </div>
           </template>
 
-          <!-- End of the section: a new block after the last paragraph -->
-          <div
-            v-if="
-              pendingInsert &&
-              pendingInsert.sectionId === s.id &&
-              pendingInsert.index === rowsOf(s.id).length
-            "
-            class="ce-block is-editing"
+          <p
+            v-if="!rowsOf(s.id).length && pendingInsert?.sectionId !== s.id"
+            class="ce-empty"
           >
-            <ParagraphEditor
-              hover-images
-              @hover-image="openHover"
-              :blocks="pendingInsert.blocks"
-              :saving="ed.saving.value"
-              :error="editError"
-              @save="savePendingInsert"
-              @cancel="pendingInsert = null"
-            />
-          </div>
-          <InsertMenu
-            v-else
-            :label="`Add a block at the end of ${s.title}`"
-            @choose="(t) => onInsert(s.id, rowsOf(s.id).length, t)"
-          />
-          <p v-if="!rowsOf(s.id).length" class="ce-empty">
             No paragraphs in this section yet. Use + to add one.
           </p>
         </section>
@@ -1596,6 +1884,52 @@ onMounted(async () => {
       </main>
     </div>
 
+    <BlockPositionDialog
+      :position="position"
+      :busy="ed.saving.value"
+      @close="position = null"
+      @move="confirmPosition"
+    />
+
+    <BaseModal
+      :model-value="
+        reviewCopy && !ed.loading.value && !!ed.module.value && !ed.error.value
+      "
+      title="Resume your edit?"
+      size="lg"
+      @update:model-value="reviewCopy = $event"
+    >
+      <div v-if="recovery" class="ce-recovery">
+        <p v-if="restoreAt">
+          This tab has an unsaved block for
+          <strong>{{ ed.module.value.title }}</strong
+          >. Resume to review your changes before saving.
+        </p>
+        <p v-else>
+          This draft can’t be restored safely. The block or its position may
+          have changed. Copy your words below before discarding the draft.
+        </p>
+        <textarea
+          aria-label="Text saved in this tab"
+          readonly
+          :value="recovery.text"
+          rows="5"
+          @focus="$event.target.select()"
+        />
+      </div>
+      <template #footer>
+        <Button variant="ghost" size="sm" @click="discardCopy"
+          >Discard draft</Button
+        >
+        <Button v-if="restoreAt" variant="solid" size="sm" @click="resumeCopy"
+          >Resume editing</Button
+        >
+        <Button v-else variant="solid" size="sm" @click="reviewCopy = false"
+          >Keep for later</Button
+        >
+      </template>
+    </BaseModal>
+
     <ConfirmDialog
       :model-value="!!pendingAction"
       title="Change a published chapter?"
@@ -1605,52 +1939,78 @@ onMounted(async () => {
       @confirm="confirmLive"
     >
       <strong>{{ ed.module.value?.title }}</strong> is published, so readers see
-      each change as soon as you save it. Every change can be undone.
+      each change as soon as you save it. You can undo recent changes while this
+      page stays open.
     </ConfirmDialog>
 
     <ConfirmDialog
       :model-value="!!pendingDiscard"
       title="Discard your changes?"
+      :message="discardMessage"
       confirm-label="Discard changes"
       cancel-label="Keep editing"
       variant="warn"
       data-testid="discard-dialog"
       @update:model-value="(open) => !open && (pendingDiscard = null)"
       @confirm="confirmDiscard"
-    >
-      What you changed here hasn't been saved. If you go on, it is lost.
-    </ConfirmDialog>
+    />
 
     <BaseModal
       :model-value="!!conflict"
       title="This block was changed while you were editing"
-      size="lg"
-      @update:model-value="(open) => !open && (conflict = null)"
-      @close="conflict = null"
+      size="xl"
+      :close-on-escape="!ed.saving.value"
+      :close-on-backdrop="!ed.saving.value"
+      @update:model-value="
+        (open) => !open && !ed.saving.value && (conflict = null)
+      "
     >
       <div v-if="conflict" class="ce-conflict" data-testid="conflict-dialog">
         <p>
-          Someone else, or another tab, saved a different version of this block
-          after you opened it. Nothing of yours has been saved yet.
+          This block changed in another tab or for another editor. Your edit is
+          still open. Compare both versions before choosing which to keep.
+        </p>
+        <p v-if="!compared.some((side) => side.change)" role="status">
+          The words match. Formatting, links or embedded content may differ.
+        </p>
+        <p
+          v-if="conflict.reviewedAgain"
+          class="ce-conflict-update"
+          role="alert"
+        >
+          The block changed again. Check the latest version before saving.
         </p>
         <div class="ce-conflict-sides">
-          <section aria-label="The saved version">
-            <h4>Saved now (theirs)</h4>
-            <p>{{ plain(conflict.theirs.content?.blocks) }}</p>
-          </section>
-          <section aria-label="Your version">
-            <h4>Yours, not saved</h4>
-            <p>{{ plain(conflict.blocks) }}</p>
+          <section
+            v-for="(side, index) in compared"
+            :key="index"
+            v-reveal-change
+            :aria-label="index === 0 ? 'The saved version' : 'Your version'"
+            tabindex="0"
+          >
+            <h4>{{ index === 0 ? "Saved version" : "Your unsaved edit" }}</h4>
+            <p>
+              {{ side.before
+              }}<mark v-if="side.change || compared[1 - index].change">{{
+                side.change
+              }}</mark
+              >{{ side.after }}
+            </p>
           </section>
         </div>
       </div>
       <template #footer>
-        <Button variant="ghost" size="sm" @click="conflict = null"
+        <Button
+          variant="ghost"
+          size="sm"
+          :disabled="ed.saving.value"
+          @click="conflict = null"
           >Keep editing</Button
         >
         <Button
           variant="outline"
           size="sm"
+          :disabled="ed.saving.value"
           data-testid="conflict-theirs"
           @click="useTheirs"
           >Use their version</Button
@@ -1903,13 +2263,14 @@ onMounted(async () => {
     <div
       v-if="toast"
       class="ce-toast"
-      :class="{ 'is-error': toast.error }"
+      :class="{ 'is-error': toast.error, 'with-editor': writing }"
       role="status"
       aria-live="polite"
     >
       <span>{{ toast.message }}</span>
       <button
-        v-if="toast.undo"
+        v-if="toast.undo && !writing"
+        :disabled="ed.saving.value"
         type="button"
         class="ce-toast-undo"
         @click="undo"
@@ -1935,170 +2296,355 @@ onMounted(async () => {
   background: rgb(var(--color-bg));
   color: rgb(var(--color-ink));
 }
+.ce {
+  --ce-accent: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 50%,
+    rgb(var(--color-ink))
+  );
+  font: 1rem/1.45 var(--font-ui);
+}
 .ce-top {
   position: sticky;
   top: 0;
   z-index: 20;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
-  padding: 12px clamp(16px, 3vw, 40px);
+  gap: clamp(8px, 1.2vw, 20px);
+  padding: 12px clamp(16px, 3vw, 48px);
   background: rgb(var(--color-paper));
   border-bottom: 1px solid rgb(var(--color-line));
+  font: 500 0.875rem/1.3 var(--font-ui);
 }
 .ce-back,
-.ce-link {
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: rgb(var(--color-ink));
-  text-decoration: none;
-  padding: 6px 10px;
+.ce-link,
+.ce-undo,
+.ce-return,
+.ce-edit-details,
+.ce-edit-cover {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 38px;
+  font: 500 0.875rem/1.2 var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  border: 0;
   border-radius: var(--radius-control);
+  text-decoration: none;
+  color: inherit;
+  background: transparent;
+}
+.ce-back {
+  padding-right: clamp(10px, 1.4vw, 24px);
+  border-right: 1px solid rgb(var(--color-line));
 }
 .ce-back:hover,
-.ce-link:hover,
-.ce-back:focus-visible,
-.ce-link:focus-visible {
-  background: rgb(var(--color-line));
+.ce-undo:hover,
+.ce-edit-cover:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.ce-link {
+  background: rgb(var(--color-ink));
+  color: rgb(var(--color-paper));
+  padding-inline: 16px;
+}
+.ce-link:hover {
+  background: var(--ce-accent);
+}
+.ce-top :focus-visible,
+.ce-cover-actions :focus-visible {
+  outline: 2px solid rgb(var(--color-accent));
+  outline-offset: 2px;
 }
 .ce-title {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  gap: 12px;
   min-width: 0;
+  align-items: center;
 }
-.ce-title h1 {
-  margin: 0;
-  font-family: var(--font-ui);
-  font-size: 1.125rem;
+.ce-title strong {
+  font-size: 1rem;
   font-weight: 600;
-  line-height: 1.2;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 28vw;
 }
 .ce-eyebrow,
-.ce-saved,
-.ce-toc-head,
 .ce-section-n {
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  letter-spacing: 0.06em;
+  font: 500 0.71875rem/1.35 var(--font-mono);
+  letter-spacing: 0.07em;
   text-transform: uppercase;
   color: rgb(var(--color-mute));
+  white-space: nowrap;
 }
-.ce-saved.is-saving {
-  color: rgb(var(--color-accent));
+.ce-status {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-left: auto;
+}
+.ce-saved {
+  color: rgb(var(--color-mute));
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+.ce-saved.is-dirty {
+  color: var(--ce-accent);
+}
+.ce-return {
+  color: var(--ce-accent);
+  background: rgb(var(--color-accent) / 0.08);
+  padding-inline: 10px;
+}
+.ce-return:hover,
+.ce-edit-details:hover {
+  background: rgb(var(--color-accent) / 0.15);
+}
+.ce-undo {
+  padding-inline: 4px;
 }
 .ce-spacer {
   flex: 1;
 }
 .ce-body {
   display: grid;
-  grid-template-columns: minmax(0, 15rem) minmax(0, 46rem);
+  grid-template-columns: minmax(0, 16.5rem) minmax(0, 49rem);
   justify-content: center;
-  gap: clamp(24px, 4vw, 64px);
-  padding: 32px clamp(16px, 3vw, 40px) 120px;
-}
-.ce-toc {
-  position: sticky;
-  top: 88px;
-  align-self: start;
-  display: grid;
-  gap: 2px;
-  max-height: calc(100vh - 120px);
-  overflow-y: auto;
-}
-/* After .ce-toc on purpose: placed before it, the base rule's `display: grid`
-   won and the section list covered the chapter on phones (OPENBRAIN-67). */
-@media (max-width: 900px) {
-  .ce-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .ce-toc {
-    display: none;
-  }
-}
-.ce-toc-head {
-  margin: 0 0 10px;
-}
-.ce-toc-item {
-  display: grid;
-  grid-template-columns: 1.5rem 1fr;
-  gap: 6px;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: rgb(var(--color-ink));
-  font-family: var(--font-ui);
-  font-size: 0.875rem;
-  line-height: 1.35;
-  text-align: left;
-  cursor: pointer;
-}
-.ce-toc-item:hover,
-.ce-toc-item:focus-visible {
-  background: rgb(var(--color-line) / 0.7);
-}
-.ce-toc-n {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: rgb(var(--color-chapter, var(--color-accent)));
+  gap: clamp(28px, 5vw, 80px);
+  padding: 26px clamp(24px, 4vw, 56px) 120px;
 }
 .ce-main {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 48px;
+  gap: 40px;
+  min-width: 0;
+}
+.ce-overview {
+  border: 1px solid rgb(var(--color-line));
+  background: rgb(var(--color-paper));
   min-width: 0;
 }
 .ce-cover {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr) auto;
+  gap: 20px;
   align-items: center;
-  gap: 16px;
-  padding: 12px;
-  border: 1px solid rgb(var(--color-line));
-  border-radius: var(--radius-control);
-  background: rgb(var(--color-paper));
+  padding: 18px;
 }
 .ce-cover-img {
-  width: 200px;
-  max-width: 100%;
-  aspect-ratio: 16 / 10;
+  width: 100%;
+  aspect-ratio: 1.23;
   object-fit: cover;
-  border-radius: var(--radius-control);
+  object-position: 50% 28%;
   background: rgb(var(--color-bg));
 }
 .ce-cover-meta {
-  flex: 1 1 240px;
-  display: grid;
-  gap: 6px;
-  justify-items: start;
-  font-family: var(--font-ui);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-.ce-cover-meta h2 {
-  margin: 0;
-  font-size: 1rem;
+.ce-cover-meta .ce-eyebrow {
+  color: var(--ce-accent);
+}
+.ce-cover-meta h1 {
+  font: 600 clamp(1.5rem, 2.3vw, 2.25rem)/1.12 var(--font-ui);
+  letter-spacing: -0.025em;
+  margin: 6px 0;
+  padding: 0;
 }
 .ce-cover-meta p {
+  font: 0.9375rem/1.4 var(--font-ui);
   margin: 0;
-  font-size: 0.875rem;
+}
+.ce-cover-actions {
+  display: grid;
+  gap: 3px;
+}
+.ce-edit-details {
+  border: 1px solid rgb(var(--color-line));
+  padding-inline: 12px;
+}
+.ce-edit-cover {
+  font-size: 0.8125rem;
   color: rgb(var(--color-mute));
 }
 .ce-live-note {
   margin: 0;
-  padding: 10px 14px;
-  border-radius: var(--radius-control);
-  background: rgb(var(--color-warn) / 0.14);
-  font-family: var(--font-ui);
-  font-size: 0.875rem;
+  padding: 12px 18px;
+  line-height: 1.5;
+  font-size: 0.8125rem;
+  background: rgb(var(--color-complete) / 0.095);
+  border-top: 1px solid rgb(var(--color-complete) / 0.3);
+}
+.ce-live-note strong {
+  font-weight: 600;
+}
+.ce-mobile-stats,
+.ce-jump {
+  display: none;
+}
+@media (max-width: 1170px) {
+  .ce-title .ce-eyebrow,
+  .ce-long {
+    display: none;
+  }
+  .ce-cover {
+    grid-template-columns: 6.25rem minmax(0, 1fr) auto;
+    gap: 14px;
+  }
+  .ce-cover-img {
+    aspect-ratio: 1;
+  }
+}
+@media (max-width: 900px) {
+  .ce-body {
+    grid-template-columns: minmax(0, 43rem);
+    padding: 20px max(18px, 4vw) 96px;
+  }
+  .ce-main {
+    gap: 30px;
+  }
+  .ce-mobile-stats {
+    display: block;
+  }
+  .ce-cover-meta .ce-mobile-stats {
+    color: rgb(var(--color-mute));
+    font-size: 0.8125rem;
+    margin-top: 5px;
+  }
+  .ce-top {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+    gap: 8px 10px;
+    padding: 8px max(14px, 3vw);
+  }
+  .ce-back {
+    padding: 0 8px 0 0;
+    min-height: 40px;
+  }
+  .ce-title strong {
+    max-width: 100%;
+  }
+  .ce-link {
+    min-height: 40px;
+    padding-inline: 10px;
+    gap: 5px;
+  }
+  .ce-jump {
+    display: block;
+    grid-row: 2;
+    grid-column: 1/4;
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    padding: 6px 10px;
+    border: 1px solid rgb(var(--color-line));
+    background: rgb(var(--color-bg));
+    color: rgb(var(--color-ink));
+    font: 1rem/1.25 var(--font-ui);
+    text-overflow: ellipsis;
+  }
+  .ce-status {
+    grid-column: 4/-1;
+    grid-row: 2;
+    gap: 8px;
+  }
+  .ce-status:empty {
+    display: none;
+  }
+  .ce-top:has(.ce-status:empty) .ce-jump {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 680px) {
+  .ce-back span,
+  .ce-badge {
+    display: none;
+  }
+  .ce-back {
+    min-width: 38px;
+  }
+  .ce-top {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    column-gap: 8px;
+  }
+  .ce-jump {
+    grid-column: 1/3;
+    font-size: 0.9375rem;
+  }
+  .ce-status {
+    grid-column: 3/-1;
+  }
+  .ce-status:has(.ce-return) .ce-saved {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .ce-cover {
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    gap: 12px 15px;
+    padding: 14px;
+  }
+  .ce-cover-meta p {
+    font-size: 0.875rem;
+  }
+  .ce-cover-actions {
+    grid-column: 1/-1;
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .ce-cover-actions button {
+    min-height: 40px;
+    flex: auto;
+  }
+  .ce-live-note {
+    padding: 10px 14px;
+  }
+}
+@media (max-width: 360px) {
+  .ce-top {
+    padding-inline: 10px;
+    column-gap: 5px;
+  }
+  .ce-top .ce-link {
+    padding-inline: 7px;
+  }
+  .ce-cover {
+    grid-template-columns: 4rem minmax(0, 1fr);
+    gap: 10px;
+  }
+  .ce-edit-details {
+    padding-inline: 8px;
+  }
+  .ce-saved {
+    white-space: normal;
+    max-width: 6rem;
+  }
+}
+@media (max-width: 900px) and (max-height: 540px) {
+  .ce-top {
+    position: static;
+  }
+  .ce {
+    --editor-bar-height: 0px !important;
+  }
+}
+.ce-main,
+.ce-section {
+  scroll-margin-top: calc(var(--editor-bar-height, 72px) + 16px);
 }
 .ce-section {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: 6px;
-  scroll-margin-top: 88px;
 }
 .ce-hover-note {
   margin: 0;
@@ -2122,7 +2668,7 @@ onMounted(async () => {
   margin: 0;
   font-family: var(--font-ui);
   font-size: 0.8125rem;
-  color: rgb(var(--color-accent));
+  color: var(--ce-accent);
 }
 .ce-box-place {
   display: flex;
@@ -2182,6 +2728,7 @@ onMounted(async () => {
 }
 .ce-section-head h2 {
   margin: 0;
+  padding: 0;
   font-family: var(--font-ui);
   font-size: 1.625rem;
   font-weight: 600;
@@ -2191,6 +2738,39 @@ onMounted(async () => {
   position: relative;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.ce-block[data-drop-edge] .ce-block-view::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: -10px;
+  height: 3px;
+  background: rgb(var(--color-accent));
+  pointer-events: none;
+  z-index: 6;
+}
+.ce-block[data-drop-edge="after"] .ce-block-view::after {
+  top: auto;
+  bottom: -10px;
+}
+.ce-block:has([data-dragging]) .ce-block-view {
+  opacity: 0.55;
+}
+.ce-tools button[data-tool="position"]:not(:disabled) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: grab;
+}
+.ce-tools button[data-tool="position"]:active {
+  cursor: grabbing;
+}
+.ce-tools button[data-tool="position"] svg {
+  pointer-events: none;
+}
+.ce-tools button[data-tool="edit"] {
+  font-weight: 600;
+  color: var(--ce-accent);
 }
 /* Blocks inside a subsection hang off a rule from its heading (OPENBRAIN-70). */
 .ce-block.is-subhead {
@@ -2203,7 +2783,7 @@ onMounted(async () => {
   font-size: 0.6875rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: rgb(var(--color-accent));
+  color: var(--ce-accent);
 }
 .ce-block.is-sub {
   margin-left: 12px;
@@ -2221,11 +2801,16 @@ onMounted(async () => {
   border-radius: var(--radius-control);
   cursor: text;
 }
+.ce-block:focus {
+  outline: 2px solid rgb(var(--color-accent));
+  outline-offset: 3px;
+}
 .ce-block-view:hover {
   border-color: rgb(var(--color-line));
   background: rgb(var(--color-paper));
 }
 /* The keyboard is on this block's toolbar: mark the block it belongs to. */
+.ce-block:focus .ce-block-view,
 .ce-block:has(.ce-tools :focus-visible) .ce-block-view {
   border-color: rgb(var(--color-accent) / 0.6);
   background: rgb(var(--color-paper));
@@ -2236,7 +2821,7 @@ onMounted(async () => {
 }
 .ce-tools {
   position: absolute;
-  top: -14px;
+  top: -20px;
   right: -8px;
   z-index: 5;
   display: flex;
@@ -2249,6 +2834,7 @@ onMounted(async () => {
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.06);
   opacity: 0;
   transform: translateY(-2px);
+  max-width: calc(100% + 16px);
   transition: opacity 0.12s ease;
   pointer-events: none;
 }
@@ -2261,6 +2847,7 @@ onMounted(async () => {
    toolbar is always there, in the flow above the block (OPENBRAIN-67). */
 @media (hover: none) {
   .ce-tools {
+    max-width: 100%;
     position: static;
     margin: 0 0 8px;
     opacity: 1;
@@ -2276,7 +2863,7 @@ onMounted(async () => {
   background: transparent;
   color: rgb(var(--color-ink));
   font-family: var(--font-mono);
-  font-size: 0.625rem;
+  font-size: 0.71875rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   cursor: pointer;
@@ -2296,7 +2883,7 @@ onMounted(async () => {
   cursor: default;
 }
 .ce-tools .is-danger {
-  color: rgb(var(--color-accent));
+  color: var(--ce-accent);
 }
 /* "Stays": the figure's time in the left pane (OPENBRAIN-131). */
 .ce-tools .ce-hold {
@@ -2349,18 +2936,9 @@ onMounted(async () => {
 }
 .ce-sec-tools {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 2px;
-  opacity: 0;
-  transition: opacity 0.12s ease;
-}
-.ce-section-head:hover .ce-sec-tools,
-.ce-section-head:focus-within .ce-sec-tools {
-  opacity: 1;
-}
-@media (hover: none) {
-  .ce-sec-tools {
-    opacity: 1;
-  }
 }
 .ce-sec-tools button {
   padding: 3px 9px;
@@ -2369,7 +2947,7 @@ onMounted(async () => {
   background: transparent;
   color: rgb(var(--color-ink));
   font-family: var(--font-mono);
-  font-size: 0.625rem;
+  font-size: 0.71875rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   cursor: pointer;
@@ -2382,7 +2960,7 @@ onMounted(async () => {
   opacity: 0.35;
 }
 .ce-sec-tools .is-danger {
-  color: rgb(var(--color-accent));
+  color: var(--ce-accent);
 }
 /* Under a finger every block and section tool is 32px, the "Stays" select
    included (OPENBRAIN-74: 740 on one screen were 21 to 28px). Desktop is
@@ -2438,10 +3016,6 @@ onMounted(async () => {
   color: rgb(var(--color-accent));
   outline: none;
 }
-.ce-toc-add {
-  margin-top: 6px;
-  color: rgb(var(--color-mute));
-}
 .ce-banner {
   display: flex;
   flex-wrap: wrap;
@@ -2485,9 +3059,16 @@ onMounted(async () => {
   font-size: 0.875rem;
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
 }
+.ce-toast.with-editor {
+  bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+}
 .ce-toast.is-error {
-  background: rgb(var(--color-accent));
-  color: #fff;
+  background: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 42%,
+    rgb(var(--color-ink))
+  );
+  color: rgb(var(--color-paper));
 }
 .ce-toast-undo,
 .ce-toast-close {
@@ -2530,15 +3111,45 @@ onMounted(async () => {
   }
 }
 .ce-conflict-sides section {
-  padding: 12px 14px;
+  position: relative;
+  padding: 0 14px 14px;
   border: 1px solid rgb(var(--color-line));
   border-radius: var(--radius-control);
   background: rgb(var(--color-bg));
-  max-height: 16rem;
+  max-height: min(33vh, 23rem);
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@media (max-width: 640px) {
+  .ce-conflict-sides section {
+    max-height: clamp(7rem, calc((100dvh - 24rem) / 2), 14rem);
+  }
+}
+.ce-conflict-sides section:focus-visible {
+  outline: 2px solid rgb(var(--color-accent));
+  outline-offset: 2px;
+}
+.ce-conflict-sides mark,
+.ce-conflict-update {
+  color: inherit;
+  background: rgb(var(--color-accent) / 0.16);
+  font-weight: 600;
+}
+.ce-conflict-update {
+  padding: 8px 12px;
+}
+.ce-conflict-sides section:first-child mark {
+  background: rgb(var(--color-complete) / 0.22);
+}
+.ce-conflict-sides mark:empty {
+  border-inline-start: 2px solid currentColor;
 }
 .ce-conflict-sides h4 {
-  margin: 0 0 6px;
+  position: sticky;
+  top: 0;
+  padding-block: 12px 8px;
+  background: rgb(var(--color-bg));
+  margin: 0;
   font-family: var(--font-mono);
   font-size: var(--ui-size-11);
   font-weight: 500;
@@ -2547,7 +3158,28 @@ onMounted(async () => {
   color: rgb(var(--color-mute));
 }
 .ce-conflict-sides p {
-  font-size: var(--ui-size-14);
+  white-space: pre-wrap;
+  font-size: var(--ui-size-15);
   overflow-wrap: anywhere;
+}
+
+.ce-recovery {
+  display: grid;
+  gap: 12px;
+  font: 1rem/1.5 var(--font-body);
+  color: rgb(var(--color-ink));
+  overflow-wrap: anywhere;
+}
+.ce-recovery textarea {
+  resize: vertical;
+  padding: 12px;
+  font: inherit;
+  color: inherit;
+  background: rgb(var(--color-bg));
+  border: 1px solid rgb(var(--color-line));
+  width: 100%;
+}
+.ce-block {
+  scroll-margin-top: calc(var(--editor-bar-height, 72px) + 14px);
 }
 </style>

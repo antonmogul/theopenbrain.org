@@ -43,6 +43,23 @@ describe("MediaSection (render smoke)", () => {
     expect(w.text()).toContain("Spin");
   });
 
+  it("opens an asset once from the keyboard, including unrecognised types", async () => {
+    const asset = {
+      id: "a2",
+      media_type: "custom",
+      title: "Interactive figure",
+    };
+    const w = mountSection(MediaSection, {
+      ...base,
+      filteredMedia: [asset],
+      mediaByType: { ...emptyByType, other: [asset] },
+    });
+    await w
+      .get('.media-card[role="button"]')
+      .trigger("keydown", { key: "Enter" });
+    expect(w.emitted("select")).toEqual([[asset]]);
+  });
+
   it("asks before deleting an unused asset, then emits delete", async () => {
     const w = mountSection(MediaSection, {
       ...base,

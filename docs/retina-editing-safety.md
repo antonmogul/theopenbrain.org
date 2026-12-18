@@ -2,16 +2,20 @@
 
 Stuart's 27 November question: “if I want to change a few sentences here and there in the retina chapter, is creator mode ready enough that I can try editing the text myself?”
 
-The fixes in this PR make the exported Retina text safe to round-trip through the chapter editor. They do not add a draft publishing workflow or a permanent revision history. Production was read-only throughout this investigation.
+The shared editor preserves the exported Retina chapter’s text, citations and figure settings. Changes to a published chapter are live when you save. The local recovery copy and the Undo list are temporary.
 
 ## Guide for Stuart
 
 1. Sign in with your creator account. Open **Dashboard → Chapters**, then **Edit chapter** on **The Retina** (the chapter's block page, `/dashboard/chapters/the-retina`). You can also choose **Edit chapter** in the reader, then **Blocks & widgets ↗** to reach that page.
-2. Click a paragraph or subsection heading. For this published chapter, the page first explains that saved changes go live; choose **Continue** to open the editor. Change your words and choose **Save**, or press Cmd+S on Mac / Ctrl+S on Windows. Typing alone does not save. **Cancel** or Escape discards the open paragraph's unsaved changes.
-3. Box paragraphs and references are on the same page. Image captions, widget titles/descriptions/credits, film descriptions, blind-spot instructions and further-reading link labels have labelled fields when you open their block. For an image in the figure pane, use its **Figure settings** button to change the caption; the figure's looping video is retained.
-4. **Save changes the published chapter immediately.** There is no draft approval or separate Publish step for these edits. Use the page's **Undo** button to reverse the latest saved change. It retains up to 20 changes while this page stays open; reloading or leaving clears that undo history. There is no durable paragraph version/restore screen. Keep a copy of an old sentence if you may want it back after leaving the page.
+2. Choose **Find** to search the whole chapter. Outside a text field, Cmd+K or Ctrl+K opens Find. Use the arrow keys and Enter to jump to a result. **Back to edit** returns to the open block.
+3. Click where you want to write. On the first change to a published chapter, choose **Continue** after checking the notice. **Preview** inside the block shows your unsaved words. **Preview in reader** opens the last saved version in another tab.
+4. Use **Save** or Cmd+S / Ctrl+S. **Save & next** or Cmd+Enter / Ctrl+Enter opens the following editable block after a successful save. If you have unsaved changes, **Cancel** or Escape asks before discarding them.
+5. While you type on the block page, a copy is kept in this browser tab when storage is available. After reloading, choose **Resume editing**. If the block changed or a new paragraph’s neighbours moved, copy the recovered text or choose **Keep for later**. **Review draft** brings it back. The copy covers one block per chapter and account. It does not cover chapter details or edits made directly in the reader. Saving or discarding that block, or signing out, clears its copy.
+6. Box paragraphs and references are on the same page. Image captions, widget titles/descriptions/credits, film descriptions, blind-spot instructions and further-reading link labels have labelled fields when you open their block. For an image in the figure pane, use its **Figure settings** button to change the caption; the figure's looping video is retained.
+7. Drag the move handle or select it to choose a position. Moves stay within a run of paragraphs at the same level in one section. A section heading stops the move.
+8. **Save changes the published chapter immediately.** There is no draft approval or separate Publish step for these edits. Use the page's **Undo** button to reverse the latest saved change. The last 20 changes remain available until you reload or leave the page. There is no durable paragraph version/restore screen. Keep a copy of an old sentence if you may want it back after leaving the page.
 
-The reader's Edit chapter mode uses the same paragraph editor and also offers session-only Undo. The dashboard block page is the route tested for opening **every** Retina paragraph, including back matter and boxes; use it for full coverage.
+In the reader, **Edit chapter** opens the same paragraph editor. Section titles use a plain text field. Enter saves a title. For a body paragraph, choose **Figure…** to search the chapter’s figures or switch to the full library. Check the figure name before confirming. This saves the figure separately and leaves unfinished words in the open editor. **Done** checks every open edit before leaving. The reader keeps its own Undo list. The dashboard block page is the route tested for opening **every** Retina paragraph, including back matter and boxes; use it for full coverage.
 
 ## What was found and fixed
 
@@ -27,9 +31,13 @@ The reader's Edit chapter mode uses the same paragraph editor and also offers se
 
 ## Save and restore boundary
 
-Both `useChapterEditor.saveBlocks` and `saveInlineEdit` re-read the paragraph and PATCH that row's `content.blocks` and derived `content_text`; the dashboard also updates `updated_at`. All other `content` keys, including `animationFlags` and hypothetical `explore`, are merged back unchanged. The row's figure binding (`animation_id`, `animation_trigger`), subsection flags and order are not written by text saves.
+The block page saves against the paragraph version it opened. A stale save reads the newer row. A placement or timing change can be preserved automatically. A text conflict shows both versions with the changed passage highlighted. **Save mine anyway** replaces only the version shown. A second change during comparison asks for another decision.
 
-Neither path creates or updates `content_versions`, clones a draft module, or changes publication status. Undo re-reads the row and puts back its previous blocks and plain text while retaining other content keys changed meanwhile. The stacks are in Vue memory, limited to 20 entries. They are not a durable backup or a concurrent-edit conflict resolver: two people should avoid editing the same paragraph simultaneously.
+Reader block edits compare the original text with current storage before sending a version-checked PATCH. A rejected change leaves the editor open so the author can copy the text before reloading. Both paths preserve other content keys, including `animationFlags` and `explore`. Text saves never change the figure binding, subsection flags, order, publication status or `content_versions`. Undo checks the saved text again before restoring the previous blocks and plain text.
+
+Apply `supabase/migrations/20261218190000_move_paragraph_to.sql` before releasing the position picker and drag controls. The function uses the caller’s permissions and checks the entire affected range in one transaction. Existing neighbouring moves remain available on older databases.
+
+Chapter details, covers and section names also use the row version on save and Undo. When the database declines an outdated change, copy your edits before reloading. A figure timing change checks the version of the text it is preserving, and Undo refuses to replace a newer timing. Discarding an unrelated title change keeps a deferred block draft.
 
 ## Anything still not editable here
 
@@ -45,11 +53,18 @@ Neither path creates or updates `content_versions`, clones a draft module, or ch
 
 The Vitest tests open every row in the real ParagraphEditor, assert an exact no-edit return, edit one word in every prose/heading/reference row through a real TipTap model, and check independent source markup. Every exposed structured text field is changed separately and must change exactly one value. The save tests stub all REST access, check that only one paragraph changes, preserve every other row and figure binding, assert no versions calls, and test Undo. Figure caption tests preserve complete frame settings and restore them through Undo.
 
-`node scripts/retina-editor-browser.mjs http://127.0.0.1:4210` runs the real app with the public fixture, a fake local creator session and in-memory REST writes at 1920×947, 1470×749, 1024px, Chromium 390px touch and WebKit iPhone 13. It opens the published chapter, confirms the live-edit notice, changes a word, saves once and undoes it. All Supabase REST calls are intercepted; no authenticated production request is sent. Screenshots and its JSON results go to `/Volumes/Brain/artifacts/feedback-2026-12-02/OPENBRAIN-110/`.
+Use the public fixture for a local browser check. Start Vite in one terminal and run the script in another.
 
-Anonymous production screenshots at Stuart's two desktop sizes establish the published reader baseline. They do not prove authenticated production authoring, RLS, deployment or Stuart's acceptance. No migration is required.
+```sh
+VITE_SUPABASE_URL=https://dashboard-fixture.supabase.co VITE_SUPABASE_ANON_KEY=dashboard-fixture ./node_modules/.bin/vite --host 127.0.0.1 --port 4210 --strictPort
+node scripts/retina-editor-browser.mjs http://127.0.0.1:4210
+```
 
-Local validation on the final code: 4,223 unit tests passed; 208 SQL-harness tests skipped without PGlite (no SQL or migrations changed). `lint:ci` passed with 11 existing warnings, `format:check` passed, and the production build passed. Browser results and the full smoke log are recorded with the PR handoff.
+The script uses a synthetic creator session and intercepts all REST requests. It verifies preview, search, recovery after reload, a single save and Undo at desktop and phone sizes. Screenshots and JSON go into the temporary directory printed at startup. Set `EDITOR_OUT` to keep them elsewhere or `EDITOR_WIDTH` to select one width. This test covers the browser workflow. It cannot establish production access or deployment.
+
+## Original release handoff
+
+The original OPENBRAIN-110 validation passed 4,223 unit tests. It skipped 208 SQL tests because PGlite was unavailable. That original change included no migrations. `lint:ci` passed with 11 existing warnings, `format:check` passed, and the production build passed. Browser results and the full smoke log are recorded with the PR handoff.
 
 ## Suggested CLAUDE.md paragraph (for the coordinator; file not edited)
 

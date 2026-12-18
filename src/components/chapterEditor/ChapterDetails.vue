@@ -34,7 +34,18 @@ function reset() {
   description.value = props.module.description || "";
   authors.value = cleanAuthors(props.module.authors).map((a) => ({ ...a }));
 }
-watch(() => props.module, reset, { immediate: true });
+// A cover upload returns a new module object. Replacing the thumbnail
+// must not reset the title, subtitle or authors being typed here.
+watch(
+  [
+    () => props.module.id,
+    () => props.module.title,
+    () => props.module.description,
+    () => JSON.stringify(props.module.authors),
+  ],
+  reset,
+  { immediate: true }
+);
 
 const changes = computed(() => {
   const out = {};
@@ -49,8 +60,19 @@ const changes = computed(() => {
     out.authors = next.length ? next : null;
   return out;
 });
-const dirty = computed(() => Object.keys(changes.value).length > 0);
-const canSave = computed(() => dirty.value && title.value.trim().length > 0);
+const incompleteAuthor = computed(() =>
+  authors.value.some((a) => a.affiliation.trim() && !a.name.trim())
+);
+const dirty = computed(
+  () => incompleteAuthor.value || Object.keys(changes.value).length > 0
+);
+const canSave = computed(
+  () =>
+    !props.saving &&
+    !incompleteAuthor.value &&
+    dirty.value &&
+    title.value.trim().length > 0
+);
 // The page warns before these are lost (OPENBRAIN-67).
 watch(dirty, (now) => emit("dirty", now));
 
@@ -76,9 +98,25 @@ function moveAuthor(i, dir) {
 <template>
   <section class="cd" aria-labelledby="cd-h">
     <h2 id="cd-h" class="cd-h">Chapter details</h2>
-    <form class="cd-form" @submit.prevent="save">
-      <FormField label="Title">
-        <input id="cd-title" v-model="title" type="text" required />
+    <form
+      class="cd-form"
+      @submit.prevent="save"
+      :inert="saving || undefined"
+      :aria-busy="saving"
+      @keydown.ctrl.s.prevent="save"
+      @keydown.meta.s.prevent="save"
+    >
+      <FormField
+        label="Title"
+        :error="title.trim() ? '' : 'Enter a title to save these details.'"
+      >
+        <input
+          id="cd-title"
+          v-model="title"
+          type="text"
+          required
+          :aria-invalid="!title.trim()"
+        />
       </FormField>
       <FormField
         label="Subtitle"
@@ -97,6 +135,8 @@ function moveAuthor(i, dir) {
             v-model="a.name"
             type="text"
             placeholder="Name"
+            :required="!!a.affiliation.trim()"
+            :aria-invalid="!!a.affiliation.trim() && !a.name.trim()"
             :aria-label="`Author ${i + 1} name`"
           />
           <input
@@ -130,6 +170,9 @@ function moveAuthor(i, dir) {
             ×
           </button>
         </div>
+        <p v-if="incompleteAuthor" class="cd-warning" role="status">
+          Enter a name for each author with an affiliation.
+        </p>
         <Button variant="ghost" size="sm" @click="addAuthor"
           >+ Add author</Button
         >
@@ -154,21 +197,26 @@ function moveAuthor(i, dir) {
 
 <style scoped>
 .cd {
-  padding: 16px;
-  border: 1px solid rgb(var(--color-line));
-  border-radius: 10px;
+  padding: 20px;
+  border-top: 1px solid rgb(var(--color-line));
   background: rgb(var(--color-paper));
   font-family: var(--font-ui);
 }
 .cd-h {
   margin: 0 0 12px;
+  padding: 0;
   font-size: var(--ui-size-16);
+}
+.cd-warning {
+  font-size: 0.875rem;
+  color: var(--ce-accent, rgb(var(--color-ink)));
 }
 .cd-form {
   display: grid;
   gap: 12px;
 }
 .cd-authors {
+  min-width: 0;
   display: grid;
   gap: 8px;
   margin: 0;
@@ -187,24 +235,27 @@ function moveAuthor(i, dir) {
 }
 .cd-author {
   display: grid;
-  grid-template-columns: 1fr 1.6fr auto auto auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto auto auto;
   gap: 6px;
   align-items: center;
 }
 .cd-author input {
   min-width: 0;
+  min-height: 42px;
   padding: 6px 8px;
   border: 1px solid rgb(var(--color-line));
-  border-radius: 6px;
+  color: rgb(var(--color-ink));
+  border-radius: var(--radius-control);
   font: inherit;
   font-size: var(--ui-size-14);
   background: rgb(var(--color-bg));
 }
 .cd-author button {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border: 1px solid rgb(var(--color-line));
-  border-radius: 6px;
+  color: rgb(var(--color-ink));
+  border-radius: var(--radius-control);
   background: transparent;
   cursor: pointer;
 }
@@ -216,7 +267,7 @@ function moveAuthor(i, dir) {
   color: rgb(var(--color-accent));
   border-color: rgb(var(--color-accent));
 }
-/* 28px under a finger (OPENBRAIN-74). */
+/* Keep the minimum target size on coarse pointers (OPENBRAIN-74). */
 @media (pointer: coarse) {
   .cd-author button {
     width: 32px;
@@ -229,8 +280,14 @@ function moveAuthor(i, dir) {
   gap: 8px;
 }
 @media (max-width: 640px) {
+  .cd {
+    padding: 14px;
+  }
+  .cd-author input {
+    font-size: 1rem;
+  }
   .cd-author {
-    grid-template-columns: 1fr auto auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
   }
   .cd-author input:nth-child(2) {
     grid-column: 1 / -1;

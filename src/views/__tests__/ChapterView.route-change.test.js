@@ -91,6 +91,7 @@ vi.mock("vue-router", async () => {
   return {
     useRoute: () => route,
     useRouter: () => ({ push: () => Promise.resolve() }),
+    onBeforeRouteUpdate: () => {},
     onBeforeRouteLeave: (guard) => {
       testLeaveState.guard = guard;
     },

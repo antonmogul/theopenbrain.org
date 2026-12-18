@@ -2,6 +2,11 @@
 // One count for every BaseModal on the page, so title ids never repeat (even
 // across separately mounted apps, which useId() would number alike).
 let modalSeq = 0;
+// A confirmation can open on top of a form. Each instance owns one entry.
+// Closing the top one must leave the form open and the page locked.
+const stack = [];
+let modalLayer = 0;
+let previousOverflow = "";
 </script>
 
 <script setup>
@@ -27,15 +32,45 @@ function close() {
   emit("update:modelValue", false);
   emit("close");
 }
+const isTop = () => stack.at(-1) === titleId;
 function handleBackdropClick() {
-  if (props.closeOnBackdrop) close();
+  if (isTop() && props.closeOnBackdrop) close();
 }
 function handleEscape(e) {
-  if (e.key === "Escape" && props.closeOnEscape && open.value) close();
+  if (
+    e.key !== "Escape" ||
+    e.defaultPrevented ||
+    e.isComposing ||
+    !isTop() ||
+    !open.value ||
+    !props.closeOnEscape
+  )
+    return;
+  e.preventDefault();
+  close();
 }
-watch(open, (v) => {
-  document.body.style.overflow = v ? "hidden" : "";
-});
+const layer = ref(0);
+function release() {
+  const i = stack.indexOf(titleId);
+  if (i < 0) return;
+  stack.splice(i, 1);
+  if (!stack.length) document.body.style.overflow = previousOverflow;
+}
+watch(
+  open,
+  (v) => {
+    if (typeof document === "undefined") return;
+    if (!v) return release();
+    if (!stack.length) {
+      previousOverflow = document.body.style.overflow;
+      modalLayer = 0;
+    }
+    stack.push(titleId);
+    layer.value = ++modalLayer;
+    document.body.style.overflow = "hidden";
+  },
+  { immediate: true }
+);
 // Focus (OPENBRAIN-67). A dialog that looks after its own focus
 // (useDialogFocus: ConfirmDialog, the deck dialogs) is left alone: by the
 // time this runs, focus is already in the panel. Any other dialog used to
@@ -53,10 +88,11 @@ watch(
       if (back?.isConnected) back.focus();
       return;
     }
+    if (typeof document === "undefined") return;
     const before = document.activeElement;
     await nextTick();
     await nextTick();
-    if (!open.value || !panel.value) return;
+    if (!open.value || !panel.value || !isTop()) return;
     if (panel.value.contains(document.activeElement)) return;
     opener = before && before !== document.body ? before : null;
     panel.value.focus();
@@ -88,14 +124,14 @@ function onPanelKeydown(e) {
 onMounted(() => document.addEventListener("keydown", handleEscape));
 onUnmounted(() => {
   document.removeEventListener("keydown", handleEscape);
-  document.body.style.overflow = "";
+  release();
 });
 </script>
 
 <template>
   <Teleport to="body">
     <Transition name="modal-fade">
-      <div v-if="open" class="modal-root">
+      <div v-if="open" class="modal-root" :style="{ '--modal-layer': layer }">
         <div class="modal-backdrop" @click="handleBackdropClick" />
         <div class="modal-wrap">
           <div
@@ -138,7 +174,8 @@ onUnmounted(() => {
 .modal-root {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  /* Above the site-wide feedback tools, in opening order. */
+  z-index: calc(9000 + var(--modal-layer));
   overflow-y: auto;
 }
 .modal-backdrop {
@@ -157,6 +194,11 @@ onUnmounted(() => {
 .modal-panel {
   position: relative;
   width: 100%;
+  min-width: 0;
+  /* Dialogs teleport to body, whose legacy type size is 6.25px. Supply
+     readable defaults even for an unstyled paragraph or form control. */
+  color: rgb(var(--color-ink));
+  font: 1rem/1.45 var(--font-ui);
   background: rgb(var(--color-paper));
   border: 1px solid rgb(var(--color-line));
   border-radius: var(--radius-control);
@@ -185,6 +227,8 @@ onUnmounted(() => {
   border-bottom: 1px solid rgb(var(--color-line));
 }
 .modal-title {
+  padding: 0;
+  overflow-wrap: anywhere;
   font-family: var(--font-body);
   font-size: var(--ui-size-20);
   font-weight: 500;
@@ -221,14 +265,27 @@ onUnmounted(() => {
   border-top: 1px solid rgb(var(--color-line));
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
 }
-.modal-fade-enter-active,
-.modal-fade-leave-active {
-  transition: opacity 0.18s ease;
+@media (max-width: 480px) {
+  .modal-wrap {
+    padding: 12px;
+  }
+  .modal-body,
+  .modal-footer,
+  .modal-header {
+    padding: 16px;
+  }
 }
-.modal-fade-enter-from,
-.modal-fade-leave-to {
-  opacity: 0;
+@media (prefers-reduced-motion: no-preference) {
+  .modal-fade-enter-active,
+  .modal-fade-leave-active {
+    transition: opacity 0.18s ease;
+  }
+  .modal-fade-enter-from,
+  .modal-fade-leave-to {
+    opacity: 0;
+  }
 }
 </style>

@@ -11,6 +11,14 @@ describe("QuizIntro (render smoke)", () => {
     passing_score: 80,
   };
 
+  it("keeps an empty quiz out of the attempt flow", () => {
+    const wrapper = mount(QuizIntro, {
+      props: { quiz: { ...quiz, quiz_questions: [] } },
+    });
+    expect(wrapper.text()).toContain("No questions are available yet");
+    expect(wrapper.find('[data-testid="start-quiz"]').exists()).toBe(false);
+    expect(wrapper.get("button").text()).toBe("Back to my dashboard");
+  });
   it("renders title, description and meta", () => {
     const w = mount(QuizIntro, { props: { quiz } });
     expect(w.text()).toContain("Chapter 1 Quiz");

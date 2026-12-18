@@ -1181,6 +1181,7 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+@import "@/styles/dashboard-layout.css";
 /* Full-screen states (loading / access denied) */
 .screen {
   min-height: 100vh;
@@ -1190,25 +1191,7 @@ onMounted(async () => {
   background: rgb(var(--color-bg));
 }
 
-/* Section layout helpers (mirror StudentDashboardView vocabulary) */
-.section {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-.card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 16px;
-}
-.stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
 .grid-2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
   gap: 16px;
 }
 .grid-3 {
@@ -1217,45 +1200,18 @@ onMounted(async () => {
   gap: 16px;
 }
 @media (max-width: 1100px) {
-  .grid-2,
   .grid-3 {
     grid-template-columns: 1fr;
   }
 }
-.mt-3 {
-  margin-top: 12px;
-}
-
 .card-head {
-  display: flex;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
 }
 .card-title {
-  font-family: var(--font-body);
   font-size: 1.125rem;
-  font-weight: 500;
-  color: rgb(var(--color-ink));
-  margin: 0;
 }
-.card-title.sm {
-  font-size: 1rem;
-  margin: 0 0 4px;
-}
-
 .muted {
-  font-family: var(--font-body);
-  font-size: 0.875rem;
-  color: rgb(var(--color-mute));
   margin: 0 0 12px;
-  line-height: 1.5;
-}
-.muted-mono {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: rgb(var(--color-mute));
 }
 .eyebrow-mono {
   font-family: var(--font-mono);

@@ -1,4 +1,5 @@
 import { ref, computed, watch } from "vue";
+import { clearChapterDrafts } from "@/editor/chapterDraft";
 import {
   getSessionFromStorage,
   fetchProfileREST,
@@ -20,6 +21,16 @@ const session = ref(null);
 const profile = ref(null);
 const loading = ref(true);
 const profileLoading = ref(false);
+
+// The session can end in this tab or in another tab. Unsaved chapter text
+// must not be offered to the next account on this device.
+watch(
+  () => user.value?.id,
+  (id, previous) => {
+    if (previous && previous !== id) clearChapterDrafts(previous);
+  },
+  { flush: "sync" }
+);
 
 // Keep the shared API client's session holder in sync with the auth session,
 // so services/api/client.js + everything migrated onto it sends the right token.

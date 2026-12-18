@@ -75,11 +75,22 @@ async function type(text) {
   const input = dialog().querySelector(".mp-search input");
   input.value = text;
   input.dispatchEvent(new Event("input"));
-  await new Promise((r) => setTimeout(r, 350)); // SearchInput's debounce
   await flushPromises();
 }
 
 describe("MediaPicker", () => {
+  it("applies an in-memory search before a quick click can select a stale result", async () => {
+    open({ types: ["image"] });
+    await type("Cortisol");
+    dialog().querySelector(".mp-item").click();
+    expect(wrapper.emitted("pick")[0][0].id).toBe("img-there");
+  });
+  it("waits for media before picking the initial scope", async () => {
+    open({ types: ["image"], chapterIds: HERE, loading: true, media: [] });
+    expect(status()).toContain("Loading figures");
+    await wrapper.setProps({ loading: false, media });
+    expect(titles()).toEqual(["Starburst amacrine cell"]);
+  });
   it("lists the whole library when it isn't told the chapter", async () => {
     open({ types: ["image"] });
     await flushPromises();

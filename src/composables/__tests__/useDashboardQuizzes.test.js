@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ref } from "vue";
+import { flushPromises } from "@vue/test-utils";
 
 vi.mock("@/services/api/client", () => ({ authedRequest: vi.fn() }));
 import { authedRequest } from "@/services/api/client";
@@ -10,6 +11,116 @@ describe("useDashboardQuizzes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     profile = ref({ id: "creator-1" });
+  });
+
+  it("batches paged quiz stats and distinguishes ungraded attempts from zero scores", async () => {
+    const data = {
+      quizzes: [
+        { id: "a", passing_score: 90, quiz_questions: [{ count: 7 }] },
+        { id: "b", quiz_questions: [{ count: 2 }] },
+      ],
+      quiz_attempts: [
+        {
+          id: "s1",
+          quiz_id: "a",
+          status: "completed",
+          score: 3,
+          total_points: 4,
+          passed: true,
+        },
+        {
+          id: "s2",
+          quiz_id: "a",
+          status: "completed",
+          score: 0,
+          total_points: 10,
+        },
+        { id: "s3", quiz_id: "b", status: "in_progress" },
+      ],
+    };
+    authedRequest.mockImplementation(async (endpoint) => {
+      const [name, query] = endpoint.split("?");
+      const offset = Number(new URLSearchParams(query).get("offset"));
+      return data[name].slice(offset, offset + 1);
+    });
+    const q = useDashboardQuizzes(profile);
+    await q.fetchQuizzes();
+    expect(q.quizzes.value[0]).toMatchObject({
+      questionCount: 7,
+      attemptCount: 2,
+      avgScore: 38,
+      passRate: 50,
+    });
+    expect(q.quizzes.value[1]).toMatchObject({
+      questionCount: 2,
+      attemptCount: 1,
+      avgScore: null,
+      passRate: null,
+    });
+    expect(
+      authedRequest.mock.calls.every(
+        ([endpoint]) => !endpoint.includes("quiz_id=eq.")
+      )
+    ).toBe(true);
+  });
+
+  it("opens the first question only after the new quiz is saved and ignores repeat submits", async () => {
+    let finish;
+    authedRequest
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+      )
+      .mockResolvedValue([]);
+    const q = useDashboardQuizzes(profile);
+    q.openQuizEditor();
+    q.quizForm.value.title = "Vision";
+    const saving = q.saveQuiz();
+    await q.saveQuiz();
+    expect(q.quizSaving.value).toBe(true);
+    expect(authedRequest).toHaveBeenCalledTimes(1);
+    expect(q.showQuestionEditor.value).toBe(false);
+    finish([{ id: "new", title: "Vision" }]);
+    await saving;
+    expect(q.editingQuiz.value.id).toBe("new");
+    expect(q.showQuestionEditor.value).toBe(true);
+    expect(q.quizSaving.value).toBe(false);
+    q.closeQuestionEditor();
+    expect(q.showQuizEditor.value).toBe(true);
+  });
+
+  it("preserves untimed quizzes and zero pass marks, and discards cancelled edits", () => {
+    authedRequest.mockResolvedValue([]);
+    const q = useDashboardQuizzes(profile);
+    q.openQuizEditor({ id: "a", time_limit_minutes: null, passing_score: 0 });
+    expect(q.quizForm.value).toMatchObject({
+      time_limit_minutes: null,
+      passing_score: 0,
+    });
+    const question = { id: "q", options: ["A", "B"], correct_answer: "A" };
+    q.openQuestionEditor(question);
+    q.questionForm.value.options[0] = "Changed";
+    q.closeQuestionEditor();
+    expect(question.options[0]).toBe("A");
+  });
+
+  it("ignores a previous quiz's questions when the author opens another quiz", async () => {
+    let finish;
+    authedRequest
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+      )
+      .mockResolvedValueOnce([{ id: "b1" }]);
+    const q = useDashboardQuizzes(profile);
+    q.openQuizEditor({ id: "a" });
+    q.openQuizEditor({ id: "b" });
+    await flushPromises();
+    finish([{ id: "a1" }]);
+    await flushPromises();
+    expect(q.quizForm.value.questions).toEqual([{ id: "b1" }]);
   });
 
   it("openQuizEditor(null) resets form and opens editor", () => {
@@ -32,6 +143,95 @@ describe("useDashboardQuizzes", () => {
     const body = JSON.parse(postCall[1].body);
     expect(body.created_by).toBe("creator-1");
     expect(body.title).toBe("Quiz A");
+  });
+
+  describe("the creator's answers match submit_quiz", () => {
+    function newQuestion() {
+      authedRequest.mockImplementation(async (_, init = {}) =>
+        init.method ? [{ id: "row" }] : []
+      );
+      const q = useDashboardQuizzes(profile);
+      q.openQuizEditor({ id: "q1", title: "Vision" });
+      q.openQuestionEditor();
+      q.questionForm.value.question_text = "Which receptor?";
+      return q;
+    }
+    const sent = () =>
+      authedRequest.mock.calls
+        .filter(([, init]) => init?.method)
+        .map(([, init]) => JSON.parse(init.body));
+    it.each([
+      ["true", "True"],
+      ["false", "False"],
+    ])(
+      "edits the older %s value without changing its meaning",
+      async (legacy, expected) => {
+        const q = newQuestion();
+        q.openQuestionEditor({
+          id: "b",
+          question_text: "Is this true?",
+          question_type: "true_false",
+          correct_answer: legacy,
+          points: 1,
+          order_index: 3,
+        });
+        expect(q.questionForm.value.correct_answer).toBe(expected);
+        await q.saveQuestion();
+        expect(sent()).toEqual([
+          expect.objectContaining({
+            options: null,
+            correct_answer: expected,
+            order_index: 3,
+          }),
+        ]);
+      }
+    );
+
+    it("discards unused slots and adds after the last stored question, even with gaps", async () => {
+      const q = newQuestion();
+      await flushPromises();
+      q.quizForm.value.questions = [{ order_index: 0 }, { order_index: 2 }];
+      Object.assign(q.questionForm.value, {
+        options: [" Rods ", "", "Cones", " "],
+        correct_answer: " Rods ",
+      });
+      await q.saveQuestion();
+      expect(sent()[0]).toMatchObject({
+        options: ["Rods", "Cones"],
+        correct_answer: "Rods",
+        order_index: 3,
+      });
+    });
+
+    it.each([
+      [{ question_text: " " }, "Enter a question"],
+      [{ options: ["A", "", "", ""] }, "at least two"],
+      [{ options: ["A", " A "] }, "different text"],
+      [{ options: ["A", "B"], correct_answer: "C" }, "correct option"],
+      [{ question_type: "true_false", correct_answer: "B" }, "True or False"],
+      [
+        { question_type: "short_answer", correct_answer: "  " },
+        "expected answer",
+      ],
+      [
+        { question_type: "short_answer", correct_answer: "A", points: 0 },
+        "whole number",
+      ],
+    ])(
+      "keeps an invalid draft open without sending it (%j)",
+      async (form, text) => {
+        const q = newQuestion();
+        Object.assign(q.questionForm.value, form);
+        await q.saveQuestion();
+        expect(q.quizNotice.value).toContain(text);
+        expect(q.showQuestionEditor.value).toBe(true);
+        expect(sent()).toEqual([]);
+        q.questionForm.value.question_text = "Revised question";
+        expect(q.quizNotice.value).toBe("");
+        q.closeQuestionEditor();
+        expect(q.quizNotice.value).toBe("");
+      }
+    );
   });
 
   it("saveQuestion is a no-op when no quiz is being edited", async () => {
@@ -159,7 +359,15 @@ describe("useDashboardQuizzes", () => {
       authedRequest.mockImplementation(async (path, init = {}) => {
         if (!init.method || init.method === "GET")
           return path.startsWith("quiz_questions")
-            ? [{ id: "qq1", question_text: "Q?", order_index: 0 }]
+            ? [
+                {
+                  id: "qq1",
+                  question_text: "Q?",
+                  question_type: "true_false",
+                  correct_answer: "True",
+                  order_index: 0,
+                },
+              ]
             : [];
         return [];
       });
@@ -196,7 +404,13 @@ describe("useDashboardQuizzes", () => {
       nothingChanges();
       const q = useDashboardQuizzes(profile);
       q.openQuizEditor(QUIZ);
-      q.openQuestionEditor({ id: "qq1", question_text: "Q?", order_index: 0 });
+      q.openQuestionEditor({
+        id: "qq1",
+        question_text: "Q?",
+        question_type: "true_false",
+        correct_answer: "True",
+        order_index: 0,
+      });
       q.questionForm.value.question_text = "A better question?";
       await q.saveQuestion();
       const [path, init] = writes()[0];
@@ -205,6 +419,8 @@ describe("useDashboardQuizzes", () => {
       expect(q.quizNotice.value).toContain("this question no longer exists");
       expect(q.showQuestionEditor.value).toBe(true);
       expect(q.questionForm.value.question_text).toBe("A better question?");
+      q.questionForm.value.question_text = "Edited again";
+      expect(q.quizNotice.value).toContain("this question no longer exists");
     });
 
     it("says a new question wasn't added", async () => {
@@ -212,6 +428,11 @@ describe("useDashboardQuizzes", () => {
       const q = useDashboardQuizzes(profile);
       q.openQuizEditor(QUIZ);
       q.openQuestionEditor();
+      Object.assign(q.questionForm.value, {
+        question_text: "Q?",
+        question_type: "true_false",
+        correct_answer: "False",
+      });
       await q.saveQuestion();
       expect(q.quizNotice.value).toBe("The question wasn't added. Try again.");
       expect(q.showQuestionEditor.value).toBe(true);
@@ -258,7 +479,11 @@ describe("useDashboardQuizzes", () => {
       const q = useDashboardQuizzes(profile);
       q.openQuizEditor({ id: "q1", title: "Quiz A" });
       q.openQuestionEditor();
-      q.questionForm.value.question_text = "Q?";
+      Object.assign(q.questionForm.value, {
+        question_text: "Q?",
+        options: ["A", "B", "", ""],
+        correct_answer: "B",
+      });
       await q.saveQuestion();
       expect(q.quizNotice.value).toBe("");
       expect(q.showQuestionEditor.value).toBe(false);

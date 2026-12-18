@@ -1,15 +1,27 @@
 // Real app + public Retina snapshot, fake creator session and in-memory REST.
 // No authenticated production request or production write is made.
 import { chromium, webkit, devices } from "@playwright/test";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { readFile, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 const fixture = JSON.parse(
   await readFile("src/editor/__tests__/fixtures/retina.editor.json", "utf8")
 );
-const env = await readFile(".env", "utf8");
-const ref = env.match(/VITE_SUPABASE_URL=.*https:\/\/([^.]+)/)[1];
-const base = process.argv[2] || "http://127.0.0.1:4210";
-const out = "/Volumes/Brain/artifacts/feedback-2026-12-02/OPENBRAIN-110";
+// See docs/retina-editing-safety.md for the matching local Vite command.
+// Never require a real project key, sign-in or a developer's private .env.
+const ref = new URL(
+  process.env.VITE_SUPABASE_URL || "https://dashboard-fixture.supabase.co"
+).hostname.split(".")[0];
+const origin = new URL(process.argv[2] || "http://127.0.0.1:4210");
+assert(
+  ["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname),
+  "Use a local test server"
+);
+const base = origin.origin;
+const out =
+  process.env.EDITOR_OUT || (await mkdtemp(join(tmpdir(), "retina-editor-")));
+console.log("Writing editor screenshots to", out);
 await mkdir(out, { recursive: true });
 const results = [];
 for (const [engine, options] of [
@@ -33,7 +45,10 @@ for (const [engine, options] of [
   else delete process.env.PW_TEST_SCREENSHOT_NO_FONTS_READY;
   const browser = await engine.launch({ headless: true });
   try {
-    const context = await browser.newContext(options);
+    const context = await browser.newContext({
+      ...options,
+      serviceWorkers: "block",
+    });
     const rows = structuredClone(fixture.paragraphs);
     const writes = [];
     const errors = [];
@@ -65,6 +80,10 @@ for (const [engine, options] of [
           const id = url.searchParams.get("id")?.slice(3);
           const row = rows.find((r) => r.id === id);
           assert(row);
+          assert.equal(
+            url.searchParams.get("updated_at"),
+            row.updated_at ? "eq." + row.updated_at : "is.null"
+          );
           const body = req.postDataJSON();
           writes.push({ id, body });
           Object.assign(row, body);
@@ -87,7 +106,7 @@ for (const [engine, options] of [
       }
       if (url.pathname.startsWith("/auth/v1/"))
         return route.fulfill({ json: {} });
-      if (req.method() !== "GET") {
+      if (url.origin !== base || !["GET", "HEAD"].includes(req.method())) {
         blocked.push(req.url());
         return route.abort();
       }
@@ -103,6 +122,14 @@ for (const [engine, options] of [
     assert.equal(await page.locator(".ce-block-view").count(), 206);
     assert.equal(writes.length, 0);
     const name = `${engine.name()}-${options.viewport.width}`;
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    const copies = () =>
+      page.evaluate(() =>
+        Object.keys(sessionStorage)
+          .filter((k) => k.startsWith("ob.chapterDraft."))
+          .map((k) => JSON.parse(sessionStorage.getItem(k)))
+      );
+    await page.locator(".ce-cover-img").first().waitFor();
     await page.screenshot({
       path: `${out}/${name}-overview.png`,
       animations: "disabled",
@@ -131,18 +158,59 @@ for (const [engine, options] of [
     await prose.evaluate((el) => {
       el.editor.commands.setTextSelection({ from: 1, to: 15 });
     });
-    await page.keyboard.type("Editedword");
+    await page.keyboard.type("Retinal cells");
+    await page.getByText("Saved in this tab", { exact: true }).waitFor();
+    await page
+      .locator(".pe")
+      .evaluate((el) =>
+        el.scrollIntoView({ block: "center", behavior: "instant" })
+      );
     await page.screenshot({
       path: `${out}/${name}-editing.png`,
       animations: "disabled",
       caret: "initial",
       timeout: 15000,
     });
+    // An unsaved preview, search and recovery must never publish.
+    assert.equal((await copies())[0]?.id, paragraph.id);
+    await button("Preview").click();
+    assert(
+      (await page.locator(".pe-render").textContent()).includes("Retinal cells")
+    );
+    await button("Back to editing").click();
+    await button("Find in chapter").click();
+    const search = page.getByRole("combobox", { name: /Search chapter/ });
+    await search.fill("photoreceptors");
+    await search.press("ArrowDown");
+    await search.press("Enter");
+    await page.waitForFunction(
+      () =>
+        document.activeElement.hasAttribute("data-block-id") ||
+        document.activeElement.hasAttribute("data-section-id")
+    );
+    await button("Back to edit").click();
+    await page.waitForFunction(() =>
+      document.activeElement.matches(".pe-content .tiptap")
+    );
+    await page.keyboard.press("Escape");
+    await button("Keep editing").click();
+    assert.equal(writes.length, 0);
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.reload();
+    await button("Resume editing").click();
+    await button("Continue").click();
+    await page.waitForFunction(
+      () => document.querySelector(".pe-content .tiptap")?.editor?.isInitialized
+    );
+    assert((await prose.innerText()).includes("Retinal cells"));
+    assert.equal(writes.length, 0);
     await page
       .locator(".pe-footer")
       .getByRole("button", { name: "Save", exact: true })
       .click();
     await prose.waitFor({ state: "detached" });
+    await prose.waitFor({ state: "detached" });
+    assert.deepEqual(await copies(), []);
     assert.equal(writes.length, 1);
     assert.equal(writes[0].id, paragraph.id);
     assert.deepEqual(
@@ -157,15 +225,14 @@ for (const [engine, options] of [
       rows.find((r) => r.id === paragraph.id).animation_id,
       paragraph.animation_id
     );
-    assert(writes[0].body.content.blocks[0].content.startsWith("Editedword "));
-    await page
-      .locator(".ce-top")
-      .getByRole("button", { name: "Undo", exact: true })
-      .click();
-    await page.waitForFunction(
-      () =>
-        !document.querySelector(".ce-top button")?.textContent?.includes("Undo")
+    assert(
+      writes[0].body.content.blocks[0].content.startsWith("Retinal cells ")
     );
+    const undo = page
+      .locator(".ce-top")
+      .getByRole("button", { name: "Undo", exact: true });
+    await undo.click();
+    await undo.waitFor({ state: "hidden" });
     assert.equal(writes.length, 2);
     assert.deepEqual(
       rows.find((r) => r.id === paragraph.id).content,
@@ -205,17 +272,21 @@ for (const [engine, options] of [
       engine: engine.name(),
       width: options.viewport.width,
       paragraphs: 206,
+      preview: true,
+      search: true,
+      recovered: true,
       saves: 1,
       undos: 1,
       errors,
       overflow,
       beforeCharacters: before.length,
     });
-    console.log(`${name}: 206 rows, edit/save/undo passed`);
+    console.log(`${name}: 206 rows, preview/find/recover/save/undo passed`);
   } finally {
     await browser.close();
   }
 }
+assert(results.length, "No configured device matched EDITOR_WIDTH");
 await writeFile(
   `${out}/browser-results.json`,
   JSON.stringify(results, null, 2)

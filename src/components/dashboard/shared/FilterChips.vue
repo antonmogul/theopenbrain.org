@@ -55,10 +55,8 @@ function select(v) {
   border: 1px solid rgb(var(--color-line));
   border-radius: var(--radius-control);
   background: transparent;
-  font-family: var(--font-mono);
-  font-size: var(--ui-size-11);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font: 500 var(--ui-size-14)/1.35 var(--font-body);
+  min-height: 2.75rem;
   color: rgb(var(--color-mute));
   cursor: pointer;
   transition:
@@ -69,15 +67,15 @@ function select(v) {
   color: rgb(var(--color-ink));
 }
 .chip.on {
+  background: rgb(var(--color-accent) / 0.09);
   border-color: rgb(var(--color-accent));
   color: color-mix(
     in srgb,
-    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-accent)) 42%,
     rgb(var(--color-ink))
   );
 }
 .chip-count {
-  font-size: var(--ui-size-10);
-  opacity: 0.7;
+  font-size: var(--ui-size-12);
 }
 </style>

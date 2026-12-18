@@ -23,7 +23,9 @@ const require = createRequire(import.meta.url);
 const harness = process.env.HISTORY_SQL_HARNESS;
 const migration = (name) =>
   readFileSync(`supabase/migrations/${name}.sql`, "utf8");
-const moves = migration("20261204200000_atomic_chapter_moves");
+const positionMove = migration("20261218190000_move_paragraph_to");
+const moves =
+  migration("20261204200000_atomic_chapter_moves") + "\n" + positionMove;
 const schema = [
   migration("20250101000000_initial_schema").replace(
     /^CREATE EXTENSION .*$/gm,
@@ -287,6 +289,101 @@ describe.skipIf(!harness)(
           /permission denied/
         );
         expect(await blockOrder()).toBe("ABC");
+      });
+    });
+
+    describe("move a block to a position", () => {
+      const run = async (
+        user,
+        id,
+        order = [ids.a, ids.b, ids.c],
+        versions = order.map(() => LOADED)
+      ) =>
+        (
+          await rows(
+            user,
+            "select public.move_paragraph_to($1,$2,$3) as changes",
+            [id, order, versions]
+          )
+        )[0].changes;
+      it("rotates across gaps, and moves back with the returned versions and original identities", async () => {
+        await setup();
+        await db.exec(positionMove);
+        await db.exec(`alter table paragraphs disable trigger user;
+           update paragraphs set order_index = 10 where id='${ids.c}';
+           alter table paragraphs enable trigger user;`);
+        const changed = await run(CAROL, ids.a);
+        expect(changed.map((r) => [r.id, r.order_index])).toEqual([
+          [ids.b, 0],
+          [ids.c, 1],
+          [ids.a, 10],
+        ]);
+        expect(await blockOrder()).toBe("BCA");
+        expect(await blockOrder(ids.s2)).toBe("Z");
+        await run(
+          CAROL,
+          ids.a,
+          changed.map((r) => r.id),
+          changed.map((r) => r.updated_at)
+        );
+        expect(await blockOrder()).toBe("ABC");
+        const after = await stored(
+          "select id,content_text,order_index from paragraphs where section_id=$1 order by order_index",
+          [ids.s1]
+        );
+        expect(after.map((r) => [r.id, r.content_text, r.order_index])).toEqual(
+          [
+            [ids.a, "A", 0],
+            [ids.b, "B", 1],
+            [ids.c, "C", 10],
+          ]
+        );
+      });
+      it("refuses stale, malformed, reordered, partial and cross-section moves without writing", async () => {
+        await setup();
+        const { a, b, c, z } = ids;
+        for (const args of [
+          [b],
+          [z],
+          [a, []],
+          [a, [a]],
+          [a, [a, a, c]],
+          [a, [a, c]],
+          [a, [a, c, b]],
+          [a, [a, z]],
+          [a, [a, b, c], [LOADED]],
+          [a, [a, b, c], [LOADED, null, LOADED]],
+        ]) {
+          await expect(run(CAROL, ...args)).rejects.toThrow(/move_stale/);
+        }
+        expect(await untouched("paragraphs")).toBe(true);
+        await db.query("update paragraphs set content_text='B' where id=$1", [
+          b,
+        ]);
+        await expect(run(CAROL, a)).rejects.toThrow(/move_stale/);
+        expect(await blockOrder()).toBe("ABC");
+      });
+      it("keeps subsection headers and boundaries in place", async () => {
+        await setup();
+        await db.exec(`alter table paragraphs disable trigger user;
+           update paragraphs set subsection_level=1 where id='${ids.b}';`);
+        await expect(run(CAROL, ids.a)).rejects.toThrow(/move_stale/);
+        await db.exec(`update paragraphs set subsection_level=0,is_subsection_header=true where id='${ids.b}';
+           alter table paragraphs enable trigger user;`);
+        await expect(run(CAROL, ids.c)).rejects.toThrow(/move_stale/);
+        expect(await blockOrder()).toBe("ABC");
+      });
+      it("allows only creators, and rolls back a failure after two writes", async () => {
+        await setup();
+        for (const user of [ALICE, PAT])
+          await expect(run(user, ids.a)).rejects.toThrow(/Only creators/);
+        await expect(run(null, ids.a)).rejects.toThrow(/permission denied/);
+        await db.exec(`create function stop_rotation() returns trigger language plpgsql as $$
+          begin if new.id='${ids.c}' then raise exception 'interrupted'; end if; return new; end $$;
+          create trigger stop_rotation before update on paragraphs for each row execute function stop_rotation();`);
+        await expect(run(CAROL, ids.a)).rejects.toThrow(/interrupted/);
+        expect(await blockOrder()).toBe("ABC");
+        expect(await untouched("paragraphs")).toBe(true);
       });
     });
 

@@ -136,6 +136,84 @@ describe("QuizView", () => {
     expect(wrapper.findComponent(QuizIntro).exists()).toBe(true);
   });
 
+  it("visits a skipped question, keeps the second answer, and returns focus to the question", async () => {
+    serve({
+      quiz: { ...QUIZ, quiz_questions: [QUESTION, { ...QUESTION, id: "q2" }] },
+    });
+    const wrapper = mount(QuizView, {
+      attachTo: document.body,
+      global: { stubs: { Teleport: true } },
+    });
+    try {
+      await flushPromises();
+      await wrapper.get('[data-testid="start-quiz"]').trigger("click");
+      await flushPromises();
+      const next = () =>
+        wrapper.get('[data-testid="next-question"]').trigger("click");
+      await next();
+      await wrapper.get('[data-testid="option-1"]').trigger("click");
+      await next();
+      await flushPromises();
+      expect(wrapper.get('[role="dialog"]').text()).toContain("1 of 2");
+      expect(document.activeElement.textContent).toContain("Go back");
+      await wrapper.get(".check-missing").trigger("click");
+      await flushPromises();
+      expect(document.activeElement.classList.contains("question-text")).toBe(
+        true
+      );
+      expect(
+        wrapper.get('[aria-current="step"]').attributes("aria-label")
+      ).toBe("Question 1, unanswered");
+      await next();
+      expect(
+        wrapper.get('[data-testid="option-1"]').attributes("aria-pressed")
+      ).toBe("true");
+      expect(calls("POST", "rpc/submit_quiz")).toHaveLength(0);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it("does not count a cleared short answer or whitespace as an answer", async () => {
+    serve({
+      quiz: {
+        ...QUIZ,
+        quiz_questions: [{ ...QUESTION, question_type: "short_answer" }],
+      },
+    });
+    const w = await openQuiz();
+    await startAndAnswer(w, "Rods");
+    expect(w.get('[role="progressbar"]').attributes("aria-valuenow")).toBe("1");
+    await w.get('[data-testid="short-answer-input"]').setValue("  ");
+    expect(w.get('[role="progressbar"]').attributes("aria-valuenow")).toBe("0");
+    await w.get('[data-testid="next-question"]').trigger("click");
+    expect(w.get(".check-missing").text()).toContain("question 1");
+    expect(leaveGuard()).toBe(false);
+    await flushPromises();
+    expect(w.find('[role="dialog"]').exists()).toBe(false);
+    expect(leaveGuard()).toBe(true);
+    w.unmount();
+  });
+
+  it("sends a true/false answer with the exact capitalisation expected by the database", async () => {
+    serve({
+      quiz: {
+        ...QUIZ,
+        quiz_questions: [
+          { ...QUESTION, question_type: "true_false", options: null },
+        ],
+      },
+    });
+    const w = await openQuiz();
+    await w.get('[data-testid="start-quiz"]').trigger("click");
+    await flushPromises();
+    await w.get('[data-testid="option-1"]').trigger("click");
+    await handIn(w);
+    const [[, sent]] = calls("POST", "rpc/submit_quiz");
+    expect(JSON.parse(sent.body).p_answers).toEqual({ q1: "False" });
+    w.unmount();
+  });
+
   it("hands the answers to the database and shows its result", async () => {
     serve({
       result: {

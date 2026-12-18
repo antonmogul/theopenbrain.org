@@ -60,6 +60,7 @@
     <!-- Section title - editable for creators -->
     <EditableBlock
       v-if="isCreator && !boxTail"
+      plain-title
       :content="section.title"
       :paragraph-id="`section-title-${section.id}`"
       :is-creator="isCreator"
@@ -387,13 +388,13 @@ const saveContent = inject("saveContent", null);
 // Saves go straight through the injected saveContent and are returned so
 // EditableBlock can show a failure. Nothing is re-emitted upward: the parent
 // used to save the same row again (OPENBRAIN-58).
-const handleParagraphSave = ({ paragraphId, content }) =>
-  saveContent({ paragraphId, content, type: "paragraph" });
+const handleParagraphSave = (edit) =>
+  saveContent({ ...edit, type: "paragraph" });
 
-const handleSectionTitleSave = ({ content }) =>
+const handleSectionTitleSave = (edit) =>
   saveContent({
+    ...edit,
     paragraphId: props.section.id,
-    content,
     type: "section-title",
   });
 </script>

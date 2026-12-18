@@ -6,6 +6,8 @@
 import FlashcardPanel from "../FlashcardPanel.vue";
 import { flashcards, modalFrame } from "../../__stories__/chapterFixtures";
 
+import { paged } from "@/stories/dashboardFixtures.mjs";
+
 export default {
   title: "Chapter/Demos/FlashcardPanel",
   component: FlashcardPanel,
@@ -24,7 +26,7 @@ export default {
 export const Default = {
   parameters: {
     api: {
-      "flashcards?module_id=eq.retina-module": flashcards,
+      "flashcards?module_id=eq.retina-module": paged(flashcards),
       flashcard_responses: [],
       flashcard_sessions: [{ id: "storybook-session" }],
     },

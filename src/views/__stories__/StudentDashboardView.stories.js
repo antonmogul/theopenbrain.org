@@ -7,7 +7,39 @@
  */
 import ViewStoryShell from "@/stories/ViewStoryShell.vue";
 import StudentDashboardView from "../StudentDashboardView.vue";
-import { apiFixtures } from "@/stories/openBrainFixtures";
+import { apiFixtures, quizFixture } from "@/stories/openBrainFixtures";
+
+import {
+  modules,
+  savedRows,
+  studyRows,
+  paged,
+} from "@/stories/dashboardFixtures.mjs";
+const studentApi = {
+  "trending_highlights?": [
+    {
+      ...savedRows.highlights[0],
+      highlight_count: 18,
+      last_highlighted_at: savedRows.highlights[0].created_at,
+    },
+  ],
+  ...apiFixtures,
+  "modules?": modules.slice(0, 2),
+  "quizzes?": [
+    {
+      ...quizFixture,
+      module_id: modules[0].id,
+      module: modules[0],
+      attempts: studyRows.quiz_attempts,
+    },
+  ],
+  ...Object.fromEntries(
+    Object.entries({ ...studyRows, ...savedRows }).map(([key, rows]) => [
+      key + "?",
+      paged(rows),
+    ])
+  ),
+};
 
 export default {
   title: "Views/Student/StudentDashboardView",
@@ -15,26 +47,35 @@ export default {
   parameters: {
     layout: "fullscreen",
     auth: { authenticated: true, role: "student" },
-    api: apiFixtures,
+    api: studentApi,
   },
-  render: () => ({
+  args: { path: "/student" },
+  render: (args) => ({
+    setup: () => ({ args }),
     components: { StudentDashboardView, ViewStoryShell },
-    template: `<ViewStoryShell label="StudentDashboardView" path="/student"><StudentDashboardView /></ViewStoryShell>`,
+    template: `<ViewStoryShell label="StudentDashboardView" :path="args.path"><StudentDashboardView /></ViewStoryShell>`,
   }),
 };
 
 /** Enrolled in NEUR 101 with a chapter in progress. */
 export const Default = {};
+export const MyChapters = { args: { path: "/student?section=chapters" } };
+export const Flashcards = { args: { path: "/student?section=flashcards" } };
+export const MyNotes = { args: { path: "/student?section=notes" } };
 
-/** A brand-new student: every section in its empty state. */
+/** A brand-new student with no reading or practice history. */
 export const NoEnrollments = {
   parameters: {
     api: {
-      ...apiFixtures,
+      ...studentApi,
       "course_enrollments?": [],
       "reading_progress?": [],
       "quiz_attempts?": [],
       "flashcard_sessions?": [],
+      "flashcards?": [],
+      "quizzes?": [],
+      "notes?": [],
+      "highlights?": [],
     },
   },
 };
@@ -46,7 +87,7 @@ export const NoEnrollments = {
 export const LoadFailed = {
   parameters: {
     api: {
-      ...apiFixtures,
+      ...studentApi,
       "course_enrollments?": () =>
         Promise.reject(
           Object.assign(new Error("API Error 500"), { status: 500 })

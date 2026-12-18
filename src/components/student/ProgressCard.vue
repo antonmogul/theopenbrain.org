@@ -1,4 +1,6 @@
 <script setup>
+import { publicAsset } from "@/helper/publicAsset.mjs";
+import { coverForModule } from "@/helper/chapterCover";
 import { computed } from "vue";
 import { shortDate } from "@/utils/format";
 
@@ -17,18 +19,33 @@ const hasContent = computed(
 
 const module = computed(() => props.continueReading?.module || {});
 const course = computed(() => props.continueReading?.course || {});
-const scrollPosition = computed(
-  () => props.continueReading?.scrollPosition || 0
+const scrollPosition = computed(() =>
+  Math.min(100, Math.max(0, Number(props.continueReading?.scrollPosition) || 0))
+);
+
+const starting = computed(
+  () =>
+    hasContent.value &&
+    !props.continueReading?.lastAccessedAt &&
+    scrollPosition.value === 0
+);
+const action = computed(() =>
+  !hasContent.value
+    ? "Browse chapters"
+    : starting.value
+      ? "Start reading"
+      : "Continue reading"
 );
 
 const continueRoute = computed(() => {
   if (!module.value.slug) return null;
   const query = { resume: "1" };
-  if (course.value.id) query.courseId = course.value.id;
+  const courseId = props.continueReading?.courseId || course.value.id;
+  if (courseId) query.courseId = courseId;
   return {
     name: "chapter",
     params: {
-      number: module.value.courseModuleOrder || module.value.order_index || 1,
+      number: module.value.order_index ?? module.value.courseModuleOrder ?? 1,
       slug: module.value.slug,
     },
     query,
@@ -65,24 +82,32 @@ const lastAccessed = computed(() =>
 
 <template>
   <router-link
-    v-if="hasContent"
     class="progress-card"
-    :to="continueRoute"
-    :aria-label="`Continue reading ${module.title} at ${Math.round(scrollPosition)} percent`"
+    :to="hasContent ? continueRoute : '/chapters'"
+    :aria-label="
+      hasContent
+        ? starting
+          ? `Start reading ${module.title}`
+          : `Continue reading ${module.title} at ${Math.round(scrollPosition)} percent`
+        : 'Browse chapters'
+    "
   >
     <div class="card-content">
       <div class="card-header">
-        <span class="card-label">Continue Reading</span>
-        <span v-if="lastAccessed" class="last-accessed">
-          {{ lastAccessed }}
-        </span>
+        <span class="card-label">{{
+          hasContent ? action : "The Open Brain"
+        }}</span>
+        <span v-if="hasContent && lastAccessed" class="last-accessed">{{
+          lastAccessed
+        }}</span>
       </div>
-
-      <h3 class="module-title">{{ module.title }}</h3>
-      <p class="course-name">{{ course.title }}</p>
-
-      <!-- Progress indicator -->
-      <div class="progress-section">
+      <h3 class="module-title">
+        {{ hasContent ? module.title : "Find your next chapter" }}
+      </h3>
+      <p v-if="hasContent && course.title" class="course-name">
+        {{ course.title }}
+      </p>
+      <div v-if="hasContent" class="progress-section">
         <div
           class="progress-bar"
           role="progressbar"
@@ -96,195 +121,117 @@ const lastAccessed = computed(() =>
             :style="{ width: scrollPosition + '%' }"
           ></div>
         </div>
-        <span class="progress-text"
-          >{{ Math.round(scrollPosition) }}% complete</span
-        >
+        <span>{{ Math.round(scrollPosition) }}% read</span>
       </div>
-    </div>
-
-    <div class="card-action">
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        width="24"
-        height="24"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
+      <p v-else class="course-name">Open a chapter to save your place here.</p>
+      <span class="card-action"
+        >{{ action }} <span aria-hidden="true">→</span></span
       >
-        <polyline points="9 18 15 12 9 6"></polyline>
-      </svg>
+    </div>
+    <div class="cover">
+      <img
+        :src="
+          publicAsset(
+            hasContent
+              ? coverForModule(module)
+              : '/publicAssets/images/attention-matisse-reader.jpg'
+          )
+        "
+        alt=""
+      />
     </div>
   </router-link>
-
-  <!-- Empty state -->
-  <div class="progress-card empty" v-else>
-    <div class="empty-content">
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        width="48"
-        height="48"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.5"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      >
-        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
-        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
-      </svg>
-      <h3>Start reading</h3>
-      <p>Open a chapter and it appears here.</p>
-    </div>
-  </div>
 </template>
-
 <style scoped>
 .progress-card {
-  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
-  border-radius: var(--radius-control);
-  padding: 0.9375rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  cursor: pointer;
-  transition: all 0.2s;
-  margin-bottom: 1.25rem;
-  color: inherit;
+  background: rgb(var(--color-dark-surface));
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  color: white;
   text-decoration: none;
 }
-
-.progress-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 24px rgba(59, 130, 246, 0.3);
-}
-
-.progress-card:focus-visible {
-  outline: 3px solid rgb(var(--color-ink));
-  outline-offset: 3px;
-}
-
-.progress-card.empty {
-  background: white;
-  border: 2px dashed rgb(var(--color-line));
-  cursor: default;
-  justify-content: center;
-  min-height: 180px;
-}
-
-.progress-card.empty:hover {
-  transform: none;
-  box-shadow: none;
-}
-
 .card-content {
-  flex: 1;
-  min-width: 0;
+  padding: clamp(1.5rem, 3vw, 3rem);
 }
-
-.card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 0.46875rem;
-}
-
-.card-label {
-  font-family: "IBM Plex Mono", monospace;
-  font-size: var(--type-label-size);
-  color: rgba(255, 255, 255, 0.92);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.last-accessed {
-  font-size: var(--type-label-size);
-  color: rgba(255, 255, 255, 0.9);
-}
-
-.module-title {
-  font-family: "IBM Plex Sans", sans-serif;
-  font-size: var(--ui-size-15);
-  font-weight: 600;
-  color: white;
-  margin: 0 0 0.15625rem 0;
-  line-height: 1.3;
-}
-
-.course-name {
-  font-size: var(--type-caption-size);
-  color: rgba(255, 255, 255, 0.92);
-  margin: 0 0 0.625rem 0;
-}
-
+.card-header,
 .progress-section {
   display: flex;
   align-items: center;
-  gap: 0.625rem;
+  gap: 1rem;
+  font: var(--ui-size-13)/1.4 var(--font-mono);
 }
-
+.card-header {
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+.card-label {
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgb(var(--color-complete));
+}
+.last-accessed,
+.course-name {
+  color: rgb(255 255 255/0.8);
+}
+.module-title {
+  font: 500 clamp(1.65rem, 2.65vw, 2.75rem)/1.12 var(--font-body);
+  letter-spacing: -0.025em;
+  margin: 0.75rem 0;
+}
+.course-name {
+  font-size: var(--ui-size-15);
+  margin: 0;
+}
+.progress-section {
+  margin-top: 1.25rem;
+}
 .progress-bar {
   flex: 1;
   height: 6px;
-  background: rgba(255, 255, 255, 0.3);
-  border-radius: var(--radius-control);
-  overflow: hidden;
+  background: rgb(255 255 255/0.23);
 }
-
 .progress-fill {
   height: 100%;
-  background: white;
-  border-radius: var(--radius-control);
-  transition: width 0.3s ease;
+  background: rgb(var(--color-complete));
 }
-
-.progress-text {
-  font-size: var(--type-label-size);
-  color: white;
-  white-space: nowrap;
-}
-
 .card-action {
-  width: 48px;
-  height: 48px;
-  background: rgba(255, 255, 255, 0.2);
-  border-radius: 50%;
-  display: flex;
+  display: inline-flex;
+  gap: 1rem;
   align-items: center;
-  justify-content: center;
-  color: white;
-  margin-left: 0.625rem;
-  transition: all 0.2s;
-}
-
-.progress-card:hover .card-action {
-  background: rgba(255, 255, 255, 0.3);
-  transform: translateX(4px);
-}
-
-.empty-content {
-  text-align: center;
-  color: rgb(var(--color-mute) / 0.6);
-}
-
-.empty-content svg {
-  margin-bottom: 0.625rem;
-  color: rgb(var(--color-ink) / 0.18);
-}
-
-.empty-content h3 {
-  font-family: "IBM Plex Sans", sans-serif;
-  font-size: var(--type-body-sm-size);
+  margin-top: 1.5rem;
+  padding: 0.65rem 1.15rem;
+  background: rgb(var(--color-complete));
+  color: rgb(var(--color-dark-surface));
+  font-size: var(--ui-size-15);
   font-weight: 600;
-  color: rgb(var(--color-mute));
-  margin: 0 0 0.3125rem 0;
 }
-
-.empty-content p {
-  font-size: var(--type-caption-size);
-  margin: 0;
+.progress-card:hover .card-action {
+  background: white;
+}
+.cover {
+  position: relative;
+}
+.cover img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 30%;
+}
+@media (max-width: 650px) {
+  .progress-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cover {
+    grid-row: 1;
+    height: clamp(7rem, 31vw, 10rem);
+  }
+  .card-content {
+    padding: 1.25rem;
+  }
+  .card-header {
+    font-size: var(--ui-size-11);
+  }
 }
 </style>

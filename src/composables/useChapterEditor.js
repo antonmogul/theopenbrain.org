@@ -1,3 +1,8 @@
+import {
+  figureBinding,
+  matchFigure,
+  matchVersion,
+} from "@/editor/saveConditions";
 import { normalizeBoxCard } from "@/helper/boxCard.mjs";
 /**
  * Data for the chapter block page, /dashboard/chapters/:slug (OPENBRAIN-60).
@@ -16,7 +21,8 @@ import { authedRequest } from "@/services/api/client";
 import { withBlocks, withFigureHold } from "@/editor/editability.mjs";
 import { normalizeFigureHold } from "@/helper/historyFigureTiming";
 import { normalizeBoxTreatment } from "@/helper/breakoutTreatment";
-import { blocksToPlainText } from "@/editor/plainText";
+import { blocksToPlainText, paragraphText } from "@/editor/plainText";
+import { movePlan } from "@/editor/blockOrder";
 import { imageUrl } from "@/editor/media.mjs";
 
 export { blocksToPlainText };
@@ -70,7 +76,7 @@ export function useChapterEditor(slug) {
   const error = ref(null);
   const saving = ref(false);
   const lastSavedAt = ref(null);
-  const undoStack = ref([]); // [{ label, run: async () => {} }]
+  const undoStack = ref([]);
 
   const mediaById = computed(() => {
     const map = new Map();
@@ -137,7 +143,7 @@ export function useChapterEditor(slug) {
 
   const stats = computed(() => {
     const words = paragraphs.value.reduce(
-      (n, p) => n + (p.content_text || "").split(/\s+/).filter(Boolean).length,
+      (n, p) => n + paragraphText(p).split(/\s+/).filter(Boolean).length,
       0
     );
     return {
@@ -183,8 +189,11 @@ export function useChapterEditor(slug) {
       paragraphs.value.splice(i, 1, { ...paragraphs.value[i], ...row });
   }
 
-  function pushUndo(label, run) {
-    undoStack.value = [...undoStack.value.slice(-19), { label, run }];
+  function pushUndo(label, run, { affectsDetails = false } = {}) {
+    undoStack.value = [
+      ...undoStack.value.slice(-19),
+      { label, run, affectsDetails },
+    ];
   }
 
   async function withSaving(fn) {
@@ -198,15 +207,20 @@ export function useChapterEditor(slug) {
     }
   }
 
-  async function patchParagraph(id, body) {
-    const rows = await authedRequest(`paragraphs?id=eq.${id}`, {
+  async function patchParagraph(id, body, expectedFigure = null) {
+    const check = expectedFigure ? matchFigure(expectedFigure) : "";
+    const rows = await authedRequest(`paragraphs?id=eq.${id}${check}`, {
       method: "PATCH",
       headers: { Prefer: "return=representation" },
       body: JSON.stringify({ ...body, updated_at: new Date().toISOString() }),
     });
     // RLS answers a refused update with 0 rows, not an error.
     if (!rows?.length)
-      throw new Error("The database didn't allow this change.");
+      throw new Error(
+        expectedFigure
+          ? "The figure or your access changed. Reload to check the latest figure."
+          : "The database didn't allow this change."
+      );
     replaceLocal(rows[0]);
     return rows[0];
   }
@@ -218,14 +232,14 @@ export function useChapterEditor(slug) {
    * saved row, or null when no row matched.
    */
   async function patchParagraphIfUnchanged(id, body, loadedAt) {
-    const unchanged = loadedAt
-      ? `updated_at=eq.${encodeURIComponent(loadedAt)}`
-      : "updated_at=is.null";
-    const rows = await authedRequest(`paragraphs?id=eq.${id}&${unchanged}`, {
-      method: "PATCH",
-      headers: { Prefer: "return=representation" },
-      body: JSON.stringify({ ...body, updated_at: new Date().toISOString() }),
-    });
+    const rows = await authedRequest(
+      `paragraphs?id=eq.${id}${matchVersion(loadedAt)}`,
+      {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ ...body, updated_at: new Date().toISOString() }),
+      }
+    );
     if (!rows?.length) return null;
     replaceLocal(rows[0]);
     return rows[0];
@@ -243,25 +257,27 @@ export function useChapterEditor(slug) {
    * (OPENBRAIN-67). When it is not, the stored row is read: if its text is
    * still what this page had (only its place, figure or timing changed) the
    * edit is applied to the newer row; if the text itself changed, nothing is
-   * written and `SaveConflict` is thrown with the stored row, unless
-   * `overwrite` says to save over it anyway.
+   * written and `SaveConflict` is thrown with the stored row. The author's
+   * decision to replace a version applies only to the one they reviewed.
    *
    * Undo re-reads the row and puts back only the blocks and their plain text,
    * so a key changed since (a figure's hold set in another tab) is kept.
+   * The inverse is conditional too. Never undo someone else's later edit.
    */
   async function saveBlocks(
     paragraphId,
     blocks,
     label = "Edit",
-    { overwrite = false } = {}
+    { reviewed = null } = {}
   ) {
     return withSaving(async () => {
       const local = paragraphs.value.find((p) => p.id === paragraphId);
       if (!local) throw new Error("This paragraph no longer exists.");
-      const loadedBlocks = local.content?.blocks;
-      if (!overwrite && sameBlocks(loadedBlocks, blocks)) return;
-
-      let base = local; // the version the save is conditional on
+      // "Save mine" is conditional on the copy shown in the dialog. A third
+      // edit while the dialog is open must be shown to the author as well.
+      let base = reviewed?.id === paragraphId ? reviewed : local;
+      const loadedBlocks = base.content?.blocks;
+      if (sameBlocks(loadedBlocks, blocks)) return adoptStored(base);
       for (let attempt = 0; attempt < 3; attempt++) {
         const saved = await patchParagraphIfUnchanged(
           paragraphId,
@@ -275,16 +291,29 @@ export function useChapterEditor(slug) {
           const before = base;
           pushUndo(label, async () => {
             const [current] = await authedRequest(
-              `paragraphs?id=eq.${paragraphId}&select=content`
+              `paragraphs?id=eq.${paragraphId}&select=content,updated_at`
             );
             if (!current) throw new Error("This paragraph no longer exists.");
-            return patchParagraph(paragraphId, {
-              content: withBlocks(
-                current.content,
-                before.content?.blocks ?? []
-              ),
-              content_text: before.content_text,
-            });
+            if (!sameBlocks(current.content?.blocks, saved.content?.blocks))
+              throw new Error(
+                "This block has newer text. Reload the chapter to review it."
+              );
+            const reverted = await patchParagraphIfUnchanged(
+              paragraphId,
+              {
+                content: withBlocks(
+                  current.content,
+                  before.content?.blocks ?? []
+                ),
+                content_text: before.content_text,
+              },
+              current.updated_at
+            );
+            if (!reverted)
+              throw new Error(
+                "The block changed or access was denied. Reload the chapter to review it."
+              );
+            return reverted;
           });
           return saved;
         }
@@ -297,7 +326,9 @@ export function useChapterEditor(slug) {
         // RLS answers a refused update with 0 rows, not an error.
         if ((stored.updated_at ?? null) === (base.updated_at ?? null))
           throw new Error("The database didn't allow this change.");
-        if (!overwrite && !sameBlocks(stored.content?.blocks, loadedBlocks))
+        if (sameBlocks(stored.content?.blocks, blocks))
+          return adoptStored(stored);
+        if (!sameBlocks(stored.content?.blocks, loadedBlocks))
           throw new SaveConflict(stored);
         base = stored;
       }
@@ -588,6 +619,85 @@ export function useChapterEditor(slug) {
     });
   }
 
+  // Do not emulate a long move by repeatedly calling move_paragraph. A
+  // failure after the first swap would leave a partially reordered chapter.
+  const positionAvailable = ref(true);
+  async function placeBlock(id, sectionId, destination, expectedOrder) {
+    const rows = sectionRows(sectionId);
+    const plan = movePlan(rows, id, destination);
+    if (
+      !plan ||
+      (expectedOrder &&
+        (expectedOrder.length !== plan.range.length ||
+          expectedOrder.some((rowId, i) => rowId !== plan.range[i].id)))
+    )
+      throw new Error(
+        "The block order has changed. Check this section before moving it again."
+      );
+    let moved;
+    try {
+      moved = await authedRequest("rpc/move_paragraph_to", {
+        method: "POST",
+        body: JSON.stringify({
+          p_id: id,
+          p_ids: plan.range.map((row) => row.id),
+          p_versions: plan.range.map((row) => row.updated_at ?? null),
+        }),
+      });
+    } catch (error) {
+      if (isMissingFunction(error)) {
+        positionAvailable.value = false;
+        throw new Error(
+          "Moving to a position is unavailable. Use the up and down arrows instead."
+        );
+      }
+      if (!isStaleMove(error)) throw error;
+      try {
+        await refreshSectionRows(sectionId);
+      } catch {
+        throw new Error(
+          "This section has changed. Nothing moved. Reload to see the latest order."
+        );
+      }
+      throw new MoveStale("section");
+    }
+    if (
+      !Array.isArray(moved) ||
+      moved.length !== plan.order.length ||
+      moved.some(
+        (change, i) =>
+          change?.id !== plan.order[i] ||
+          change.order_index !== plan.range[i].order_index ||
+          !change.updated_at
+      )
+    )
+      throw new Error(
+        "The new order couldn't be confirmed. Reload this chapter before moving more blocks."
+      );
+    const changes = new Map(moved.map((row) => [row.id, row]));
+    paragraphs.value = paragraphs.value.map((row) => {
+      const change = changes.get(row.id);
+      return change
+        ? {
+            ...row,
+            order_index: change.order_index,
+            updated_at: change.updated_at,
+          }
+        : row;
+    });
+    return plan;
+  }
+  async function moveParagraphTo(id, destination) {
+    const row = paragraphs.value.find((row) => row.id === id);
+    if (!row) throw new Error("This block no longer exists.");
+    if (saving.value) throw new Error("Wait for the current save to finish.");
+    const sectionId = row.section_id;
+    return withSaving(async () => {
+      const { from, order } = await placeBlock(id, sectionId, destination);
+      pushUndo("Move block", () => placeBlock(id, sectionId, from, order));
+    });
+  }
+
   // ---- subsections (OPENBRAIN-70) ----
   // A subsection is a header row (is_subsection_header, level 1); the level-1
   // rows after it belong to it, level 2 nests one deeper, and the next level-0
@@ -693,18 +803,19 @@ export function useChapterEditor(slug) {
     return withSaving(async () => {
       const row = paragraphs.value.find((p) => p.id === id);
       if (!row) return;
-      // ?? null: an absent value must still clear the field on Undo (JSON
-      // drops undefined).
-      const before = {
-        animation_id: row.animation_id ?? null,
-        animation_trigger: row.animation_trigger ?? null,
-      };
-      await patchParagraph(id, {
-        animation_id: animationId,
+      const before = figureBinding(row);
+      const next = {
+        animation_id: animationId ?? null,
         animation_trigger: animationId ? trigger : null,
-      });
+      };
+      if (
+        before.animation_id === next.animation_id &&
+        before.animation_trigger === next.animation_trigger
+      )
+        return;
+      const saved = await patchParagraph(id, next, before);
       pushUndo(animationId ? "Set figure" : "Remove figure", () =>
-        patchParagraph(id, before)
+        patchParagraph(id, before, figureBinding(saved))
       );
     });
   }
@@ -722,23 +833,31 @@ export function useChapterEditor(slug) {
     if (hold !== null && hold !== undefined && hold !== "" && value === null)
       throw new Error("That isn't one of the figure timings.");
     return withSaving(async () => {
-      const readContent = async () => {
+      // Timing shares a JSON column with the words. Preserve edits made
+      // before this read and refuse to replace edits made after it.
+      const change = async (next, expected) => {
         const [stored] = await authedRequest(
-          `paragraphs?id=eq.${paragraphId}&select=content`
+          `paragraphs?id=eq.${paragraphId}&select=content,updated_at`
         );
         if (!stored) throw new Error("This paragraph no longer exists.");
-        return stored.content;
+        const current = stored.content?.animationFlags?.hold ?? null;
+        if (expected !== undefined && current !== expected)
+          throw new Error(
+            "The figure timing changed elsewhere. Reload to check it."
+          );
+        const saved = await patchParagraphIfUnchanged(
+          paragraphId,
+          { content: withFigureHold(stored.content, next) },
+          stored.updated_at
+        );
+        if (!saved)
+          throw new Error(
+            "The database didn't allow this change. Reload to check the block before setting its figure timing."
+          );
+        return current;
       };
-      const content = await readContent();
-      const before = content?.animationFlags?.hold ?? null;
-      await patchParagraph(paragraphId, {
-        content: withFigureHold(content, value),
-      });
-      pushUndo("Figure timing", async () =>
-        patchParagraph(paragraphId, {
-          content: withFigureHold(await readContent(), before),
-        })
-      );
+      const before = await change(value);
+      pushUndo("Figure timing", () => change(before, value));
     });
   }
 
@@ -845,13 +964,20 @@ export function useChapterEditor(slug) {
   }
 
   async function patchSection(id, body) {
-    const rows = await authedRequest(`sections?id=eq.${id}`, {
+    const check = Object.hasOwn(body, "title")
+      ? matchVersion(sections.value.find((sec) => sec.id === id)?.updated_at)
+      : "";
+    const rows = await authedRequest(`sections?id=eq.${id}${check}`, {
       method: "PATCH",
       headers: { Prefer: "return=representation" },
       body: JSON.stringify({ ...body, updated_at: new Date().toISOString() }),
     });
     if (!rows?.length)
-      throw new Error("The database didn't allow this change.");
+      throw new Error(
+        check
+          ? "The section or your access changed. Copy your edits before reloading."
+          : "The database didn't allow this change."
+      );
     const i = sections.value.findIndex((sec) => sec.id === id);
     if (i >= 0)
       sections.value.splice(i, 1, { ...sections.value[i], ...rows[0] });
@@ -1098,13 +1224,19 @@ export function useChapterEditor(slug) {
   // modules.cover_image_url wins over the code-side default in
   // helper/chapterCover.js; null goes back to that default.
   async function patchModule(body) {
-    const rows = await authedRequest(`modules?id=eq.${module.value.id}`, {
-      method: "PATCH",
-      headers: { Prefer: "return=representation" },
-      body: JSON.stringify(body),
-    });
+    const { id, updated_at } = module.value;
+    const rows = await authedRequest(
+      `modules?id=eq.${id}${matchVersion(updated_at)}`,
+      {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify(body),
+      }
+    );
     if (!rows?.length)
-      throw new Error("The database didn't allow this change.");
+      throw new Error(
+        "The database didn't allow this change. This chapter or your access may have changed. Copy your edits before reloading."
+      );
     module.value = { ...module.value, ...rows[0] };
   }
 
@@ -1118,7 +1250,9 @@ export function useChapterEditor(slug) {
         Object.keys(patch).map((k) => [k, module.value[k] ?? null])
       );
       await patchModule(patch);
-      pushUndo("Chapter details", () => patchModule(before));
+      pushUndo("Chapter details", () => patchModule(before), {
+        affectsDetails: true,
+      });
     });
   }
 
@@ -1314,6 +1448,8 @@ export function useChapterEditor(slug) {
     insertParagraph,
     deleteParagraph,
     moveParagraph,
+    moveParagraphTo,
+    positionAvailable,
     setFigure,
     setFigureHold,
     insertSubsection,

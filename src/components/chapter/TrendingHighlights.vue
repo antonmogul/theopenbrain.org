@@ -53,7 +53,7 @@ onMounted(() => {
           clip-rule="evenodd"
         />
       </svg>
-      Trending in Class
+      Popular highlights
     </h3>
 
     <!-- Loading state -->
@@ -72,7 +72,7 @@ onMounted(() => {
     <!-- Empty state -->
     <div v-else-if="trending.length === 0" class="empty-state">
       <p>No trending highlights yet</p>
-      <p class="empty-hint">Be the first to highlight something!</p>
+      <p class="empty-hint">Shared passages will appear here.</p>
     </div>
 
     <!-- Trending items -->
@@ -125,26 +125,25 @@ onMounted(() => {
 
 <style scoped>
 .trending-highlights {
-  background: white;
+  background: rgb(var(--color-paper));
   border-radius: var(--radius-control);
   border: 1px solid rgb(var(--color-line));
-  padding: 0.78125rem;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  padding: 1.25rem;
 }
 
 .section-title {
   display: flex;
   align-items: center;
   gap: 0.3125rem;
-  font-family: "IBM Plex Sans", sans-serif;
-  font-size: var(--ui-size-10);
+  font-family: var(--font-body);
+  font-size: var(--ui-size-20);
   font-weight: 600;
   color: rgb(var(--color-ink));
   margin: 0 0 0.625rem 0;
 }
 
 .fire-icon {
-  color: #f97316;
+  color: rgb(var(--color-warn));
 }
 
 .loading-state {
@@ -190,11 +189,11 @@ onMounted(() => {
 .empty-state {
   text-align: center;
   padding: 0.9375rem;
-  color: rgb(var(--color-mute) / 0.6);
+  color: rgb(var(--color-mute));
 }
 
 .empty-hint {
-  font-size: 0.546875rem;
+  font-size: var(--ui-size-14);
   margin-top: 0.15625rem;
 }
 
@@ -210,18 +209,17 @@ onMounted(() => {
 .trending-item {
   display: block;
   padding: 0.546875rem;
-  background: #fefce8;
-  border: 1px solid #fef08a;
+  background: rgb(var(--color-bg));
+  border: 1px solid rgb(var(--color-line));
   border-radius: var(--radius-control);
   color: inherit;
   text-decoration: none;
-  transition: all 0.15s;
+  transition: border-color 0.15s;
 }
 
 /* Only a passage that goes somewhere looks and behaves like a control. */
 .trending-item.is-link:hover {
-  background: #fef9c3;
-  transform: translateX(2px);
+  border-color: rgb(var(--color-ink));
 }
 
 .trending-item.is-link:focus-visible {

@@ -332,7 +332,7 @@ function formatDate(value) {
 </template>
 
 <style scoped>
-@import "@/styles/dashboard-sections.css";
+@import "@/styles/dashboard-layout.css";
 .review-notes {
   display: grid;
   gap: 16px;

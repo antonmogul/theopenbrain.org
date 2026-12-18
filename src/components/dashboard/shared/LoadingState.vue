@@ -9,7 +9,7 @@ defineProps({
 </script>
 
 <template>
-  <div class="loading" :class="[{ inline }, `s-${size}`]">
+  <div role="status" class="loading" :class="[{ inline }, `s-${size}`]">
     <span class="spinner" aria-hidden="true" />
     <span v-if="message" class="loading-msg">{{ message }}</span>
   </div>

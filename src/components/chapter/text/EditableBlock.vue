@@ -1,6 +1,7 @@
 <script setup>
 import {
   ref,
+  shallowRef,
   watch,
   computed,
   onBeforeUnmount,
@@ -8,7 +9,9 @@ import {
   inject,
   useId,
 } from "vue";
-import { useEditor, EditorContent } from "@tiptap/vue-3";
+import { confirmDiscard } from "@/composables/useReaderEdits";
+import { clickedText } from "@/editor/editCaret";
+import { Editor, EditorContent } from "@tiptap/vue-3";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -21,6 +24,9 @@ const props = defineProps({
     type: String,
     default: "",
   },
+  // sections.title is plain text. Never offer formatting it cannot store.
+  plainTitle: Boolean,
+  blockId: { type: String, default: "" },
   paragraphId: {
     type: String,
     required: true,
@@ -58,13 +64,32 @@ const isSaving = ref(false);
 const hasChanges = ref(false);
 const originalContent = ref(props.content);
 const saveError = ref("");
+const titleInput = ref(null);
+const titleDraft = ref("");
+const trigger = ref(null);
+watch(isEditing, (active, wasActive) => {
+  if (wasActive && !active)
+    nextTick(() => trigger.value?.focus({ preventScroll: true }));
+});
 
 // Paragraph rows carry their stored blocks (TextComp's map). With blocks,
 // Edit mode opens the chapter editor's lossless ParagraphEditor, so
 // citations, figure refs, images and widgets survive a save (OPENBRAIN-64).
-// Section titles have no blocks and keep the simple inline editor below.
+// Section rows use a single text field. A legacy rich fragment with no
+// stored blocks still uses the inline formatting tools.
 const blocksFor = inject("blocksFor", () => null);
-const storedBlocks = computed(() => blocksFor(props.paragraphId));
+const readingEdits = inject("readerEdits", null);
+const editId = Symbol("inline edit");
+const caret = shallowRef(null);
+const openedBlocks = shallowRef(null);
+const storedBlocks = computed(() =>
+  blocksFor(props.blockId || props.paragraphId)
+);
+watch(
+  [isEditing, hasChanges],
+  ([open, changed]) => readingEdits?.report(editId, open && changed),
+  { flush: "sync" }
+);
 const blocksMode = computed(() => Array.isArray(storedBlocks.value));
 const changeFigure = inject("changeFigure", null);
 const showFigureButton = computed(
@@ -72,10 +97,17 @@ const showFigureButton = computed(
 );
 
 async function saveBlocks(blocks) {
+  if (isSaving.value) return;
   isSaving.value = true;
   saveError.value = "";
   try {
-    await props.onSave?.({ paragraphId: props.paragraphId, blocks });
+    if (!props.onSave) throw new Error("This paragraph cannot be saved here.");
+    await props.onSave({
+      paragraphId: props.paragraphId,
+      blocks,
+      originalBlocks: openedBlocks.value,
+    });
+    hasChanges.value = false;
     isEditing.value = false;
   } catch (error) {
     console.error("Failed to save:", error);
@@ -85,53 +117,85 @@ async function saveBlocks(blocks) {
   }
 }
 
-// Create editor instance
-const editor = useEditor({
-  content: props.content,
-  editable: false,
-  extensions: [
-    StarterKit.configure({
-      heading: {
-        levels: [1, 2, 3],
-      },
-    }),
-    Link.configure({
-      openOnClick: false,
-      HTMLAttributes: {
-        class: "text-violet-600 underline",
-      },
-    }),
-    Placeholder.configure({
-      placeholder: "Start writing...",
-    }),
-  ],
-  onUpdate: ({ editor }) => {
-    hasChanges.value = editor.getHTML() !== originalContent.value;
-  },
-});
+// Body blocks open ParagraphEditor on demand. Avoid constructing a second,
+// idle TipTap instance for every paragraph on entering reader edit mode.
+const editor = shallowRef(null);
+function legacyEditor() {
+  return new Editor({
+    content: props.content,
+    editable: false,
+    extensions: [
+      StarterKit.configure({
+        link: false,
+        heading: {
+          levels: [1, 2, 3],
+        },
+      }),
+      Link.configure({
+        openOnClick: false,
+        HTMLAttributes: {
+          class: "text-violet-600 underline",
+        },
+      }),
+      Placeholder.configure({
+        placeholder: "Start writing...",
+      }),
+    ],
+    onUpdate: ({ editor }) => {
+      hasChanges.value = editor.getHTML() !== originalContent.value;
+    },
+  });
+}
 
 // Watch for external content changes
 watch(
   () => props.content,
   (newValue) => {
+    if (isEditing.value) return;
     originalContent.value = newValue;
-    if (editor.value && !isEditing.value) {
+    if (editor.value) {
       editor.value.commands.setContent(newValue, false);
     }
   }
 );
 
 // Enter edit mode
-const startEditing = () => {
+const startEditing = (event) => {
   if (!props.isCreator || isEditing.value) return;
+  if (
+    event?.target?.closest("a,select,input,textarea") ||
+    (window.getSelection()?.type === "Range" &&
+      event?.currentTarget?.contains(window.getSelection().anchorNode))
+  )
+    return;
   saveError.value = "";
+  hasChanges.value = false;
   if (blocksMode.value) {
+    openedBlocks.value = storedBlocks.value;
+    caret.value = event ? clickedText(event) : null;
     isEditing.value = true;
     return;
   }
 
+  if (props.plainTitle) {
+    const at = event && clickedText(event);
+    titleDraft.value = originalContent.value = props.content;
+    isEditing.value = true;
+    nextTick(() => {
+      const input = titleInput.value;
+      if (!input) return;
+      input.focus({ preventScroll: true });
+      if (at && at.text === titleDraft.value)
+        input.setSelectionRange(at.offset, at.offset);
+      else input.select();
+      input.form?.scrollIntoView?.({ block: "nearest", behavior: "instant" });
+    });
+    return;
+  }
+
+  if (!editor.value) editor.value = legacyEditor();
   isEditing.value = true;
-  originalContent.value = props.content;
+  originalContent.value = editor.value.getHTML();
 
   nextTick(() => {
     if (editor.value) {
@@ -141,27 +205,38 @@ const startEditing = () => {
   });
 };
 
+function onTitleInput(event) {
+  hasChanges.value = event.target.value !== originalContent.value;
+  saveError.value = "";
+}
+
 // Save changes
 const saveChanges = async () => {
-  if (!editor.value || !hasChanges.value) {
-    cancelEditing();
+  if (isSaving.value) return;
+  if (!hasChanges.value) return cancelEditing();
+  if (props.plainTitle && !titleDraft.value.trim()) {
+    saveError.value = "Enter a section title.";
+    titleInput.value?.focus();
     return;
   }
-
   isSaving.value = true;
   saveError.value = "";
-  const newContent = editor.value.getHTML();
+  const newContent = props.plainTitle
+    ? titleDraft.value.trim()
+    : editor.value.getHTML();
 
   try {
-    await props.onSave?.({
+    if (!props.onSave) throw new Error("This title cannot be saved here.");
+    await props.onSave({
       paragraphId: props.paragraphId,
       content: newContent,
+      ...(props.plainTitle ? { originalTitle: originalContent.value } : {}),
     });
 
     originalContent.value = newContent;
     hasChanges.value = false;
     isEditing.value = false;
-    editor.value.setEditable(false);
+    editor.value?.setEditable(false);
   } catch (error) {
     // Keep the editor open with the text intact so nothing typed is lost.
     console.error("Failed to save:", error);
@@ -172,7 +247,8 @@ const saveChanges = async () => {
 };
 
 // Cancel editing
-const cancelEditing = () => {
+const cancelEditing = async () => {
+  if (isSaving.value || (hasChanges.value && !(await confirmDiscard()))) return;
   if (editor.value) {
     editor.value.commands.setContent(originalContent.value, false);
     editor.value.setEditable(false);
@@ -203,7 +279,7 @@ const handleBlur = (event) => {
 
 // Handle keyboard shortcuts
 const handleKeydown = (event) => {
-  if (!isEditing.value) return;
+  if (!isEditing.value || event.isComposing) return;
 
   // Cmd/Ctrl + S to save
   if ((event.metaKey || event.ctrlKey) && event.key === "s") {
@@ -212,7 +288,11 @@ const handleKeydown = (event) => {
   }
 
   // Cmd/Ctrl + K to link the selected words
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+  if (
+    !props.plainTitle &&
+    (event.metaKey || event.ctrlKey) &&
+    event.key.toLowerCase() === "k"
+  ) {
     event.preventDefault();
     openLink();
   }
@@ -220,6 +300,7 @@ const handleKeydown = (event) => {
   // Escape to cancel
   if (event.key === "Escape") {
     event.preventDefault();
+    event.stopPropagation();
     cancelEditing();
   }
 };
@@ -274,6 +355,7 @@ function removeLink() {
 const isActive = (type) => editor.value?.isActive(type) ?? false;
 
 onBeforeUnmount(() => {
+  readingEdits?.report(editId, false);
   if (editor.value) {
     editor.value.destroy();
   }
@@ -290,8 +372,11 @@ onBeforeUnmount(() => {
     }"
   >
     <!-- Edit indicator for creators (shown on hover) -->
-    <div
+    <button
       v-if="isCreator && !isEditing"
+      type="button"
+      :aria-label="tag.startsWith('h') ? 'Edit heading' : 'Edit paragraph'"
+      ref="trigger"
       class="edit-indicator"
       @click="startEditing"
     >
@@ -310,7 +395,7 @@ onBeforeUnmount(() => {
           d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"
         ></path>
       </svg>
-    </div>
+    </button>
 
     <button
       v-if="isCreator && !isEditing && showFigureButton"
@@ -338,25 +423,81 @@ onBeforeUnmount(() => {
     <!-- Paragraph rows: the chapter editor's lossless editor, in place -->
     <div v-if="isEditing && blocksMode" class="blocks-editor">
       <ParagraphEditor
-        :blocks="storedBlocks"
+        :blocks="openedBlocks"
+        :initial-caret="caret"
+        @dirty="hasChanges = $event"
         :saving="isSaving"
         :error="saveError"
         @save="saveBlocks"
-        @cancel="isEditing = false"
-      />
+        @cancel="cancelEditing"
+      >
+        <template v-if="showFigureButton" #actions>
+          <button
+            type="button"
+            class="inline-figure"
+            :disabled="isSaving || readingEdits?.saving.value"
+            aria-haspopup="dialog"
+            @click="changeFigure(paragraphId)"
+          >
+            Figure…
+          </button>
+        </template>
+      </ParagraphEditor>
     </div>
 
-    <!-- Inline toolbar (titles, which have no blocks) -->
-    <div v-if="isEditing && !blocksMode" class="editable-toolbar">
+    <form
+      v-else-if="isEditing && plainTitle"
+      class="section-title-form"
+      :aria-busy="isSaving"
+      @submit.prevent="saveChanges"
+      @keydown="handleKeydown"
+    >
+      <label>
+        Section title
+        <input
+          ref="titleInput"
+          v-model="titleDraft"
+          type="text"
+          required
+          autocomplete="off"
+          :readonly="isSaving"
+          @input="onTitleInput"
+        />
+      </label>
       <button
-        @mousedown.prevent="toggleBold"
+        type="button"
+        class="cancel-btn"
+        :disabled="isSaving"
+        @click="cancelEditing"
+      >
+        Cancel
+      </button>
+      <button
+        type="submit"
+        class="save-btn"
+        :disabled="isSaving || !hasChanges || !titleDraft.trim()"
+      >
+        {{ isSaving ? "Saving…" : "Save" }}
+      </button>
+    </form>
+
+    <!-- Legacy rich text with no block array -->
+    <div
+      v-else-if="isEditing"
+      class="editable-toolbar"
+      :inert="isSaving || undefined"
+    >
+      <button
+        @mousedown.prevent
+        @click="toggleBold"
         :class="{ active: isActive('bold') }"
         title="Bold (Ctrl+B)"
       >
         <strong>B</strong>
       </button>
       <button
-        @mousedown.prevent="toggleItalic"
+        @mousedown.prevent
+        @click="toggleItalic"
         :class="{ active: isActive('italic') }"
         title="Italic (Ctrl+I)"
       >
@@ -369,7 +510,8 @@ onBeforeUnmount(() => {
         aria-label="Link"
         :aria-expanded="linkForm ? 'true' : 'false'"
         :aria-controls="`${linkId}-form`"
-        @mousedown.prevent="openLink"
+        @mousedown.prevent
+        @click="openLink"
       >
         <svg
           width="14"
@@ -389,7 +531,8 @@ onBeforeUnmount(() => {
       </button>
       <span class="toolbar-divider"></span>
       <button
-        @mousedown.prevent="saveChanges"
+        @mousedown.prevent
+        @click="saveChanges"
         class="save-btn"
         :disabled="!hasChanges"
         title="Save (Ctrl+S)"
@@ -406,7 +549,8 @@ onBeforeUnmount(() => {
         </svg>
       </button>
       <button
-        @mousedown.prevent="cancelEditing"
+        @mousedown.prevent
+        @click="cancelEditing"
         class="cancel-btn"
         title="Cancel (Esc)"
       >
@@ -417,7 +561,7 @@ onBeforeUnmount(() => {
     <!-- Editor content -->
     <component
       :is="isEditing ? 'div' : tag"
-      v-if="!(isEditing && blocksMode)"
+      v-if="!isEditing || (!blocksMode && !plainTitle)"
       :id="paragraphId"
       :class="[
         className,
@@ -434,8 +578,10 @@ onBeforeUnmount(() => {
         v-if="isEditing"
         :editor="editor"
         class="inline-editor"
+        :inert="isSaving || undefined"
         @blur="handleBlur"
       />
+      <span v-else-if="plainTitle">{{ content }}</span>
       <span v-else v-html="content"></span>
     </component>
 
@@ -488,12 +634,14 @@ onBeforeUnmount(() => {
     </p>
 
     <!-- Saving indicator -->
-    <div v-if="isSaving" class="saving-indicator">Saving...</div>
+    <div v-if="isSaving && !plainTitle && !blocksMode" class="saving-indicator">
+      Saving…
+    </div>
     <p v-if="saveError && !blocksMode" class="edit-note is-error" role="alert">
       {{ saveError }}
     </p>
     <p
-      v-if="hasChanges && isEditing && !saveError && !blocksMode"
+      v-if="hasChanges && isEditing && !saveError && !blocksMode && !plainTitle"
       class="edit-note"
     >
       Unsaved changes. Press ✓ or Cmd+S to save, or Esc to cancel.
@@ -506,10 +654,118 @@ onBeforeUnmount(() => {
   position: relative;
 }
 .blocks-editor {
+  scroll-margin-block: calc(var(--reader-topbar-h, 3rem) + 5rem) 4rem;
   position: relative;
   z-index: 60;
   margin: 0.5rem -0.75rem;
   pointer-events: auto;
+}
+/* Keep formatting just under the two reader bars for long paragraphs. */
+@media (min-height: 600px) {
+  .blocks-editor :deep(.pe-toolbar) {
+    position: sticky;
+    top: calc(var(--reader-topbar-h, 3rem) + 4.5rem);
+    z-index: 2;
+    background: rgb(var(--color-paper));
+  }
+  .blocks-editor :deep(.pe-footer) {
+    position: sticky;
+    bottom: var(--reader-timeline-h, 28px);
+    background: rgb(var(--color-paper));
+    z-index: 1;
+  }
+}
+@media (max-width: 700px) {
+  .blocks-editor {
+    margin: 8px 0;
+  }
+  .blocks-editor :deep(.pe-hint) {
+    display: none;
+  }
+}
+@media (max-width: 620px) and (min-height: 600px) {
+  .blocks-editor :deep(.pe-toolbar) {
+    top: calc(var(--reader-topbar-h, 3rem) + 3.5rem);
+  }
+}
+.inline-figure {
+  min-height: 40px;
+  padding: 6px 9px;
+  font: 500 0.875rem/1.35 var(--font-ui);
+  color: rgb(var(--color-ink));
+  border: 1px solid rgb(var(--color-line));
+  background: rgb(var(--color-paper));
+  cursor: pointer;
+}
+.inline-figure:hover,
+.inline-figure:focus-visible {
+  border-color: currentColor;
+}
+.inline-figure:focus-visible {
+  outline: 2px solid rgb(var(--color-accent));
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  /* A touch user taps the paragraph and gets Figure in its footer. */
+  .editable-block-wrapper .figure-indicator {
+    display: none;
+  }
+  .editable-block-wrapper .edit-indicator {
+    right: 0;
+    pointer-events: none;
+  }
+}
+.section-title-form {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid rgb(var(--color-line));
+  border-top: 3px solid rgb(var(--color-accent));
+  background: rgb(var(--color-paper));
+  color: rgb(var(--color-ink));
+  font: 500 0.875rem/1.4 var(--font-ui);
+  letter-spacing: normal;
+  scroll-margin-block: calc(var(--reader-topbar-h, 3rem) + 5rem) 4rem;
+}
+.section-title-form label {
+  display: grid;
+  gap: 6px;
+  flex: 1 1 17rem;
+  min-width: 0;
+}
+.section-title-form input,
+.section-title-form button {
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid rgb(var(--color-line));
+  font: inherit;
+  color: inherit;
+  background: rgb(var(--color-paper));
+  padding: 8px 14px;
+}
+.section-title-form input {
+  width: 100%;
+  font: 500 1.125rem/1.3 var(--font-body);
+  padding-inline: 10px;
+  background: rgb(var(--color-bg));
+}
+.section-title-form button {
+  cursor: pointer;
+}
+.section-title-form .save-btn {
+  color: rgb(var(--color-paper));
+  background: rgb(var(--color-ink));
+}
+.section-title-form button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.section-title-form :is(button, input):focus-visible {
+  outline: 2px solid rgb(var(--color-accent));
+  outline-offset: 2px;
 }
 .edit-note {
   margin: 6px 0 0;
@@ -608,7 +864,7 @@ onBeforeUnmount(() => {
 }
 
 .editable-block-wrapper.is-creator:not(.is-editing):hover {
-  background-color: rgba(151, 71, 255, 0.05);
+  background-color: rgb(var(--color-accent) / 0.055);
   border-radius: var(--radius-control);
   margin-left: -8px;
   margin-right: -8px;
@@ -618,6 +874,7 @@ onBeforeUnmount(() => {
 
 .editable-block-wrapper.is-creator:not(.is-editing):hover .edit-indicator,
 .editable-block-wrapper.is-creator:not(.is-editing):hover .figure-indicator,
+.edit-indicator:focus-visible,
 .figure-indicator:focus-visible {
   opacity: 1;
 }
@@ -633,22 +890,38 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 1px solid rgb(151, 71, 255);
+  border: 1px solid
+    color-mix(in srgb, rgb(var(--color-accent)) 55%, rgb(var(--color-ink)));
   border-radius: var(--radius-control);
   background: white;
-  color: rgb(151, 71, 255);
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-ink))
+  );
   cursor: pointer;
   opacity: 0;
   transition: opacity 0.15s ease;
   z-index: 10;
 }
 .figure-indicator:hover {
-  background: rgb(151, 71, 255);
+  background: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-ink))
+  );
   color: white;
 }
 
+.edit-indicator:focus-visible,
+.figure-indicator:focus-visible {
+  outline: 2px solid rgb(var(--color-ink));
+  outline-offset: 2px;
+}
 /* Edit indicator */
 .edit-indicator {
+  border: 0;
+  padding: 0;
   position: absolute;
   top: 0;
   right: -30px;
@@ -657,7 +930,11 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgb(151, 71, 255);
+  background: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-ink))
+  );
   border-radius: var(--radius-control);
   color: white;
   cursor: pointer;
@@ -667,7 +944,7 @@ onBeforeUnmount(() => {
 }
 
 .edit-indicator:hover {
-  background: rgb(130, 50, 230);
+  background: rgb(var(--color-ink));
 }
 
 /* Editing state */
@@ -678,7 +955,8 @@ onBeforeUnmount(() => {
 
 .editable-content.editing {
   background: white;
-  border: 2px solid rgb(151, 71, 255);
+  border: 2px solid
+    color-mix(in srgb, rgb(var(--color-accent)) 55%, rgb(var(--color-ink)));
   border-radius: var(--radius-control);
   padding: 12px 16px;
   margin: -12px -16px;
@@ -743,7 +1021,11 @@ onBeforeUnmount(() => {
 
 .editable-toolbar button.active {
   background: rgba(151, 71, 255, 0.3);
-  color: rgb(151, 71, 255);
+  color: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-ink))
+  );
 }
 
 .editable-toolbar button:disabled {
@@ -773,7 +1055,11 @@ onBeforeUnmount(() => {
   top: -40px;
   right: 0;
   padding: 6px 12px;
-  background: rgb(151, 71, 255);
+  background: color-mix(
+    in srgb,
+    rgb(var(--color-accent)) 55%,
+    rgb(var(--color-ink))
+  );
   color: white;
   font-size: var(--ui-size-12);
   border-radius: var(--radius-control);

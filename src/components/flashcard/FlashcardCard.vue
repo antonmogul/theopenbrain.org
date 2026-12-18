@@ -22,8 +22,8 @@ defineEmits(["flip"]);
 </script>
 
 <template>
-  <!-- A button to the keyboard and to screen readers (OPENBRAIN-67). Enter
-       flips it here; Space is the study page's own shortcut. -->
+  <!-- Keep the keyboard action local so the same card also works outside
+       a study session. Stop Space before the page's global shortcut. -->
   <div
     class="flashcard-wrapper"
     role="button"
@@ -31,9 +31,12 @@ defineEmits(["flip"]);
     :aria-pressed="isFlipped"
     data-testid="flashcard-card"
     @click="$emit('flip')"
-    @keydown.enter.self.prevent="$emit('flip')"
+    @keydown.enter.self.prevent="!$event.repeat && $emit('flip')"
+    @keydown.space.self.stop.prevent="!$event.repeat && $emit('flip')"
   >
-    <div class="card-counter">{{ cardNumber }} / {{ totalCards }}</div>
+    <div class="card-counter" aria-live="polite">
+      Card {{ cardNumber }} of {{ totalCards }}
+    </div>
 
     <div class="flashcard" :class="{ flipped: isFlipped }">
       <!-- Front -->
@@ -59,7 +62,7 @@ defineEmits(["flip"]);
             <polyline points="7 23 3 19 7 15"></polyline>
             <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
           </svg>
-          Click to flip
+          Show answer
         </div>
       </div>
 
@@ -86,7 +89,7 @@ defineEmits(["flip"]);
             <polyline points="7 23 3 19 7 15"></polyline>
             <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
           </svg>
-          Click to flip back
+          Show term
         </div>
       </div>
     </div>
@@ -98,14 +101,14 @@ defineEmits(["flip"]);
   perspective: 1000px;
   cursor: pointer;
   width: 100%;
-  max-width: 480px;
+  max-width: 40rem;
   margin: 0 auto;
 }
 
 .card-counter {
   text-align: center;
   font-family: var(--font-mono);
-  font-size: var(--ui-size-10);
+  font-size: var(--ui-size-12);
   text-transform: uppercase;
   letter-spacing: 0.1em;
   color: rgb(var(--color-mute));
@@ -115,7 +118,9 @@ defineEmits(["flip"]);
 .flashcard {
   position: relative;
   width: 100%;
-  height: 320px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: clamp(16rem, 36vh, 22rem);
   transition: transform 0.55s cubic-bezier(0.4, 0, 0.2, 1);
   transform-style: preserve-3d;
 }
@@ -125,8 +130,10 @@ defineEmits(["flip"]);
 }
 
 .card-face {
-  position: absolute;
-  inset: 0;
+  /* Both faces contribute to height, even for a long answer. */
+  grid-area: 1 / 1;
+  gap: 1rem;
+  overflow-wrap: anywhere;
   backface-visibility: hidden;
   border-radius: var(--radius-control);
   padding: 1.25rem;
@@ -134,17 +141,16 @@ defineEmits(["flip"]);
   flex-direction: column;
 }
 
-/* Front: paper, hairline border, serif term */
+/* Keep the definition on dark paper in either theme. */
 .front {
   background: rgb(var(--color-paper));
   border: 1px solid rgb(var(--color-ink) / 0.85);
 }
 
-/* Back: flat ink, paper text, teal eyebrow (prototype) */
 .back {
-  background: rgb(var(--color-ink));
-  color: rgb(var(--color-paper));
-  border: 1px solid rgb(var(--color-ink));
+  background: rgb(var(--color-dark-surface));
+  color: #fff;
+  border: 1px solid rgb(var(--color-line));
   transform: rotateY(180deg);
 }
 
@@ -174,7 +180,7 @@ defineEmits(["flip"]);
 
 .card-content p {
   font-family: var(--font-body);
-  font-size: 1.5rem;
+  font-size: clamp(1.25rem, 4vw, 2rem);
   font-weight: 500;
   line-height: 1.25;
   letter-spacing: -0.01em;
@@ -192,17 +198,13 @@ defineEmits(["flip"]);
   color: rgb(var(--color-ink));
 }
 
-.back .card-content p {
-  color: rgb(var(--color-paper));
-}
-
 .flip-hint {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 0.234375rem;
   font-family: var(--font-mono);
-  font-size: var(--ui-size-10);
+  font-size: var(--ui-size-12);
   text-transform: uppercase;
   letter-spacing: 0.08em;
   transition: color 0.2s;
@@ -220,7 +222,7 @@ defineEmits(["flip"]);
 }
 
 .back .flip-hint {
-  color: rgb(var(--color-paper) / 0.7);
+  color: rgb(255 255 255 / 0.8);
 }
 
 .flashcard-wrapper:hover .front .flip-hint {
@@ -228,17 +230,23 @@ defineEmits(["flip"]);
 }
 
 .flashcard-wrapper:hover .back .flip-hint {
-  color: rgb(var(--color-paper));
+  color: #fff;
 }
 
-/* Responsive */
 @media (max-width: 640px) {
   .flashcard {
-    height: 280px;
+    min-height: clamp(13rem, 31svh, 18rem);
   }
-
-  .card-content p {
-    font-size: 0.703125rem;
+  .card-face {
+    padding: 1rem;
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-reduce-motion="0"]) .flashcard {
+    transition: none;
+  }
+}
+:global([data-reduce-motion="1"] .flashcard-wrapper .flashcard) {
+  transition: none;
 }
 </style>

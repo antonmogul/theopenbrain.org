@@ -1,4 +1,10 @@
-import { ref } from "vue";
+import { ref, watch } from "vue";
+import { readDashboardRows } from "./dashboardReadRows";
+import {
+  booleanAnswer,
+  scorePercentage,
+  passedAttempt,
+} from "@/utils/quizLabels";
 import { authedRequest as supabaseRest } from "@/services/api/client";
 import { couldntLoad } from "@/composables/withAsyncState";
 
@@ -13,17 +19,23 @@ const nothingSaved = (what) =>
 const nothingDeleted = (what) =>
   `The ${what} wasn't deleted: it is already gone, or your account isn't allowed to delete it.`;
 
-/**
- * Creator-dashboard "Quizzes" section: quiz list + per-quiz stats, the quiz
- * editor (with module/section binding and settings), and the nested question
- * editor (multiple-choice / other types).
- *
- * Extracted verbatim from DashboardView.vue (#10 — dashboard section
- * composables). Behavior unchanged; only relocated. Self-contained apart from
- * `profile` (passed in) for created_by on new quizzes.
- *
- * @param {import('vue').Ref} profile - the authenticated user's profile ref
- */
+// Every visible option must have a distinct answer value. Ignore unused
+// slots, and validate the selected text again after the author edits it.
+function questionIssue(form, options, answer) {
+  if (!form.question_text?.trim()) return "Enter a question.";
+  if (form.question_type === "multiple_choice") {
+    if (options.length < 2) return "Enter at least two options.";
+    if (new Set(options).size !== options.length)
+      return "Give each option different text.";
+    if (!options.includes(answer)) return "Choose the correct option.";
+  } else if (form.question_type === "true_false") {
+    if (!answer) return "Choose True or False.";
+  } else if (!answer) return "Enter the expected answer.";
+  if (!Number.isInteger(form.points) || form.points < 1)
+    return "Enter a whole number of points, at least 1.";
+  return "";
+}
+
 /**
  * Delete a quiz with its questions, its students' attempts and their answers
  * in one step (OPENBRAIN-72, D5): `delete_quiz` does it in one transaction
@@ -63,6 +75,8 @@ export function useDashboardQuizzes(profile) {
   // A save or delete that failed, in plain words (it used to be a browser
   // alert with the server's reply in it).
   const quizNotice = ref("");
+  const quizSaving = ref(false);
+  const questionSaving = ref(false);
   const showQuizEditor = ref(false);
   const editingQuiz = ref(null);
   const quizForm = ref({
@@ -86,69 +100,77 @@ export function useDashboardQuizzes(profile) {
     correct_answer: "",
     points: 1,
   });
+  // A validation message describes the last draft. Editing it clears only
+  // this message, leaving a failed request visible until the next save.
+  let validationMessage = "";
+  watch(
+    questionForm,
+    () => {
+      if (validationMessage && quizNotice.value === validationMessage)
+        quizNotice.value = "";
+      validationMessage = "";
+    },
+    { deep: true, flush: "sync" }
+  );
 
-  // ---- fetch ----
+  // Aggregate with two paged reads. Question counts are embedded without
+  // downloading questions. An unfinished attempt has no grade or pass mark.
+  let requestId = 0;
   async function fetchQuizzes() {
+    const current = ++requestId;
+    const isCurrent = () => requestId === current;
     quizzesLoading.value = true;
     quizzesError.value = null;
-
     try {
-      const data = await supabaseRest(
-        "quizzes?select=*,modules(title)&order=created_at.desc"
+      const data = await readDashboardRows(
+        "quizzes?select=*,modules(title),quiz_questions(count)&order=created_at.desc,id.desc",
+        isCurrent
       );
+      if (!isCurrent()) return;
+      const byQuiz = new Map(data.map((quiz) => [quiz.id, []]));
+      if (data.length) {
+        const rows = await readDashboardRows(
+          "quiz_attempts?select=id,quiz_id,score,total_points,status,passed&order=id.asc",
+          isCurrent
+        );
+        if (!isCurrent()) return;
+        for (const row of rows) byQuiz.get(row.quiz_id)?.push(row);
+      }
 
-      // Get stats for each quiz
-      const quizzesWithStats = await Promise.all(
-        data.map(async (quiz) => {
-          const questions = await supabaseRest(
-            `quiz_questions?quiz_id=eq.${quiz.id}&select=id`
-          );
-          const attempts = await supabaseRest(
-            `quiz_attempts?quiz_id=eq.${quiz.id}&select=score,total_points,status`
-          );
-
-          const completedAttempts = attempts.filter(
-            (a) => a.status === "completed"
-          );
-          const avgScore = completedAttempts.length
+      quizzes.value = data.map(({ quiz_questions, ...quiz }) => {
+        const attempts = byQuiz.get(quiz.id);
+        const completed = attempts.filter((a) => a.status === "completed");
+        const scores = completed.map(scorePercentage).filter((v) => v != null);
+        const outcomes = completed
+          .map((a) => passedAttempt(a, quiz.passing_score))
+          .filter((v) => v != null);
+        return {
+          ...quiz,
+          questionCount: quiz_questions?.[0]?.count ?? 0,
+          attemptCount: attempts.length,
+          avgScore: scores.length
             ? Math.round(
-                completedAttempts.reduce(
-                  (sum, a) => sum + (a.score / a.total_points) * 100,
-                  0
-                ) / completedAttempts.length
+                scores.reduce((sum, score) => sum + score, 0) / scores.length
               )
-            : 0;
-          const passRate = completedAttempts.length
+            : null,
+          passRate: outcomes.length
             ? Math.round(
-                (completedAttempts.filter(
-                  (a) => (a.score / a.total_points) * 100 >= quiz.passing_score
-                ).length /
-                  completedAttempts.length) *
-                  100
+                (outcomes.filter(Boolean).length / outcomes.length) * 100
               )
-            : 0;
-
-          return {
-            ...quiz,
-            questionCount: questions.length,
-            attemptCount: attempts.length,
-            avgScore,
-            passRate,
-          };
-        })
-      );
-
-      quizzes.value = quizzesWithStats;
+            : null,
+        };
+      });
     } catch (err) {
+      if (!isCurrent()) return;
       console.error("Error fetching quizzes:", err);
       quizzesError.value = couldntLoad("the quizzes");
     } finally {
-      quizzesLoading.value = false;
+      if (isCurrent()) quizzesLoading.value = false;
     }
   }
 
-  // ---- quiz editor ----
   function openQuizEditor(quiz = null) {
+    closeQuestionEditor();
     quizNotice.value = "";
     if (quiz) {
       editingQuiz.value = quiz;
@@ -157,8 +179,8 @@ export function useDashboardQuizzes(profile) {
         description: quiz.description || "",
         module_id: quiz.module_id,
         section_id: quiz.section_id,
-        time_limit_minutes: quiz.time_limit_minutes || 15,
-        passing_score: quiz.passing_score || 70,
+        time_limit_minutes: quiz.time_limit_minutes ?? null,
+        passing_score: quiz.passing_score ?? 70,
         allow_multiple_attempts: quiz.allow_multiple_attempts ?? true,
         show_correct_answers: quiz.show_correct_answers ?? true,
         is_published: quiz.is_published ?? false,
@@ -184,13 +206,21 @@ export function useDashboardQuizzes(profile) {
     showQuizEditor.value = true;
   }
 
+  let questionRequest = 0;
   async function fetchQuizQuestions(quizId) {
+    const current = ++questionRequest;
+    const isCurrent = () =>
+      current === questionRequest && editingQuiz.value?.id === quizId;
     try {
       const questions = await supabaseRest(
         `quiz_questions?quiz_id=eq.${quizId}&select=*&order=order_index.asc`
       );
+      if (!isCurrent()) return;
       quizForm.value.questions = questions;
+      const listed = quizzes.value.find((quiz) => quiz.id === quizId);
+      if (listed) listed.questionCount = questions.length;
     } catch (err) {
+      if (!isCurrent()) return;
       // An empty list here would read as "this quiz has no questions".
       console.error("Error fetching quiz questions:", err);
       quizNotice.value = couldntLoad("this quiz's questions");
@@ -198,11 +228,16 @@ export function useDashboardQuizzes(profile) {
   }
 
   function closeQuizEditor() {
+    closeQuestionEditor();
     showQuizEditor.value = false;
     editingQuiz.value = null;
   }
 
   async function saveQuiz() {
+    if (quizSaving.value) return;
+    quizSaving.value = true;
+    const creating = !editingQuiz.value;
+    const form = quizForm.value;
     quizNotice.value = "";
     try {
       const quizData = {
@@ -210,7 +245,7 @@ export function useDashboardQuizzes(profile) {
         description: quizForm.value.description,
         module_id: quizForm.value.module_id,
         section_id: quizForm.value.section_id,
-        time_limit_minutes: quizForm.value.time_limit_minutes,
+        time_limit_minutes: quizForm.value.time_limit_minutes || null,
         passing_score: quizForm.value.passing_score,
         allow_multiple_attempts: quizForm.value.allow_multiple_attempts,
         show_correct_answers: quizForm.value.show_correct_answers,
@@ -242,11 +277,22 @@ export function useDashboardQuizzes(profile) {
         return;
       }
 
-      closeQuizEditor();
+      if (showQuizEditor.value && form === quizForm.value) {
+        if (creating && rows[0].id) {
+          // Let authors add the first question without finding and reopening
+          // their quiz. The new row already exists if they cancel this step.
+          editingQuiz.value = rows[0];
+          openQuestionEditor();
+        } else {
+          closeQuizEditor();
+        }
+      }
       await fetchQuizzes();
     } catch (err) {
       console.error("Error saving quiz:", err);
       quizNotice.value = "The quiz didn't save. Try again.";
+    } finally {
+      quizSaving.value = false;
     }
   }
 
@@ -275,13 +321,19 @@ export function useDashboardQuizzes(profile) {
 
   // ---- question editor ----
   function openQuestionEditor(question = null) {
+    quizNotice.value = "";
     if (question) {
       editingQuestion.value = question;
       questionForm.value = {
         question_text: question.question_text,
         question_type: question.question_type,
-        options: question.options || ["", "", "", ""],
-        correct_answer: question.correct_answer || "",
+        options: Array.isArray(question.options)
+          ? [...question.options]
+          : ["", "", "", ""],
+        correct_answer:
+          question.question_type === "true_false"
+            ? booleanAnswer(question.correct_answer)
+            : question.correct_answer || "",
         points: question.points || 1,
       };
     } else {
@@ -298,28 +350,42 @@ export function useDashboardQuizzes(profile) {
   }
 
   function closeQuestionEditor() {
+    if (showQuestionEditor.value) quizNotice.value = "";
     showQuestionEditor.value = false;
     editingQuestion.value = null;
   }
 
   async function saveQuestion() {
-    if (!editingQuiz.value) return;
-    quizNotice.value = "";
-
+    if (!editingQuiz.value || questionSaving.value) return;
+    const quizId = editingQuiz.value.id;
+    const form = questionForm.value;
+    const options =
+      form.question_type === "multiple_choice"
+        ? form.options.map((text) => text.trim()).filter(Boolean)
+        : null;
+    const answer =
+      form.question_type === "true_false"
+        ? booleanAnswer(form.correct_answer)
+        : form.correct_answer.trim();
+    validationMessage = questionIssue(form, options, answer);
+    quizNotice.value = validationMessage;
+    if (quizNotice.value) return;
+    questionSaving.value = true;
     try {
       const questionData = {
-        quiz_id: editingQuiz.value.id,
-        question_text: questionForm.value.question_text,
-        question_type: questionForm.value.question_type,
-        options:
-          questionForm.value.question_type === "multiple_choice"
-            ? questionForm.value.options
-            : null,
-        correct_answer: questionForm.value.correct_answer,
-        points: questionForm.value.points,
-        order_index: editingQuestion.value
-          ? editingQuestion.value.order_index
-          : quizForm.value.questions.length,
+        quiz_id: quizId,
+        question_text: form.question_text.trim(),
+        question_type: form.question_type,
+        options,
+        correct_answer: answer,
+        points: form.points,
+        // Deleting an earlier question leaves a gap in the stored order.
+        order_index:
+          editingQuestion.value?.order_index ??
+          quizForm.value.questions.reduce(
+            (next, q) => Math.max(next, (q.order_index ?? -1) + 1),
+            0
+          ),
       };
 
       let rows;
@@ -339,6 +405,8 @@ export function useDashboardQuizzes(profile) {
           body: JSON.stringify(questionData),
         });
       }
+      if (editingQuiz.value?.id !== quizId || questionForm.value !== form)
+        return;
       // The question's form stays open with what was typed.
       if (!changedARow(rows)) {
         quizNotice.value = editingQuestion.value
@@ -351,7 +419,10 @@ export function useDashboardQuizzes(profile) {
       await fetchQuizQuestions(editingQuiz.value.id);
     } catch (err) {
       console.error("Error saving question:", err);
-      quizNotice.value = "The question didn't save. Try again.";
+      if (questionForm.value === form)
+        quizNotice.value = "The question didn't save. Try again.";
+    } finally {
+      questionSaving.value = false;
     }
   }
 
@@ -379,6 +450,8 @@ export function useDashboardQuizzes(profile) {
     quizzesLoading,
     quizzesError,
     quizNotice,
+    quizSaving,
+    questionSaving,
     showQuizEditor,
     editingQuiz,
     quizForm,

@@ -400,7 +400,7 @@ export const ROUTE_TITLES = {
   chapters: "Chapters",
   "chapter-overview": "Chapter overview",
   "professor-dashboard": "Professor dashboard",
-  "student-dashboard": "My courses",
+  "student-dashboard": "Student dashboard",
   settings: "Settings",
   "reset-password": "Choose a new password",
   playground: "Python playground",

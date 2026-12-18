@@ -15,10 +15,10 @@ describe("useDashboardUsers", () => {
       if (endpoint.startsWith("profiles?select=*")) {
         return Promise.resolve([{ id: "u1", role: "student" }]);
       }
-      if (endpoint === "profiles?select=id") {
-        return Promise.resolve([{ id: "u1" }, { id: "u2" }]);
-      }
-      if (endpoint === "profiles?select=role") {
+      if (
+        endpoint.startsWith("profiles?select=id,role") &&
+        endpoint.endsWith("offset=0")
+      ) {
         return Promise.resolve([
           { role: "creator" },
           { role: "student" },
@@ -31,11 +31,63 @@ describe("useDashboardUsers", () => {
       useDashboardUsers();
     await fetchUsers();
     expect(users.value).toHaveLength(1);
-    expect(usersTotalCount.value).toBe(2);
+    expect(usersTotalCount.value).toBe(3);
     expect(userRoleBreakdown.value).toEqual({
       creators: 1,
       professors: 0,
       students: 2,
+    });
+  });
+
+  it("cannot replace a newer role search with stale results or counts", async () => {
+    let finish;
+    const next = [{ id: "s1", role: "student" }];
+    authedRequest
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+      )
+      .mockImplementation(async (endpoint) =>
+        endpoint.endsWith("offset=1") ? [] : next
+      );
+    const {
+      fetchUsers,
+      usersSearch,
+      users,
+      usersTotalCount,
+      userRoleBreakdown,
+    } = useDashboardUsers();
+    const first = fetchUsers();
+    usersSearch.value = "Alex";
+    await fetchUsers();
+    finish([{ id: "c1", role: "creator" }]);
+    await first;
+    expect(users.value).toEqual(next);
+    expect(usersTotalCount.value).toBe(1);
+    expect(userRoleBreakdown.value).toEqual({
+      students: 1,
+      creators: 0,
+      professors: 0,
+    });
+  });
+
+  it("pages the role totals without requesting profile details on the overview", async () => {
+    authedRequest
+      .mockResolvedValueOnce([{ id: "u1", role: "creator" }])
+      .mockResolvedValueOnce([{ id: "u2", role: "professor" }])
+      .mockResolvedValueOnce([]);
+    const { fetchUsers, userRoleBreakdown } = useDashboardUsers();
+    await fetchUsers({ totalsOnly: true });
+    expect(
+      authedRequest.mock.calls.every(([q]) =>
+        q.startsWith("profiles?select=id,role&")
+      )
+    ).toBe(true);
+    expect(userRoleBreakdown.value).toEqual({
+      students: 0,
+      creators: 1,
+      professors: 1,
     });
   });
 

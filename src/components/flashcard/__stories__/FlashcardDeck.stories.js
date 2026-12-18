@@ -1,35 +1,11 @@
-/*
- * Student/Flashcards/FlashcardDeck — the deck tile on the student dashboard.
- *
- * On mount it derives total / due / mastered from `flashcards` and
- * `flashcard_responses`, and the last-studied date from `flashcard_sessions`,
- * so the states below are driven through `parameters.api`.
- */
 import { fn } from "storybook/test";
 import FlashcardDeck from "../FlashcardDeck.vue";
-import {
-  apiFixtures,
-  flashcardFixture,
-  moduleFixture,
-} from "@/stories/openBrainFixtures";
-
-const CARDS = Array.from({ length: 12 }, (_, i) => ({
-  ...flashcardFixture,
-  id: `card-${i + 1}`,
-}));
-const daysAgo = (n) => new Date(Date.now() - n * 86_400_000).toISOString();
-const response = (flashcard_id, interval_days, created_at) => ({
-  flashcard_id,
-  ease_factor: 2.5,
-  interval_days,
-  created_at,
-});
+import { moduleFixture } from "@/stories/openBrainFixtures";
 
 export default {
   title: "Student/Flashcards/FlashcardDeck",
   component: FlashcardDeck,
   tags: ["autodocs"],
-  parameters: { auth: { authenticated: true }, api: apiFixtures },
   argTypes: {
     moduleId: { control: "text" },
     moduleTitle: { control: "text" },
@@ -37,6 +13,7 @@ export default {
   },
   args: {
     moduleId: moduleFixture.id,
+    stats: { totalCards: 1, dueCards: 1, masteredCards: 0 },
     moduleTitle: "Foundations key terms",
     onStart: fn(),
   },
@@ -47,31 +24,27 @@ export default {
   }),
 };
 
-/** One new card, due now, studied once before. */
+/** One new card, due now. */
 export const Default = {};
 
 /** A twelve-card deck part-way through: most due, two mastered. */
 export const LargeDeck = {
-  parameters: {
-    api: {
-      ...apiFixtures,
-      "flashcards?": CARDS,
-      "flashcard_responses?": [
-        response("card-1", 30, daysAgo(2)), // mastered, not due
-        response("card-2", 25, daysAgo(1)), // mastered, not due
-        response("card-3", 3, daysAgo(5)), // due again
-        response("card-4", 1, daysAgo(0)), // seen today
-      ],
+  args: {
+    stats: {
+      totalCards: 12,
+      dueCards: 9,
+      masteredCards: 2,
+      lastStudied: new Date().toISOString(),
     },
   },
 };
 
 /** Nothing authored yet — the start button is disabled. */
 export const EmptyDeck = {
-  parameters: { api: { ...apiFixtures, "flashcards?": [] } },
+  args: { stats: { totalCards: 0, dueCards: 0, masteredCards: 0 } },
 };
 
 /** Never studied: no "last studied" line. */
 export const NoHistory = {
-  parameters: { api: { ...apiFixtures, "flashcard_sessions?": [] } },
+  args: { stats: { totalCards: 12, dueCards: 12, masteredCards: 0 } },
 };

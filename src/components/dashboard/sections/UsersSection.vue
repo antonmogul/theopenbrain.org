@@ -15,7 +15,6 @@ import {
   BaseModal,
   Button,
   SearchInput,
-  FilterChips,
   FormField,
   ConfirmDialog,
 } from "@/components/dashboard/shared";
@@ -25,7 +24,6 @@ const props = defineProps({
   usersLoading: { type: Boolean, default: false },
   usersError: { type: [String, null], default: null },
   usersFilter: { type: String, default: "all" },
-  usersFilterOptions: { type: Array, default: () => [] },
   usersSearch: { type: String, default: "" },
   usersPage: { type: Number, default: 1 },
   usersTotalPages: { type: Number, default: 1 },
@@ -90,10 +88,18 @@ const ROLE_VARIANT = {
 <template>
   <section class="section">
     <!-- The "All users" tile below already shows the total (OPENBRAIN-56). -->
-    <SectionHeader eyebrow="07 · Users" title="Accounts & roles" />
+    <SectionHeader eyebrow="Community" title="Accounts & roles" />
+    <div v-if="$slots.management" class="management">
+      <slot name="management" />
+    </div>
 
     <!-- Role breakdown stats (also act as filters) -->
-    <StatGrid :columns="4">
+    <StatGrid
+      v-if="!usersError"
+      :columns="4"
+      role="group"
+      aria-label="Filter users by role"
+    >
       <StatCard
         class="stat-click"
         :value="userRoleBreakdown.creators"
@@ -133,11 +139,10 @@ const ROLE_VARIANT = {
     </StatGrid>
 
     <div class="filters-bar">
-      <FilterChips
-        :options="usersFilterOptions"
-        :model-value="usersFilter"
-        @update:model-value="$emit('filter', $event)"
-      />
+      <span v-if="!usersLoading && !usersError" role="status"
+        >{{ usersTotalCount }}
+        {{ usersTotalCount === 1 ? "result" : "results" }}</span
+      >
       <SearchInput
         :model-value="usersSearch"
         placeholder="Search by name or email…"
@@ -154,7 +159,7 @@ const ROLE_VARIANT = {
     />
     <EmptyState v-else-if="users.length === 0" title="No users found" />
 
-    <div v-else class="stack">
+    <div v-else class="stack user-list">
       <BaseCard
         v-for="u in users"
         :key="u.id"
@@ -177,7 +182,7 @@ const ROLE_VARIANT = {
           <StatusBadge :variant="ROLE_VARIANT[u.role] || 'neutral'">{{
             u.role
           }}</StatusBadge>
-          <span class="muted-mono user-joined"
+          <span v-if="u.created_at" class="muted-mono user-joined"
             >Joined {{ formatDate(u.created_at) }}</span
           >
         </div>
@@ -317,6 +322,50 @@ const ROLE_VARIANT = {
 <style scoped>
 @import "@/styles/dashboard-sections.css";
 
+.user-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.user-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: rgb(var(--color-accent) / 0.14);
+  color: rgb(var(--color-ink));
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.user-avatar.lg {
+  width: 56px;
+  height: 56px;
+  font-size: 1.25rem;
+}
+.user-info-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.user-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding-top: 12px;
+}
+
 .user-inst {
   max-width: 28ch;
   overflow: hidden;
@@ -339,6 +388,53 @@ const ROLE_VARIANT = {
   .user-inst,
   .user-joined {
     display: none;
+  }
+}
+.management {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 0.75rem;
+}
+.management :slotted(details) {
+  background: rgb(var(--color-paper));
+  border: 1px solid rgb(var(--color-line));
+  padding-inline: 1rem;
+}
+.management :slotted(details[open]) {
+  grid-column: 1/-1;
+  padding-bottom: 1rem;
+}
+.user-list {
+  gap: 0;
+  background: rgb(var(--color-paper));
+  border: 1px solid rgb(var(--color-line));
+}
+.user-list :deep(.base-card) {
+  border: 0;
+  border-bottom: 1px solid rgb(var(--color-line));
+  padding-inline: 1rem;
+}
+.user-list :deep(.base-card:last-child) {
+  border-bottom: 0;
+}
+.user-list :deep(.base-card:hover) {
+  background: rgb(var(--color-ink) / 0.035);
+}
+.user-list .pager {
+  padding: 0.75rem;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 540px) {
+  .user-row {
+    gap: 0.5rem;
+  }
+  .user-avatar {
+    width: 2rem;
+    height: 2rem;
+  }
+  .user-row .muted-mono {
+    font-size: var(--ui-size-11);
   }
 }
 </style>

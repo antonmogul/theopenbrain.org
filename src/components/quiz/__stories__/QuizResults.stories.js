@@ -1,8 +1,7 @@
 /*
  * Student/Quiz/QuizResults — the score screen after an attempt.
  *
- * The ring, the headline and the message all key off `score` against
- * `passingScore`; pass and fail are the two treatments worth checking.
+ * The server supplies the outcome and passing score; pass and fail are the two treatments worth checking.
  */
 import { fn } from "storybook/test";
 import QuizResults from "../QuizResults.vue";
@@ -49,7 +48,7 @@ export default {
 /** Passed comfortably. */
 export const Default = {};
 
-/** Below the pass mark: accent ring and the encouragement copy. */
+/** Below the pass mark: accent ring and the threshold copy. */
 export const Failed = {
   args: { score: 43, passed: false, correctCount: 3, total: 7, timeTaken: 512 },
 };

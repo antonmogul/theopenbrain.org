@@ -6,7 +6,13 @@
  * router to the real path before mounting.
  */
 import ViewStoryShell from "@/stories/ViewStoryShell.vue";
-import { apiFixtures } from "@/stories/openBrainFixtures";
+import { apiFixtures, quizFixture } from "@/stories/openBrainFixtures";
+import {
+  modules,
+  studyRows,
+  savedRows,
+  paged,
+} from "@/stories/dashboardFixtures.mjs";
 import DashboardView from "../DashboardView.vue";
 
 export default {
@@ -15,16 +21,45 @@ export default {
   parameters: {
     auth: { authenticated: true, role: "creator" },
     api: Object.fromEntries(
-      Object.entries(apiFixtures).map(([key, value]) => [
+      Object.entries({
+        "trending_highlights?": [
+          { ...savedRows.highlights[0], highlight_count: 18 },
+        ],
+        ...apiFixtures,
+        "sections?": modules.map((m) => ({ id: "s-" + m.id, module_id: m.id })),
+        "paragraphs?": modules.map((m) => ({
+          id: "p-" + m.id,
+          section_id: "s-" + m.id,
+          content_text: "The visual system ".repeat(200),
+        })),
+        "animations?": modules
+          .slice(0, 2)
+          .map((m) => ({ id: m.id, media_type: "image", title: m.title })),
+        "profiles?": [
+          "creator",
+          "professor",
+          "professor",
+          "student",
+          "student",
+          "student",
+        ].map((role, i) => ({
+          id: "user-" + i,
+          full_name: "Reader " + (i + 1),
+          role,
+        })),
+        "modules?": modules,
+        "quizzes?": [
+          {
+            ...quizFixture,
+            is_published: true,
+            quiz_questions: [{ count: quizFixture.quiz_questions.length }],
+            modules: modules[0],
+          },
+        ],
+        "quiz_attempts?": studyRows.quiz_attempts,
+      }).map(([key, value]) => [
         key,
-        (endpoint) => {
-          const params = new URLSearchParams(endpoint.split("?")[1]);
-          const offset = Number(params.get("offset") || 0);
-          const limit = Number(params.get("limit") || value.length);
-          return Array.isArray(value)
-            ? value.slice(offset, offset + limit)
-            : value;
-        },
+        Array.isArray(value) ? paged(value) : value,
       ])
     ),
     layout: "fullscreen",
@@ -42,6 +77,7 @@ export default {
 
 export const CreatorDashboard = {};
 
+export const Chapters = { args: { path: "/dashboard?section=chapters" } };
 export const Feedback = { args: { path: "/dashboard?section=feedback" } };
 export const RecordedAnalytics = {
   args: { path: "/dashboard?section=analytics" },

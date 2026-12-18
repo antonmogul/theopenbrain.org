@@ -246,7 +246,26 @@ export function memoryEditorApi(seed = {}) {
   };
   // Storybook deep-merges a story's parameters with the file's, so the
   // store takes over editorApi's "table?" keys as well as bare "table" (POST).
-  const api = {};
+  function moveRows(endpoint, options) {
+    const body = JSON.parse(options.body);
+    const rows =
+      endpoint === "rpc/move_section" ? tables.sections : tables.paragraphs;
+    const ids = body.p_ids || [body.p_id, body.p_other_id];
+    const range = ids.map((id) => rows.find((row) => row.id === id));
+    const order = range.map((row) => row.order_index);
+    if (body.p_id === ids[0]) range.push(range.shift());
+    else range.unshift(range.pop());
+    const updated_at = new Date().toISOString();
+    return range.map((row, index) => {
+      Object.assign(row, { order_index: order[index], updated_at });
+      return { ...row };
+    });
+  }
+  const api = {
+    "rpc/move_paragraph_to": moveRows,
+    "rpc/move_paragraph": moveRows,
+    "rpc/move_section": moveRows,
+  };
   for (const t of Object.keys(tables)) api[`${t}?`] = api[t] = handler;
   return api;
 }

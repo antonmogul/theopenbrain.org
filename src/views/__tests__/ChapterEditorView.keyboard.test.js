@@ -99,6 +99,23 @@ afterEach(() => {
 });
 
 describe("ChapterEditorView: what a block is", () => {
+  it("jumps to a phone menu selection, moves focus and lets the author jump back", async () => {
+    const w = await mountView();
+    const menu = w.get(".ce-jump");
+    const section = w.get("#sec-two");
+    section.element.scrollIntoView = vi.fn();
+    await menu.setValue("two");
+    expect(document.activeElement).toBe(section.element);
+    expect(section.element.scrollIntoView).toHaveBeenCalledWith(
+      expect.objectContaining({ block: "start" })
+    );
+    expect(menu.element.selectedIndex).toBe(0);
+    const details = w.get("#chapter-details");
+    details.element.scrollIntoView = vi.fn();
+    await menu.setValue("");
+    expect(document.activeElement).toBe(details.element);
+  });
+
   it("is a group named by its text, with its toolbar inside", async () => {
     await mountView();
     const b = block("b");

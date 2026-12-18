@@ -63,7 +63,7 @@ describe("useFlashcards", () => {
   it("starts a session when there are cards", async () => {
     authedRequest.mockImplementation(async (endpoint, options) => {
       if (options?.method === "POST") return [{ id: "session-1" }];
-      if (endpoint.startsWith("flashcards?"))
+      if (endpoint.startsWith("flashcards?") && endpoint.endsWith("&offset=0"))
         return [{ id: "card-1", front: "Rod", back: "Dim light" }];
       return [];
     });
@@ -81,7 +81,8 @@ describe("useFlashcards", () => {
   it("says the session didn't start when only that request fails", async () => {
     authedRequest.mockImplementation(async (endpoint, options) => {
       if (options?.method === "POST") throw serverError();
-      if (endpoint.startsWith("flashcards?")) return [{ id: "card-1" }];
+      if (endpoint.startsWith("flashcards?") && endpoint.endsWith("&offset=0"))
+        return [{ id: "card-1" }];
       return [];
     });
     const { error, startSession } = useFlashcards();
@@ -180,6 +181,78 @@ describe("useQuizzes", () => {
 });
 
 describe("useStudentCourses", () => {
+  it("keeps the same chapter's completion and resume position separate by course", async () => {
+    const module = { id: "m1", slug: "vision", order_index: 3 };
+    authedRequest.mockResolvedValueOnce(
+      ["a", "b", "c"].map((id) => ({
+        course: { id, modules: [{ module, order_index: 1 }] },
+      }))
+    );
+    const { courses, continueReading, fetchEnrolledCourses } =
+      useStudentCourses();
+    await fetchEnrolledCourses(
+      Promise.resolve([
+        {
+          module_id: "m1",
+          course_id: "a",
+          is_completed: true,
+          last_accessed_at: "2026-09-05T00:00:00Z",
+        },
+        {
+          module_id: "m1",
+          course_id: "c",
+          scroll_position: 43,
+          last_accessed_at: "2026-09-03T00:00:00Z",
+        },
+        { module_id: "m1", course_id: null, is_completed: true },
+      ])
+    );
+    expect(courses.value.map((row) => row.course.progressPercent)).toEqual([
+      100, 0, 0,
+    ]);
+    expect(courses.value[1].course.modules[0].progress).toBeNull();
+    expect(continueReading.value).toMatchObject({
+      course: { id: "c" },
+      module: { id: "m1" },
+      scrollPosition: 43,
+    });
+  });
+
+  it("excludes hidden courses and chapters from links, resume and completion totals", async () => {
+    const chapter = {
+      id: "m1",
+      title: "Vision",
+      slug: "vision",
+      order_index: 3,
+    };
+    authedRequest
+      .mockResolvedValueOnce([
+        { course: null },
+        {
+          course: {
+            modules: [
+              { module: null },
+              { module: { id: "m2" } },
+              { module: chapter, order_index: 1 },
+            ],
+          },
+        },
+      ])
+      .mockResolvedValueOnce([
+        { id: "r1", module_id: "m1", is_completed: true },
+      ])
+      .mockResolvedValueOnce([]);
+    const { courses, continueReading, fetchEnrolledCourses } =
+      useStudentCourses();
+    await fetchEnrolledCourses();
+    expect(courses.value).toHaveLength(1);
+    expect(courses.value[0].course).toMatchObject({
+      totalModules: 1,
+      progressPercent: 100,
+    });
+    expect(continueReading.value).toBeNull();
+  });
+
   it("says the courses didn't load", async () => {
     authedRequest.mockRejectedValue(serverError());
     const { courses, error, fetchEnrolledCourses } = useStudentCourses();

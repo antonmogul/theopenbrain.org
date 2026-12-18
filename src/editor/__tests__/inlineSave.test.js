@@ -14,6 +14,17 @@ function fakeRest(stored, { refused = false } = {}) {
 }
 
 describe("saveInlineEdit (OPENBRAIN-58)", () => {
+  it.each([{ type: "paragraph" }, { type: "section-title", blocks: [] }])(
+    "rejects missing text before requesting a row for $type",
+    async (payload) => {
+      const { rest } = fakeRest({ blocks: [] });
+      await expect(
+        saveInlineEdit(rest, { paragraphId: "p", ...payload })
+      ).rejects.toThrow(/missing its text/);
+      expect(rest).not.toHaveBeenCalled();
+    }
+  );
+
   it("saves a plain paragraph once and keeps animationFlags", async () => {
     const { rest, patches } = fakeRest({
       blocks: [{ type: "text", content: "Old" }],

@@ -8,6 +8,7 @@
  */
 import { readerLockReason, withBlocks } from "./editability.mjs";
 import { blocksToPlainText } from "./plainText";
+import { matchVersion } from "./saveConditions";
 
 export const PARAGRAPH_SAVES = new Set([
   "paragraph",
@@ -16,6 +17,12 @@ export const PARAGRAPH_SAVES = new Set([
   "subsection-title",
 ]);
 
+// Block payloads are database snapshots, including unsupported attributes
+// the editor preserves. Match against what was actually opened, then guard
+// the write against another edit between GET and PATCH.
+const sameBlocks = (a, b) =>
+  JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
+const unchanged = (id, time) => `paragraphs?id=eq.${id}${matchVersion(time)}`;
 export const stripTags = (html) => String(html ?? "").replace(/<[^>]*>/g, "");
 
 /**
@@ -25,16 +32,23 @@ export const stripTags = (html) => String(html ?? "").replace(/<[^>]*>/g, "");
  * Edits only ever replace `blocks`, so this is their exact inverse.
  * @returns {Promise<object>} the content now stored.
  */
-export async function undoInlineEdit(rest, paragraphId, previous) {
-  const [row] = await rest(`paragraphs?id=eq.${paragraphId}&select=content`);
+export async function undoInlineEdit(rest, paragraphId, previous, expected) {
+  const [row] = await rest(
+    `paragraphs?id=eq.${paragraphId}&select=content,updated_at`
+  );
   if (!row)
     throw new Error("This paragraph no longer exists. Reload the chapter.");
+  if (expected && !sameBlocks(row.content?.blocks, expected))
+    throw new Error("This block has newer text. Reload to review the change.");
   const content = withBlocks(row.content, previous?.content?.blocks ?? []);
-  const saved = await rest(`paragraphs?id=eq.${paragraphId}`, {
+  const saved = await rest(unchanged(paragraphId, row.updated_at), {
     method: "PATCH",
     body: JSON.stringify({ content, content_text: previous?.content_text }),
   });
-  if (!saved?.length) throw new Error("The database didn't allow this change.");
+  if (!saved?.length)
+    throw new Error(
+      "The database didn't allow this change. The text or your access may have changed. Copy your edits before reloading."
+    );
   return content;
 }
 
@@ -44,20 +58,36 @@ export async function undoInlineEdit(rest, paragraphId, previous) {
  */
 export async function saveInlineEdit(
   rest,
-  { paragraphId, content, blocks: editedBlocks, type }
+  {
+    paragraphId,
+    content,
+    blocks: editedBlocks,
+    originalBlocks,
+    originalTitle,
+    type,
+  }
 ) {
+  if (
+    !(Array.isArray(editedBlocks) && PARAGRAPH_SAVES.has(type)) &&
+    typeof content !== "string"
+  )
+    throw new Error("The edit is missing its text. Nothing was saved.");
   // Edit mode (OPENBRAIN-64) sends blocks from the lossless schema: replace
   // them, keep every other content key, nothing to refuse.
   if (Array.isArray(editedBlocks) && PARAGRAPH_SAVES.has(type)) {
     const [row] = await rest(
-      `paragraphs?id=eq.${paragraphId}&select=content,content_text`
+      `paragraphs?id=eq.${paragraphId}&select=content,content_text,updated_at`
     );
     if (!row)
       throw new Error("This paragraph no longer exists. Reload the chapter.");
-    if (JSON.stringify(row.content?.blocks) === JSON.stringify(editedBlocks))
+    if (sameBlocks(row.content?.blocks, editedBlocks))
       return { content: row.content };
+    if (originalBlocks && !sameBlocks(row.content?.blocks, originalBlocks))
+      throw new Error(
+        "This block changed elsewhere. Copy your edits before reloading to review the newer version."
+      );
     const next = withBlocks(row.content, editedBlocks);
-    const saved = await rest(`paragraphs?id=eq.${paragraphId}`, {
+    const saved = await rest(unchanged(paragraphId, row.updated_at), {
       method: "PATCH",
       body: JSON.stringify({
         content: next,
@@ -65,10 +95,12 @@ export async function saveInlineEdit(
       }),
     });
     if (!saved?.length)
-      throw new Error("The database didn't allow this change.");
+      throw new Error(
+        "The database didn't allow this change. The text or your access may have changed. Copy your edits before reloading."
+      );
     return {
       previous: { content: row.content, content_text: row.content_text },
-      content: next,
+      content: saved[0].content ?? next,
     };
   }
   if (PARAGRAPH_SAVES.has(type)) {
@@ -114,13 +146,31 @@ export async function saveInlineEdit(
     return;
   }
   if (type === "section-title" || type === "intro-title") {
-    const saved = await rest(`sections?id=eq.${paragraphId}`, {
+    const path = `sections?id=eq.${paragraphId}`;
+    const plain = typeof originalTitle === "string";
+    const title = plain ? content : stripTags(content);
+    if (!title.trim()) throw new Error("Enter a section title.");
+    let filter = "";
+    if (plain) {
+      const [row] = await rest(path + "&select=title,updated_at");
+      if (!row)
+        throw new Error("This section no longer exists. Reload the chapter.");
+      if (row.title === title) return { title };
+      if (row.title !== originalTitle)
+        throw new Error(
+          "This title changed elsewhere. Copy your title before reloading."
+        );
+      filter = matchVersion(row.updated_at);
+    }
+    const saved = await rest(path + filter, {
       method: "PATCH",
-      body: JSON.stringify({ title: stripTags(content) }),
+      body: JSON.stringify({ title }),
     });
     if (!saved?.length)
-      throw new Error("The database didn't allow this change.");
-    return;
+      throw new Error(
+        "The database didn't allow this change. The title or your access may have changed."
+      );
+    return { title, previousTitle: originalTitle };
   }
   throw new Error(`Unknown edit type "${type}".`);
 }

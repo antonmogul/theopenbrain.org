@@ -60,7 +60,7 @@ const heading = computed(() =>
           "Slide decks you teach from. Build one from a chapter, publish it, then make a dated lecture link for your students: their notes on each slide turn up in the chapter. Your decks are private to you until you publish.",
       }
     : {
-        eyebrow: "10 · Decks",
+        eyebrow: "Book",
         title: "Decks",
         subtitle:
           "Slide decks for funders and talks. Drafts are private to creators; a published deck opens from its link without signing in.",

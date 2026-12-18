@@ -33,6 +33,30 @@ describe("QuizzesSection (render smoke)", () => {
     questionForm: emptyQuestionForm,
   };
 
+  it("flags an older lowercase true/false answer only in the creator's editor", () => {
+    const question = {
+      id: "legacy",
+      question_type: "true_false",
+      question_text: "Visible?",
+      correct_answer: "false",
+      points: 1,
+    };
+    const editor = (answer) =>
+      mountSection(QuizzesSection, {
+        ...base,
+        showQuizEditor: true,
+        editingQuiz: { id: "quiz1" },
+        quizForm: {
+          ...emptyQuizForm,
+          questions: [{ ...question, correct_answer: answer }],
+        },
+      });
+    expect(editor("false").get(".answer-warning").text()).toContain(
+      "confirm True or False"
+    );
+    expect(editor("False").find(".answer-warning").exists()).toBe(false);
+  });
+
   it("renders empty state with no quizzes and editor closed", () => {
     const w = mountSection(QuizzesSection, base);
     expect(w.exists()).toBe(true);

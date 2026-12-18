@@ -36,7 +36,8 @@ function api({ refuse = false } = {}) {
     if (path.startsWith("animations?")) return [];
     if (path.startsWith("paragraphs?section_id"))
       return [{ id: "p1", section_id: "s1", order_index: 0, ...stored }];
-    if (path.startsWith("paragraphs?id=eq.p1&select")) return [stored];
+    if (path.startsWith("paragraphs?id=eq.p1&select"))
+      return [refuse ? stored : (patches.at(-1) ?? stored)];
     if (init.method === "PATCH") {
       const body = JSON.parse(init.body);
       patches.push(body);
@@ -222,6 +223,25 @@ describe("useChapterEditor structure edits (OPENBRAIN-61)", () => {
     expect(t.rows.find((r) => r.id === "b").content_text).toBe("b");
   });
 
+  it("guards both figure placement and undo against a competing choice", async () => {
+    const t = fakeTable(seed());
+    const ed = useChapterEditor("s");
+    await ed.load();
+    await ed.setFigure("a", "plate", "scroll");
+    const latest = () =>
+      authedRequest.mock.calls
+        .filter(([, init]) => init?.method === "PATCH")
+        .at(-1)[0];
+    expect(latest()).toContain(
+      "&animation_id=is.null&animation_trigger=is.null"
+    );
+    await ed.undo();
+    expect(latest()).toContain(
+      "&animation_id=eq.plate&animation_trigger=eq.scroll"
+    );
+    expect(t.rows[0].animation_id).toBeNull();
+  });
+
   it("sets and removes a figure, with undo", async () => {
     const t = fakeTable(seed());
     const ed = useChapterEditor("s");
@@ -312,6 +332,33 @@ describe("useChapterEditor figure timing (OPENBRAIN-131)", () => {
       blocks: edited,
       animationFlags: { transition: true },
     });
+  });
+
+  it("never undoes another editor's newer figure timing", async () => {
+    const t = fakeTable(figureRow());
+    const ed = useChapterEditor("s");
+    await ed.load();
+    await ed.setFigureHold("f", 1);
+    t.rows[0].content.animationFlags.hold = 2;
+    await expect(ed.undo()).rejects.toThrow(/timing.*changed/i);
+    expect(t.rows[0].content.animationFlags.hold).toBe(2);
+    expect(patchCount()).toBe(1);
+  });
+
+  it("does not erase text saved between reading and writing a figure timing", async () => {
+    const t = versionedTable(figureRow());
+    const ed = useChapterEditor("s");
+    await ed.load();
+    const later = [{ type: "text", content: "Just saved in the reader" }];
+    t.failWrites(() => {
+      t.rows[0].updated_at = "later";
+      t.rows[0].content.blocks = later;
+      return false;
+    });
+    await expect(ed.setFigureHold("f", "next")).rejects.toThrow(/didn't allow/);
+    expect(t.rows[0].content.blocks).toEqual(later);
+    expect(t.writes).toHaveLength(0);
+    expect(ed.undoStack.value).toHaveLength(0);
   });
 
   it("refuses a value that isn't a timing, saving nothing", async () => {
@@ -627,6 +674,63 @@ describe("useChapterEditor subsections (OPENBRAIN-70)", () => {
 
 describe("useChapterEditor chapter details (OPENBRAIN-70 C1, C2)", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it("conditions renaming a section and undoing it on the title's version", async () => {
+    const section = { id: "s1", title: "First", updated_at: "v1" };
+    authedRequest.mockImplementation(async (path, init = {}) => {
+      if (path.startsWith("modules?")) return [{ id: "m1" }];
+      if (!path.startsWith("sections?")) return [];
+      if (init.method === "PATCH") {
+        if (!path.endsWith("&updated_at=eq." + section.updated_at)) return [];
+        Object.assign(section, JSON.parse(init.body), { updated_at: "v2" });
+      }
+      return [{ ...section }];
+    });
+    const ed = useChapterEditor("s");
+    await ed.load();
+    await ed.renameSection("s1", "Second");
+    expect(section.title).toBe("Second");
+    Object.assign(section, { title: "Reader's change", updated_at: "v3" });
+    await expect(ed.undo()).rejects.toThrow(/changed/);
+    await expect(ed.renameSection("s1", "Third")).rejects.toThrow(/changed/);
+    expect(section.title).toBe("Reader's change");
+  });
+
+  it("checks the loaded version for details, cover and undo, keeping a concurrent save intact", async () => {
+    const row = {
+      id: "m1",
+      title: "Before",
+      updated_at: "2026-12-18T00:00:00+00:00",
+    };
+    authedRequest.mockImplementation(async (path, init = {}) => {
+      if (!path.startsWith("modules?")) return [];
+      if (init.method === "PATCH") {
+        const filter = new URLSearchParams(path.split("?")[1]);
+        if (filter.get("updated_at") !== "eq." + row.updated_at) return [];
+        Object.assign(row, JSON.parse(init.body), {
+          updated_at: row.updated_at + "1",
+        });
+      }
+      return [{ ...row }];
+    });
+    const ed = useChapterEditor("s");
+    await ed.load();
+    await ed.setDetails({ title: "First save" });
+    expect(ed.undoStack.value.at(-1).affectsDetails).toBe(true);
+    await ed.setCover("/a.jpg");
+    await ed.undo();
+    expect(row.cover_image_url).toBeNull();
+    row.title = "Their version";
+    row.updated_at = "another update";
+    await expect(ed.undo()).rejects.toThrow(/changed/);
+    await expect(ed.setDetails({ title: "Mine" })).rejects.toThrow(/changed/);
+    await expect(ed.setCover("/b.jpg")).rejects.toThrow(/changed/);
+    expect(row).toMatchObject({
+      title: "Their version",
+      cover_image_url: null,
+    });
+    expect(ed.undoStack.value).toHaveLength(1);
+  });
 
   it("saves title, subtitle and authors, and undo restores them", async () => {
     const patches = [];
@@ -1117,6 +1221,35 @@ describe("saving over a newer version (OPENBRAIN-67)", () => {
     expect(t.rows[0].content_text).toBe("Mine again");
   });
 
+  it("does not undo a newer text edit by another author", async () => {
+    const t = versionedTable([para("a", 0, "Before")]);
+    const ed = useChapterEditor("s");
+    await ed.load();
+    await ed.saveBlocks("a", text("Saved here"));
+    const other = useChapterEditor("s");
+    await other.load();
+    await other.saveBlocks("a", text("Saved elsewhere"));
+    await expect(ed.undo()).rejects.toThrow(/newer text/);
+    expect(t.writes).toHaveLength(2);
+    expect(t.rows[0].content_text).toBe("Saved elsewhere");
+    expect(ed.undoStack.value).toHaveLength(1);
+  });
+
+  it("checks the version again between reading and undoing", async () => {
+    const t = versionedTable([para("a", 0, "Before")]);
+    const ed = useChapterEditor("s");
+    await ed.load();
+    await ed.saveBlocks("a", text("Saved"));
+    t.failWrites(() => {
+      t.rows[0].updated_at = "changed";
+      t.rows[0].content = { blocks: text("Another save") };
+      return false;
+    });
+    await expect(ed.undo()).rejects.toThrow(/changed/);
+    expect(t.writes).toHaveLength(1);
+    expect(t.rows[0].content.blocks).toEqual(text("Another save"));
+  });
+
   it("writes nothing and reports the stored text when it changed elsewhere", async () => {
     const t = versionedTable([para("a", 0, "Old")]);
     const ed = useChapterEditor("s");
@@ -1140,7 +1273,11 @@ describe("saving over a newer version (OPENBRAIN-67)", () => {
     await other.load();
     await other.saveBlocks("a", text("Theirs"));
 
-    await ed.saveBlocks("a", text("Mine"), "Edit", { overwrite: true });
+    const conflict = await ed.saveBlocks("a", text("Mine")).catch((e) => e);
+    expect(conflict).toBeInstanceOf(SaveConflict);
+    await ed.saveBlocks("a", text("Mine"), "Edit", {
+      reviewed: conflict.theirs,
+    });
     expect(t.rows[0].content_text).toBe("Mine");
     await ed.undo();
     expect(t.rows[0].content_text).toBe("Theirs");
@@ -1159,6 +1296,40 @@ describe("saving over a newer version (OPENBRAIN-67)", () => {
     expect(ed.paragraphs.value[0].content_text).toBe("Theirs");
     await ed.saveBlocks("a", text("Theirs, corrected"));
     expect(t.rows[0].content_text).toBe("Theirs, corrected");
+  });
+
+  it("checks for another writer again after a conflict has been reviewed", async () => {
+    const t = versionedTable([para("a", 0, "Before")]);
+    const ed = useChapterEditor("s");
+    const other = useChapterEditor("s");
+    await ed.load();
+    await other.load();
+    await other.saveBlocks("a", text("First update"));
+    const first = await ed.saveBlocks("a", text("Mine")).catch((e) => e);
+    await other.saveBlocks("a", text("Later update"));
+    const next = await ed
+      .saveBlocks("a", text("Mine"), "Edit", { reviewed: first.theirs })
+      .catch((e) => e);
+    expect(next).toBeInstanceOf(SaveConflict);
+    expect(next.theirs.content.blocks).toEqual(text("Later update"));
+    expect(t.writes).toHaveLength(2);
+    expect(ed.undoStack.value).toHaveLength(0);
+    await ed.saveBlocks("a", text("Mine"), "Edit", { reviewed: next.theirs });
+    await ed.undo();
+    expect(t.rows[0].content_text).toBe("Later update");
+  });
+
+  it("accepts an identical change from elsewhere without a redundant save or undo", async () => {
+    const t = versionedTable([para("a", 0, "Before")]);
+    const ed = useChapterEditor("s");
+    const other = useChapterEditor("s");
+    await ed.load();
+    await other.load();
+    await other.saveBlocks("a", text("Same"));
+    await ed.saveBlocks("a", text("Same"));
+    expect(t.writes).toHaveLength(1);
+    expect(ed.paragraphs.value[0].content_text).toBe("Same");
+    expect(ed.undoStack.value).toHaveLength(0);
   });
 
   it("is not a conflict when only the block's place or figure changed", async () => {
@@ -1467,5 +1638,83 @@ describe("a section move is one request (OPENBRAIN-71)", () => {
     );
     await ed.moveSection("measured", -1);
     expect(t.order()).toEqual(["introduction", "measured", "story"]);
+  });
+});
+
+describe("useChapterEditor: drag and position moves", () => {
+  function positionTable() {
+    const table = versionedTable(
+      ["a", "b", "c", "d"].map((id, i) => para(id, i, id))
+    );
+    const rest = authedRequest.getMockImplementation();
+    const moves = [];
+    authedRequest.mockImplementation(async (path, init) => {
+      if (path !== "rpc/move_paragraph_to") return rest(path, init);
+      const body = JSON.parse(init.body);
+      moves.push(body);
+      const rows = body.p_ids.map((id) =>
+        table.rows.find((row) => row.id === id)
+      );
+      if (rows.some((row, i) => row.updated_at !== body.p_versions[i]))
+        throw new Error("move_stale");
+      const order = rows.map((r) => r.order_index);
+      if (body.p_id === rows[0].id) rows.push(rows.shift());
+      else rows.unshift(rows.pop());
+      return rows.map((row, i) => {
+        const updated_at = "version-" + moves.length;
+        Object.assign(row, { order_index: order[i], updated_at });
+        return { id: row.id, order_index: row.order_index, updated_at };
+      });
+    });
+    return { table, moves };
+  }
+  const ids = (ed) => ed.paragraphsBySection.value.get("s1").map((r) => r.id);
+  it("sends one contiguous slice and makes one inverse with fresh versions", async () => {
+    const { table, moves } = positionTable();
+    const ed = useChapterEditor("s");
+    await ed.load();
+    await ed.moveParagraphTo("b", 3);
+    expect(ids(ed)).toEqual(["a", "c", "d", "b"]);
+    expect(ed.undoStack.value).toHaveLength(1);
+    expect(moves).toEqual([
+      {
+        p_id: "b",
+        p_ids: ["b", "c", "d"],
+        p_versions: ["t0-1", "t0-2", "t0-3"],
+      },
+    ]);
+    await ed.undo();
+    expect(ids(ed)).toEqual(["a", "b", "c", "d"]);
+    expect(moves[1]).toEqual({
+      p_id: "b",
+      p_ids: ["c", "d", "b"],
+      p_versions: Array(3).fill("version-1"),
+    });
+    expect(table.writes).toEqual([]);
+  });
+  it("refreshes a stale middle row and never replays the move", async () => {
+    const { table, moves } = positionTable();
+    const ed = useChapterEditor("s");
+    await ed.load();
+    table.rows[1].updated_at = "newer";
+    await expect(ed.moveParagraphTo("a", 3)).rejects.toBeInstanceOf(MoveStale);
+    expect(ids(ed)).toEqual(["a", "b", "c", "d"]);
+    expect(ed.paragraphs.value[1].updated_at).toBe("newer");
+    expect(moves).toHaveLength(1);
+    expect(ed.undoStack.value).toHaveLength(0);
+    expect(ed.saving.value).toBe(false);
+  });
+  it("never falls back to a series of writes if the migration is absent", async () => {
+    const t = versionedTable([
+      para("a", 0, "A"),
+      para("b", 1, "B"),
+      para("c", 2, "C"),
+    ]);
+    const ed = useChapterEditor("s");
+    await ed.load();
+    await expect(ed.moveParagraphTo("c", 0)).rejects.toThrow(/arrows/);
+    expect(ed.positionAvailable.value).toBe(false);
+    expect(t.writes).toHaveLength(0);
+    expect(ed.undoStack.value).toHaveLength(0);
   });
 });

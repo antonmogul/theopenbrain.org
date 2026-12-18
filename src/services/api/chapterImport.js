@@ -115,12 +115,26 @@ export async function importChapter({
       await del(`content_versions?id=eq.${created.versionId}`).catch((e) =>
         cleanup.push(e)
       );
+    // Keep the API detail for diagnosis. Give the author an actionable
+    // message that distinguishes a conflict from an incomplete clean-up.
+    const removed = created.moduleId || created.versionId;
+    let userMessage =
+      "We couldn’t save the chapter. Check your connection and try again.";
+    if (cleanup.length) {
+      userMessage =
+        "Part of the chapter may remain. Check the draft in Chapters before retrying to avoid a duplicate.";
+    } else if (err.status === 409 && !created.moduleId) {
+      userMessage =
+        "The chapter details conflict with an existing entry. Check the URL slug and chapter order, then try again.";
+    } else if (removed) {
+      userMessage =
+        "Nothing was saved. The incomplete draft was removed. You can try again.";
+    }
     const what = err.message || "Saving the chapter failed.";
-    if (!created.moduleId && !created.versionId) throw new Error(what);
-    throw new Error(
-      cleanup.length
-        ? `${what} Part of the chapter may remain — delete “${meta.title}” from Chapters before trying again.`
-        : `${what} Nothing was saved: the partly created chapter was removed, so you can try again.`
-    );
+    const failure = new Error(removed ? `${what} ${userMessage}` : what, {
+      cause: err,
+    });
+    failure.userMessage = userMessage;
+    throw failure;
   }
 }

@@ -17,14 +17,20 @@ import {
   ErrorState,
   SearchInput,
   FilterChips,
+  SegmentedControl,
 } from "@/components/dashboard/shared";
 import { hasEmbed } from "@/widgets/embeds";
 import { useWidgetUsage } from "@/composables/useWidgetUsage";
 import WidgetStudio from "@/widgets/uploaded/WidgetStudio.vue";
 
+const pane = ref("upload");
+const panes = [
+  { value: "upload", label: "Upload & manage" },
+  { value: "catalog", label: "Built-in widgets" },
+];
 const widgets = ref([]);
 const catalogError = ref("");
-const catalogLoading = ref(true);
+const catalogLoading = ref(false);
 const {
   usage,
   loading: usageLoading,
@@ -32,7 +38,7 @@ const {
   load,
 } = useWidgetUsage();
 
-async function loadAll() {
+async function loadCatalog() {
   catalogLoading.value = true;
   catalogError.value = "";
   try {
@@ -45,9 +51,13 @@ async function loadAll() {
   } finally {
     catalogLoading.value = false;
   }
-  load();
 }
-onMounted(loadAll);
+onMounted(() => load());
+function selectPane(value) {
+  pane.value = value;
+  if (value === "catalog" && !widgets.value.length && !catalogLoading.value)
+    loadCatalog();
+}
 
 const search = ref("");
 const filter = ref("all");
@@ -99,15 +109,23 @@ const editHref = (p) =>
 
 <template>
   <div class="widgets-section">
+    <SegmentedControl
+      aria-label="Widget library"
+      :options="panes"
+      :model-value="pane"
+      @update:model-value="selectPane"
+    />
+    <!-- Keep the studio mounted while browsing so a draft survives. -->
     <!-- Authors' widgets from Claude: upload, check, publish (OPENBRAIN-105) -->
     <WidgetStudio
+      v-show="pane === 'upload'"
       class="section"
       :usage="usageLoading || usageError ? null : usage"
     />
 
-    <section class="section">
+    <section v-if="pane === 'catalog'" class="section">
       <SectionHeader
-        eyebrow="05 · Widgets"
+        eyebrow="Book"
         title="Built-in widgets"
         subtitle="The authors' interactive figures. Add one to a chapter from its chapter page: “+ Widget” in the text, or “Widget in panel” beside a paragraph."
       />
@@ -116,7 +134,7 @@ const editHref = (p) =>
       <ErrorState
         v-else-if="catalogError"
         :message="catalogError"
-        @retry="loadAll"
+        @retry="loadCatalog"
       />
       <template v-else>
         <p class="ws-summary">
@@ -134,7 +152,12 @@ const editHref = (p) =>
         <EmptyState
           v-if="!shown.length"
           title="No widgets match"
-          description="Try another search or filter."
+          message="Try another search or filter."
+          action-label="Clear filters"
+          @action="
+            search = '';
+            filter = 'all';
+          "
         />
         <ul v-else class="ws-grid">
           <li v-for="w in shown" :key="w.id">
@@ -199,11 +222,20 @@ const editHref = (p) =>
 <style scoped>
 .widgets-section {
   display: grid;
-  gap: 3rem;
+  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.widgets-section > .segmented {
+  justify-self: start;
+}
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
 }
 .ws-summary,
 .ws-warn {
-  margin: 0 0 12px;
+  margin: 0;
   font-family: var(--font-ui);
   font-size: var(--ui-size-14);
   color: rgb(var(--color-mute));

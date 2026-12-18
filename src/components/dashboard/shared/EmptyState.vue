@@ -35,8 +35,13 @@ defineEmits(["action"]);
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding: 48px 24px;
+  padding: clamp(1.5rem, 3vw, 3rem) 1.25rem;
+  background: rgb(var(--color-paper));
+  border: 1px dashed rgb(var(--color-ink) / 0.2);
   gap: 8px;
+}
+.base-card > .state {
+  border: 0;
 }
 .state-icon {
   color: rgb(var(--color-mute));

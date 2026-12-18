@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from "vue";
+import { hasQuizAnswer } from "@/utils/quizLabels";
 
 const props = defineProps({
   current: {
@@ -36,7 +37,7 @@ const emit = defineEmits(["go-to-question"]);
 
 const progressPercentage = computed(() => {
   if (props.total === 0) return 0;
-  return Math.round((props.current / props.total) * 100);
+  return Math.round((props.answeredCount / props.total) * 100);
 });
 
 const formattedTime = computed(() => {
@@ -51,7 +52,7 @@ const isTimeRunningLow = computed(
 );
 
 function isQuestionAnswered(questionId) {
-  return questionId in props.answers;
+  return hasQuizAnswer(props.answers[questionId]);
 }
 
 function goToQuestion(index) {
@@ -67,7 +68,7 @@ function goToQuestion(index) {
           Question <strong>{{ current }}</strong> of
           <strong>{{ total }}</strong>
         </span>
-        <span class="answered-count">
+        <span class="answered-count" role="status">
           {{ answeredCount }} / {{ total }} answered
         </span>
       </div>
@@ -75,10 +76,13 @@ function goToQuestion(index) {
       <div
         v-if="formattedTime"
         class="timer"
+        role="timer"
+        aria-label="Time remaining"
         :class="{ 'time-low': isTimeRunningLow }"
         data-testid="quiz-timer"
       >
         <svg
+          aria-hidden="true"
           xmlns="http://www.w3.org/2000/svg"
           width="18"
           height="18"
@@ -97,7 +101,13 @@ function goToQuestion(index) {
     </div>
 
     <!-- Progress bar -->
-    <div class="progress-bar-container">
+    <div
+      class="progress-bar-container"
+      role="progressbar"
+      aria-label="Questions answered"
+      :aria-valuenow="answeredCount"
+      :aria-valuemax="total"
+    >
       <div
         class="progress-bar"
         :style="{ width: progressPercentage + '%' }"
@@ -111,6 +121,9 @@ function goToQuestion(index) {
         :key="question.id"
         @click="goToQuestion(index)"
         class="nav-dot"
+        type="button"
+        :aria-current="index === current - 1 ? 'step' : undefined"
+        :aria-label="`Question ${index + 1}, ${isQuestionAnswered(question.id) ? 'answered' : 'unanswered'}`"
         :class="{
           current: index === current - 1,
           answered: isQuestionAnswered(question.id),
@@ -146,7 +159,7 @@ function goToQuestion(index) {
 
 .question-count {
   font-family: var(--font-mono);
-  font-size: var(--ui-size-11);
+  font-size: var(--ui-size-14);
   color: rgb(var(--color-ink));
 }
 
@@ -156,7 +169,7 @@ function goToQuestion(index) {
 
 .answered-count {
   font-family: var(--font-mono);
-  font-size: var(--ui-size-10);
+  font-size: var(--ui-size-12);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: rgb(var(--color-mute));
@@ -173,24 +186,13 @@ function goToQuestion(index) {
 }
 
 .timer.time-low {
-  border-color: rgb(var(--color-accent));
-  color: rgb(var(--color-accent));
-  animation: pulse-warning 1s infinite;
+  background: rgb(var(--color-warn) / 0.14);
+  border-color: rgb(var(--color-warn));
+  font-weight: 600;
 }
-
-@keyframes pulse-warning {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.7;
-  }
-}
-
 .time-value {
   font-family: var(--font-mono);
-  font-size: var(--ui-size-11);
+  font-size: var(--ui-size-14);
   font-variant-numeric: tabular-nums;
 }
 
@@ -202,7 +204,7 @@ function goToQuestion(index) {
 
 .progress-bar {
   height: 100%;
-  background: rgb(var(--color-accent));
+  background: rgb(var(--color-complete));
   transition: width 0.3s ease;
 }
 
@@ -214,37 +216,37 @@ function goToQuestion(index) {
 }
 
 .nav-dot {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  border: 1px solid rgb(var(--color-line));
-  background: transparent;
-  font-family: var(--font-mono);
-  font-size: var(--ui-size-11);
+  width: 2.375rem;
+  height: 2.375rem;
   color: rgb(var(--color-ink));
+  background: transparent;
+  border: 1px solid rgb(var(--color-line));
+  font: var(--ui-size-14)/1 var(--font-mono);
+  display: grid;
+  place-items: center;
   cursor: pointer;
-  transition:
-    border-color 0.12s ease,
-    background 0.12s ease,
-    color 0.12s ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  position: relative;
 }
-
-.nav-dot:hover {
-  border-color: rgb(var(--color-ink));
-}
-
 .nav-dot.current {
-  border-color: rgb(var(--color-ink));
   background: rgb(var(--color-ink));
   color: rgb(var(--color-paper));
 }
-
 .nav-dot.answered:not(.current) {
-  border-color: rgb(var(--color-complete));
   background: rgb(var(--color-complete) / 0.12);
-  color: rgb(var(--color-complete));
+}
+.nav-dot.answered::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  inset-inline: 27%;
+  height: 3px;
+  background: rgb(var(--color-complete));
+}
+.nav-dot:hover {
+  border-color: rgb(var(--color-ink));
+}
+.nav-dot:focus-visible {
+  outline: 2px solid rgb(var(--color-ink));
+  outline-offset: 2px;
 }
 </style>

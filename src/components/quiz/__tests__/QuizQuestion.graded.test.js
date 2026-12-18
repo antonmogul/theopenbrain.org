@@ -29,6 +29,8 @@ describe("QuizQuestion, graded by the database", () => {
     const wrapper = mount(QuizQuestion, {
       props: { question: CHOICE, selectedAnswer: "Rods" },
     });
+    expect(option(wrapper, 0).attributes("aria-pressed")).toBe("true");
+    expect(option(wrapper, 1).attributes("aria-pressed")).toBe("false");
     expect(wrapper.html()).not.toContain("answer-correct");
     expect(wrapper.html()).not.toContain("answer-incorrect");
   });
@@ -39,9 +41,9 @@ describe("QuizQuestion, graded by the database", () => {
       "Rods"
     );
     expect(option(wrapper, 0).html()).toContain("answer-incorrect");
-    expect(option(wrapper, 0).classes()).toContain("border-red-500");
+    expect(option(wrapper, 0).attributes("data-result")).toBe("wrong");
     expect(option(wrapper, 1).html()).toContain("answer-correct");
-    expect(option(wrapper, 1).classes()).toContain("border-green-500");
+    expect(option(wrapper, 1).attributes("data-result")).toBe("correct");
   });
 
   it("marks only the reader's pick when the quiz keeps its answers", () => {

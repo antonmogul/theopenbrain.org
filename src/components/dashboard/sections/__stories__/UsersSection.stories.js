@@ -62,7 +62,6 @@ export default {
       control: "select",
       options: FILTERS.map((option) => option.value),
     },
-    usersFilterOptions: { control: "object" },
     usersSearch: { control: "text" },
     usersPage: { control: { type: "number", min: 1 } },
     usersTotalPages: { control: { type: "number", min: 1 } },
@@ -79,7 +78,6 @@ export default {
     usersLoading: false,
     usersError: null,
     usersFilter: "all",
-    usersFilterOptions: FILTERS,
     usersSearch: "",
     usersPage: 1,
     usersTotalPages: 1,
@@ -106,7 +104,7 @@ export default {
 export const Populated = {};
 
 export const Loading = {
-  args: { usersLoading: true, usersFilterOptions: [], roleSelectOptions: [] },
+  args: { usersLoading: true, roleSelectOptions: [] },
 };
 
 export const LoadError = {

@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from "vue";
-import { useRouter } from "vue-router";
+
 import { shortDate } from "@/utils/format";
 
 const props = defineProps({
@@ -10,22 +10,21 @@ const props = defineProps({
   },
 });
 
-const router = useRouter();
-
 const course = computed(() => props.enrollment.course || {});
 
 const progressPercent = computed(() => course.value.progressPercent || 0);
 
 const modules = computed(() => course.value.modules || []);
 
-function navigateToModule(module) {
-  router.push({
+function chapterRoute(module) {
+  return {
     name: "chapter",
     params: {
-      number: module.order_index || 1,
+      number: module.order_index ?? 1,
       slug: module.slug,
     },
-  });
+    query: { courseId: course.value.id, resume: "1" },
+  };
 }
 
 const formatDate = (dateString) => shortDate(dateString, { withYear: true });
@@ -62,11 +61,11 @@ const formatDate = (dateString) => shortDate(dateString, { withYear: true });
 
     <!-- Modules list -->
     <div v-if="modules.length > 0" class="modules-list">
-      <div
+      <router-link
         v-for="module in modules"
         :key="module.id"
         class="module-item"
-        @click="navigateToModule(module)"
+        :to="chapterRoute(module)"
       >
         <div class="module-info">
           <span class="module-status">
@@ -90,10 +89,16 @@ const formatDate = (dateString) => shortDate(dateString, { withYear: true });
           </span>
           <span class="module-title">{{ module.title }}</span>
         </div>
-        <button class="module-action" @click.stop="navigateToModule(module)">
-          {{ module.is_completed ? "Review" : "Continue" }}
-        </button>
-      </div>
+        <span class="module-action">
+          {{
+            module.is_completed
+              ? "Review"
+              : module.progress
+                ? "Continue"
+                : "Start"
+          }}
+        </span>
+      </router-link>
     </div>
 
     <!-- Empty state -->
@@ -112,180 +117,113 @@ const formatDate = (dateString) => shortDate(dateString, { withYear: true });
 
 <style scoped>
 .course-card {
-  background: white;
-  border-radius: var(--radius-control);
+  background: rgb(var(--color-paper));
   border: 1px solid rgb(var(--color-line));
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-  overflow: hidden;
-  transition: all 0.2s;
-}
-
-.course-card:hover {
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-}
-
-.card-header {
-  padding: 0.9375rem;
+  padding: 1.25rem;
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 0.625rem;
+  flex-direction: column;
+  gap: 1rem;
 }
-
+.card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 0.875rem;
+}
 .header-content {
-  flex: 1;
+  flex: 1 1 14rem;
   min-width: 0;
 }
-
 .course-title {
-  font-family: "IBM Plex Sans", sans-serif;
-  font-size: 0.78125rem;
-  font-weight: 600;
-  color: rgb(var(--color-ink));
-  margin: 0 0 0.15625rem 0;
-}
-
-.course-meta {
-  font-family: "IBM Plex Mono", monospace;
-  font-size: 0.546875rem;
-  color: rgb(var(--color-mute));
-  margin: 0 0 0.3125rem 0;
-}
-
-.course-description {
-  font-size: 0.546875rem;
-  color: rgb(var(--color-mute));
-  margin: 0 0 0.3125rem 0;
-  line-height: 1.5;
-}
-
-.course-professor {
-  font-size: 0.546875rem;
-  /* #3b82f6 is 3.67:1 as text on white; the gradient's deep end is 6.7:1 */
-  color: #1d4ed8;
-  margin: 0;
-}
-
-.progress-badge {
-  flex-shrink: 0;
-  background: #eff6ff;
-  color: #1d4ed8;
-  font-size: 0.46875rem;
+  font-size: var(--ui-size-20);
   font-weight: 500;
-  padding: 0.15625rem 0.46875rem;
-  border-radius: var(--radius-control);
-  white-space: nowrap;
+  line-height: 1.25;
 }
-
+.enrolled-date,
+.course-meta {
+  font: var(--ui-size-13)/1.5 var(--font-mono);
+  color: rgb(var(--color-mute));
+}
+.enrolled-date {
+  color: rgb(var(--color-mute));
+}
+.course-description {
+  margin-top: 0.5rem;
+  font-size: var(--ui-size-15);
+}
+.course-professor {
+  margin-top: 0.5rem;
+  font-size: var(--ui-size-14);
+  color: #125948;
+}
+.progress-badge {
+  background: #ddf7ee;
+  color: #125948;
+  font-size: var(--ui-size-13);
+  font-weight: 500;
+  padding: 0.25rem 0.5rem;
+}
 .progress-bar-container {
-  height: 4px;
+  height: 6px;
   background: rgb(var(--color-line));
-  margin: 0 0.9375rem;
 }
-
 .progress-bar-fill {
   height: 100%;
-  background: linear-gradient(90deg, #3b82f6, #1d4ed8);
-  border-radius: var(--radius-control);
-  transition: width 0.3s ease;
+  background: rgb(var(--color-complete));
 }
-
-.modules-list {
-  padding: 0.46875rem 0.9375rem;
-  border-top: 1px solid rgb(var(--color-line));
-  margin-top: 0.625rem;
-}
-
-.module-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.46875rem 0;
-  border-bottom: 1px solid rgb(var(--color-line));
-  cursor: pointer;
-  transition: background 0.2s;
-}
-
-.module-item:last-child {
-  border-bottom: none;
-}
-
-.module-item:hover {
-  background: rgb(var(--color-bg));
-  margin: 0 -0.9375rem;
-  padding-left: 0.9375rem;
-  padding-right: 0.9375rem;
-}
-
-.module-info {
-  display: flex;
-  align-items: center;
-  gap: 0.46875rem;
-}
-
+.module-item,
+.module-info,
 .module-status {
   display: flex;
   align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
+  gap: 0.5rem;
 }
-
-.check-icon {
-  color: #22c55e;
+.module-item {
+  min-height: 3rem;
+  justify-content: space-between;
+  text-decoration: none;
+  padding: 0.5rem 0;
+  color: inherit;
+  font-size: var(--ui-size-15);
 }
-
+.module-item + .module-item {
+  border-top: 1px solid rgb(var(--color-line));
+}
+.module-status {
+  flex: none;
+}
 .circle-icon {
-  width: 12px;
-  height: 12px;
-  border: 2px solid rgb(var(--color-ink) / 0.18);
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid rgb(var(--color-mute));
   border-radius: 50%;
 }
-
-.module-title {
-  font-size: 0.5859375rem;
-  color: rgb(var(--color-ink) / 0.8);
-}
-
 .module-action {
-  background: none;
-  border: none;
-  color: #1d4ed8;
-  font-size: 0.546875rem;
+  flex: none;
+  display: flex;
+  align-items: center;
+  color: #125948;
+  font-size: var(--ui-size-14);
   font-weight: 500;
-  cursor: pointer;
-  padding: 0.15625rem 0.3125rem;
-  border-radius: var(--radius-control);
-  transition: background 0.2s;
 }
-
-.module-action:hover {
-  background: #eff6ff;
+.module-item:hover .module-action {
+  text-decoration: underline;
 }
-
-/* Review / Continue were 31px tall under a finger (OPENBRAIN-74). */
+:global([data-theme="dark"] .course-card .course-professor),
+:global([data-theme="dark"] .course-card .module-action) {
+  color: rgb(var(--color-complete));
+}
 @media (pointer: coarse) {
   .module-action {
     min-height: 32px;
   }
 }
-
 .modules-empty {
-  padding: 0.9375rem;
-  text-align: center;
-  color: rgb(var(--color-mute) / 0.6);
-  font-size: 0.546875rem;
-}
-
-.card-footer {
-  padding: 0.625rem 0.9375rem;
-  background: rgb(var(--color-bg));
-  border-top: 1px solid rgb(var(--color-line));
-}
-
-.enrolled-date {
-  font-size: 0.46875rem;
-  /* at 60% the mute grey was 2.3:1 on the card's foot (OPENBRAIN-74) */
   color: rgb(var(--color-mute));
+}
+.card-footer {
+  margin-top: auto;
+  border-top: 1px solid rgb(var(--color-line));
+  padding-top: 1rem;
 }
 </style>
