@@ -35,4 +35,38 @@ describe("FlashcardCard", () => {
       w.get('[data-testid="flashcard-card"]').attributes("aria-pressed")
     ).toBe("true");
   });
+
+  it.each([
+    { change: "card id", first: "c1", next: "c2", number: 1 },
+    { change: "position without ids", number: 2 },
+  ])(
+    "starts on the term when changing $change",
+    async ({ first, next, number }) => {
+      const w = mount(FlashcardCard, {
+        attachTo: document.body,
+        props: { card: { ...card, id: first }, cardNumber: 1, totalCards: 3 },
+      });
+      try {
+        const control = w.get('[data-testid="flashcard-card"]').element;
+        control.focus();
+        const surface = w.get(".flashcard").element;
+        await w.setProps({ isFlipped: true });
+        expect(w.get(".flashcard.flipped").element).toBe(surface);
+
+        // Reusing the rotated surface would show the next answer while it turns.
+        await w.setProps({
+          card: { id: next, front: "Iris", back: "The ring around the pupil" },
+          cardNumber: number,
+          isFlipped: false,
+        });
+        expect(w.get(".flashcard").element).not.toBe(surface);
+        expect(w.find(".flipped").exists()).toBe(false);
+        expect(w.get(".front").text()).toContain("Iris");
+        expect(w.get(".back").attributes("aria-hidden")).toBe("true");
+        expect(document.activeElement).toBe(control);
+      } finally {
+        w.unmount();
+      }
+    }
+  );
 });
