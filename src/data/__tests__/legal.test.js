@@ -8,16 +8,21 @@ import { LEGAL_DOCS, LEGAL_VERSION } from "../legal";
 const migration = readFileSync(
   resolve(
     process.cwd(),
-    "supabase/migrations/20261212090000_reader_signup.sql"
+    "supabase/migrations/20261222100000_age_gate_14_policy_2026_12_22.sql"
   ),
   "utf8"
 );
 
 describe("legal pages", () => {
   it("carry the version sign-up records", () => {
-    expect(migration).toMatch(
-      new RegExp(`policy_version text not null default '${LEGAL_VERSION}'`)
+    expect(migration).toContain(
+      `alter column policy_version set default '${LEGAL_VERSION}'`
     );
+    expect(migration).toContain(`set policy_version = '${LEGAL_VERSION}'`);
+  });
+
+  it("names Resend as a processor", () => {
+    expect(JSON.stringify(LEGAL_DOCS.privacy)).toContain("Resend");
   });
 
   it("link each other and contain no placeholder", () => {

@@ -1,14 +1,21 @@
 // The Terms of Use and Privacy Policy (OPENBRAIN-75). LEGAL_VERSION is the
 // policy version sign-up records with each consent: it must equal the default
-// of signup_settings.policy_version in 20261212090000_reader_signup.sql
+// of signup_settings.policy_version as set by the latest migration that sets it
+// (20261222100000_age_gate_14_policy_2026_12_22.sql)
 // (legal.test.js holds them together). A change to either text is a new
 // version: a new date here, a new value in signup_settings, and a migration.
 
-export const LEGAL_VERSION = "2026-12-16";
+export const LEGAL_VERSION = "2026-12-22";
 
 // Who runs the book and who answers privacy questions. Québec's Law 25 asks
 // for the title and contact of the person in charge of personal information.
+// TODO(Anton, 22 Dec decision 1): "The Open Brain" is not a legal entity. Name
+// the data controller (McGill, Mogul or another body, as agreed with Stuart
+// Trenholm / McGill's privacy office) and the person in charge here.
 export const OPERATOR = "The Open Brain";
+// TODO(Anton, 22 Dec decision 1): confirm we control this mailbox (the domain
+// is Jonas's upstream) or replace it with one we do before relying on the
+// 30-day answer promise.
 export const PRIVACY_CONTACT = "privacy@theopenbrain.org";
 
 const mail = `<a href="mailto:${PRIVACY_CONTACT}">${PRIVACY_CONTACT}</a>`;
@@ -111,7 +118,7 @@ export const LEGAL_DOCS = {
       {
         heading: "Who processes it for us",
         body: [
-          "<strong>Supabase</strong> stores the database and runs sign-in, in the United States (Oregon). <strong>Railway</strong> hosts the website. <strong>Anthropic</strong> runs the AI model behind the study partner: when you use it, your question and the context it needs (your first name, recent highlights and notes, reading positions and results) are sent to Anthropic to produce the answer.",
+          "<strong>Supabase</strong> stores the database and runs sign-in, in the United States (Oregon). <strong>Railway</strong> hosts the website. <strong>Resend</strong> sends the emails that tell people who ask to become professors whether they were approved (it receives their name and email address). <strong>Anthropic</strong> runs the AI model behind the study partner: when you use it, your question and the context it needs (your first name, recent highlights and notes, reading positions and results) are sent to Anthropic to produce the answer.",
           "Because these services are outside Québec, your information may be stored and processed in other countries, including the United States. Each of them handles it only to provide its service to us, under its own data-protection terms. We don’t sell your information or share it for advertising.",
         ],
       },

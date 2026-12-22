@@ -1,5 +1,11 @@
 # Production SQL: how migrations reach the database
 
+## Pending 2026-12-22 — age gate on at 14, policy 2026-12-22
+
+| Migration                                          | State                                                                                               | Notes                                                                                                                                                                                              |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261222100000_age_gate_14_policy_2026_12_22.sql` | **Not applied.** Push after the PR deploys: the pages and the database must carry the same version. | Sets `min_signup_age = 14` and policy version `2026-12-22` (Resend added as a processor). Existing accounts and consents are untouched. Checked by `legal.test.js` and `readerSignup.sql.test.js`. |
+
 ## Applied 2026-12-16 — OPENBRAIN-76 decision emails
 
 | Migration                                    | State                                                                                                                                                   | Notes                                                                                                                                                                                                                                                                                                   |
