@@ -9,13 +9,14 @@ export const LEGAL_VERSION = "2026-12-22";
 
 // Who runs the book and who answers privacy questions. Québec's Law 25 asks
 // for the title and contact of the person in charge of personal information.
-// TODO(Anton, 22 Dec decision 1): "The Open Brain" is not a legal entity. Name
-// the data controller (McGill, Mogul or another body, as agreed with Stuart
-// Trenholm / McGill's privacy office) and the person in charge here.
+// "The Open Brain" is not a legal entity. Anton decided (22 Dec 2026) to ship
+// with the controller marked "to be confirmed" and let McGill's privacy office
+// (via Stuart Trenholm) name it; replace CONTROLLER_NOTE when they do.
 export const OPERATOR = "The Open Brain";
-// TODO(Anton, 22 Dec decision 1): confirm we control this mailbox (the domain
-// is Jonas's upstream) or replace it with one we do before relying on the
-// 30-day answer promise.
+export const CONTROLLER_NOTE =
+  "The organisation responsible for your personal information (the data controller) is being confirmed with McGill University's privacy office, and we will name it here when it is.";
+// Mailbox kept as decided on 22 Dec 2026. The domain sits with Jonas's
+// upstream hosting, so delivery to us still has to be confirmed there.
 export const PRIVACY_CONTACT = "privacy@theopenbrain.org";
 
 const mail = `<a href="mailto:${PRIVACY_CONTACT}">${PRIVACY_CONTACT}</a>`;
@@ -87,7 +88,7 @@ export const LEGAL_DOCS = {
       {
         heading: "Who we are",
         body: [
-          `${OPERATOR} is an open-access neuroscience textbook, developed with collaborators at the Montreal Neurological Institute (McGill University). This policy explains what we collect when you read the book or have an account, why, and what you can do about it. The person in charge of protecting your personal information can be reached at ${mail}.`,
+          `${OPERATOR} is an open-access neuroscience textbook, developed with collaborators at the Montreal Neurological Institute (McGill University). This policy explains what we collect when you read the book or have an account, why, and what you can do about it. ${CONTROLLER_NOTE} The person in charge of protecting your personal information can be reached at ${mail}.`,
         ],
       },
       {
