@@ -23,7 +23,7 @@ it.skipIf(!harness)(
           full_name: "Reader",
           terms: true,
           privacy: true,
-          policy_version: "2026-12-16",
+          policy_version: "2026-12-22",
           ...extra,
         }),
       ]);
@@ -38,6 +38,7 @@ it.skipIf(!harness)(
  ${migration("20260903000200_profiles_on_signup")}
  ${migration("20260923000000_rls_lockdown_content_and_profiles").match(/create or replace function public.has_any_role[^]*?grant execute on function public.is_creator\(\) to anon, authenticated;/)[0]}
  ${migration("20261212090000_reader_signup")}
+ ${migration("20261222100000_age_gate_14_policy_2026_12_22")}
  `);
       for (const invalid of [
         { terms: false },
@@ -46,6 +47,16 @@ it.skipIf(!harness)(
         { policy_version: "old" },
       ])
         await expect(signup(1, invalid)).rejects.toThrow(/requirements/);
+      expect(
+        await query(
+          "select min_signup_age, policy_version from signup_settings"
+        )
+      ).toEqual([{ min_signup_age: 14, policy_version: "2026-12-22" }]);
+      await expect(signup(1)).rejects.toThrow(/requirements/);
+      await expect(signup(1, { age: 13 })).rejects.toThrow(/requirements/);
+      await signup(1, { age: 14 });
+      await db.exec("delete from consents; delete from auth.users");
+      await db.exec("update signup_settings set min_signup_age=null");
       await signup(1);
       expect(await query("select kind from consents")).toHaveLength(2);
       await db.exec("update profiles set role='creator'");
@@ -83,7 +94,7 @@ it.skipIf(!harness)(
       for (const granted of [true, false]) {
         await login(4);
         await db.exec(
-          `select save_reader('contact','{"policy_version":"2026-12-16","chapters":false,"feedback":false,"interview":false,"news":${granted}}')`
+          `select save_reader('contact','{"policy_version":"2026-12-22","chapters":false,"feedback":false,"interview":false,"news":${granted}}')`
         );
         await login(1);
         const [{ reader_report: report }] = await query(
