@@ -186,6 +186,27 @@ export const OnTheDarkPaneSingle = {
   },
 };
 
+/** On the dark pane: four plates as the grid (OPENBRAIN-212, Figma
+ *  3889:28676): square tiles cropped to fill, a 2px edge (white; the
+ *  chapter's colour on the one last looked at), 24px across and 20px down,
+ *  a 34px number badge. No controls row: a tile, or Escape, goes back to
+ *  one image. The caption bar is the 52px bar at the foot; hover or focus
+ *  on it shows the legend on a gradient. */
+export const OnTheDarkPaneGridOfFour = {
+  render: darkPaneFrame,
+  args: {
+    animation: {
+      id: "animationFoundationsFig7",
+      figureNumber: 7,
+      diagramType: "manuscript",
+      title: "Vesalius, De Humani Corporis Fabrica",
+      caption: FIG7_LEGEND,
+      galleryStart: "grid",
+      images: FIG7_IMAGES,
+    },
+  },
+};
+
 /** On the dark pane: artwork still pending. */
 export const OnTheDarkPanePending = { render: darkPaneFrame };
 

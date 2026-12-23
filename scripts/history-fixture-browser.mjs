@@ -683,7 +683,14 @@ async function testGallery(state) {
       await expect(pane.locator(".figimg-thumbnail")).toHaveCount(0);
       await imageReady(pane.locator(".figimg-tile-image").first());
       await expect(pane).toHaveAttribute("data-autoplay", "paused");
-      await expect(count(pane)).toHaveText("10 images");
+      // The count is announced by the grid's own name everywhere; the
+      // visible "10 images" belongs to the controls row, which the pane's
+      // grid no longer draws (OPENBRAIN-212, Figma 3889:28676).
+      await expect(
+        pane.getByRole("group", { name: "All 10 images", exact: true })
+      ).toBeVisible();
+      if (await count(pane).count())
+        await expect(count(pane)).toHaveText("10 images");
       await noSidewaysScroll(page);
       await snapshot(state, "gallery-grid");
       // A tile opens the single view on its plate.

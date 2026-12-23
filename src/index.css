@@ -662,6 +662,66 @@ h4 {
   margin-bottom: 0.25em;
 }
 
+/* The block quote in the reading column (Maura, Figma 3740:18291, 23 Dec;
+   OPENBRAIN-212): IBM Plex Sans Text Italic 24/30 in ink, indented 35px
+   from the left of the column and 45px from the right, ragged right, no
+   rule, no colour. It replaces the violet justified extract above in the
+   text column of every chapter. The old rules stay for the quotes inside
+   a breakout box or a widget band (another lane's look): the selector
+   leaves those out.
+   Size and leading are in em so they follow the reader's text size: 1.2em
+   of the 20px body is the design's 24px, 1.25 the 30px line. Under 1024px
+   a quote is 1.1em / 1.35 (about 20/27 on a phone) and the indents come in
+   so a quote never runs out of a 390px screen. A citation that follows
+   the quote is set inside it (contentBlocksToHTML) and takes its ink. */
+.chapter-reader blockquote:not(:is(.bx, .bx-card-expanded, .wb-band) *) {
+  max-width: none;
+  margin: 1.0625rem 0 1.5rem;
+  padding: 0 16px 0 20px;
+  border: 0;
+  font-family: var(--font-body);
+  font-size: 1.1em;
+  font-style: italic;
+  font-weight: 450;
+  line-height: 1.35;
+  letter-spacing: inherit;
+  text-align: left;
+  text-align-last: auto;
+  hyphens: manual;
+  -webkit-hyphens: manual;
+  color: rgb(var(--color-ink));
+}
+@media (min-width: 768px) {
+  .chapter-reader blockquote:not(:is(.bx, .bx-card-expanded, .wb-band) *) {
+    padding-inline: 24px;
+    text-align: left;
+    text-align-last: auto;
+  }
+}
+@media (min-width: 1024px) {
+  .chapter-reader blockquote:not(:is(.bx, .bx-card-expanded, .wb-band) *) {
+    margin-top: 1.25rem;
+    margin-bottom: 2rem;
+    font-size: 1.2em;
+    line-height: 1.25;
+  }
+}
+/* The column is about 495px wide at 1024px and 609px from 1280px: the
+   design's 35px / 45px indents (a 530px measure in 610) only from there. */
+@media (min-width: 1280px) {
+  .chapter-reader blockquote:not(:is(.bx, .bx-card-expanded, .wb-band) *) {
+    padding-inline: 35px 45px;
+  }
+}
+.chapter-reader
+  blockquote:not(:is(.bx, .bx-card-expanded, .wb-band) *):first-child {
+  margin-top: 0.25em;
+}
+.chapter-reader
+  blockquote:not(:is(.bx, .bx-card-expanded, .wb-band) *):last-child {
+  margin-bottom: 0.25em;
+}
+
 .subSubP,
 .subSubParP {
 }
@@ -989,6 +1049,8 @@ sup:hover {
    drawn on, in both themes. */
 .figure-pane--paper {
   --figure-label: var(--figure-label-paper);
+  --figure-pane-ink: var(--color-ink);
+  --figure-bar-rgb: var(--color-bg);
   background: rgb(var(--color-bg));
 }
 /* The dark pane: the figures' own ground, a step lighter than the dark
@@ -1000,6 +1062,7 @@ sup:hover {
 .figure-pane--dark {
   --figure-pane-ink: 255 255 255;
   --figure-label: var(--figure-label-dark);
+  --figure-bar-rgb: var(--color-figure-ground);
   background: rgb(var(--color-figure-ground));
   color: rgb(var(--figure-pane-ink));
 }
@@ -1011,7 +1074,19 @@ sup:hover {
    toolbar's shape carry over. */
 :root[data-theme="dark"] .figure-pane--dark {
   --figure-pane-ink: var(--color-ink);
+  --figure-bar-rgb: var(--color-bg);
   background: rgb(var(--color-bg));
+}
+/* The caption bar of a figure in the pane (OPENBRAIN-212; Figma 3768:20963):
+   52px, the pane's ground at 90% so the artwork shows faintly through when
+   the bar lies over a picture. --figure-bar-rgb is the ground's triplet
+   (#272727 on the dark pane, the page on paper and in the dark theme), so
+   the white or ink text and the label's step read on it at AA. The look
+   (hover or focus) is a 120px gradient to the same colour above the bar. */
+.figure-pane--dark,
+.figure-pane--paper {
+  --figure-bar-h: 52px;
+  --figure-bar-ground: rgb(var(--figure-bar-rgb) / 0.9);
 }
 
 /* A figure's toolbar row (OPENBRAIN-82; Maura, 8 Dec).

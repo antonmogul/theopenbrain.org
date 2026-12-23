@@ -312,3 +312,51 @@ describe("FigureImages grid and controls", () => {
     expect(wrapper.find(".figimg-legend").text()).toBe("");
   });
 });
+
+describe("FigureImages grid in the pane (OPENBRAIN-212, Figma 3889:28676)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    window.happyDOM.settings.disableIframePageLoading = true;
+  });
+  afterEach(() => {
+    wrapper?.unmount();
+    wrapper = null;
+    document.body.innerHTML = "";
+    vi.useRealTimers();
+  });
+
+  it("draws no controls row, and tells the grid how many rows it has", () => {
+    mountSet({ start: "grid", gridControls: false });
+    expect(tiles()).toHaveLength(5);
+    expect(wrapper.find(".figimg-bar").exists()).toBe(false);
+    expect(viewAll().exists()).toBe(false);
+    const grid = wrapper.find(".figimg-grid").attributes("style");
+    expect(grid).toContain("--cols: 3");
+    expect(grid).toContain("--rows: 2");
+    // The count is still announced, by the grid's name.
+    expect(wrapper.find(".figimg-grid").attributes("aria-label")).toBe(
+      "All 5 images"
+    );
+  });
+
+  it("goes back to the single view when a tile is pressed or Escape is", async () => {
+    mountSet({ start: "grid", gridControls: false });
+    await tiles()[3].trigger("click");
+    await settle();
+    expect(view()).toBe("single");
+    expect(shown()).toBe("/four.jpg");
+    expect(viewAll().exists()).toBe(true);
+    await viewAll().trigger("click");
+    await settle();
+    expect(view()).toBe("grid");
+    await wrapper.find(".figimg-grid").trigger("keydown", { key: "Escape" });
+    await settle();
+    expect(view()).toBe("single");
+  });
+
+  it("keeps the controls row where the grid is not the pane's", () => {
+    mountSet({ start: "grid" });
+    expect(wrapper.find(".figimg-bar").exists()).toBe(true);
+    expect(viewAll().attributes("aria-pressed")).toBe("true");
+  });
+});

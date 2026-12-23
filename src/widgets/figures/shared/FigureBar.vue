@@ -66,7 +66,7 @@ const {
 <template>
   <div
     class="fbar"
-    :class="{ 'fbar--lead': $slots.lead }"
+    :class="{ 'fbar--lead': $slots.lead, 'fbar--pane': !inFlow() }"
     @pointerleave="onLeave"
     @keydown.esc="close"
   >
@@ -77,6 +77,7 @@ const {
       <button
         type="button"
         class="fbar-legend-btn"
+        :class="{ 'is-lit': open }"
         :aria-expanded="pinned ? 'true' : 'false'"
         :aria-controls="legendId"
         :title="pinned ? 'Hide the legend' : 'Show the legend'"
@@ -85,7 +86,7 @@ const {
         @focus="onFocus"
         @blur="onBlur"
       >
-        <span>Legend</span>
+        <span class="fbar-legend-word">Legend</span>
         <svg
           class="fbar-caret"
           width="10"
@@ -246,6 +247,62 @@ const {
   from {
     opacity: 0;
   }
+}
+
+/* In the pane (OPENBRAIN-212; Figma 3768:20963 and 3925:33007): the same
+   52px caption bar as the image shell: the pane's ground at 90%
+   (--figure-bar-ground, index.css), the label, the title and a chevron
+   only, the word "Legend" kept as the control's accessible name. The widget
+   above it ends where the bar starts, so none of its controls is covered. A
+   look floats the legend on a 120px gradient that ends in the bar's colour,
+   and the chevron turns over. */
+.fbar--pane {
+  --fbar-ink: rgb(var(--figure-pane-ink, 255 255 255));
+  align-items: center;
+  min-height: var(--figure-bar-h, 52px);
+  padding: 1.1875rem 0.875rem;
+  background: var(--figure-bar-ground, transparent);
+}
+.fbar--pane .fbar-legend-btn {
+  justify-content: center;
+  min-width: 28px;
+}
+.fbar--pane .fbar-legend-word {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.fbar--pane .fbar-caret {
+  width: 13px;
+  height: 13px;
+}
+.fbar--pane .fbar-legend-btn.is-lit {
+  color: var(--fbar-ink);
+}
+.fbar--pane .fbar-legend-btn.is-lit .fbar-caret {
+  transform: rotate(180deg);
+}
+.fbar--pane .fbar-legend--folds.is-open {
+  display: flex;
+  align-items: flex-end;
+  box-sizing: border-box;
+  min-height: 7.5rem;
+  padding: 2.5rem 0.875rem 1.1875rem 4.5rem;
+  border: 0;
+  background: linear-gradient(
+    to bottom,
+    rgb(var(--figure-bar-rgb, 39 39 39) / 0),
+    rgb(var(--figure-bar-rgb, 39 39 39) / 0.72) 45%,
+    rgb(var(--figure-bar-rgb, 39 39 39) / 0.9)
+  );
+  backdrop-filter: none;
+}
+.fbar--pane.fbar--lead .fbar-legend--folds.is-open {
+  padding-left: 5.875rem;
 }
 
 /* A narrow box (a phone, a breakout box's column): less air, the legend

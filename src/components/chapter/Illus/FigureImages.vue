@@ -96,6 +96,9 @@ const props = defineProps({
      button, and `zoom` says which image. Off in the dialog, which is
      already the full screen. */
   zoomable: { type: Boolean, default: false },
+  /* The grid's controls row (count, play, view all). The pane's grid draws
+     none, as the design has none (OPENBRAIN-212): a tile is the way back. */
+  gridControls: { type: Boolean, default: true },
 });
 const emit = defineEmits(["zoom"]);
 
@@ -305,12 +308,29 @@ function showManual(i) {
 function focusSwitch() {
   viewSwitch.value?.focus?.({ preventScroll: true });
 }
+/* The pane's grid draws no controls row (the design has none): the tiles
+   are the way back to one image, the one last looked at carries the
+   chapter's colour, and Escape goes back too. The dialog and the text
+   column keep their row. */
+const bareGrid = computed(() => inGrid.value && !props.gridControls);
+async function focusCurrentTile() {
+  await nextTick();
+  tiles()[safeIndex.value]?.focus?.({ preventScroll: true });
+}
+function leaveGrid(e) {
+  if (!bareGrid.value) return;
+  e.stopPropagation();
+  view.value = "single";
+  nextTick(focusSwitch);
+}
 function toggleView() {
   if (inGrid.value) {
     view.value = "single";
   } else {
     stopAutoplay();
     view.value = "grid";
+    if (!props.gridControls && root.value?.contains(document.activeElement))
+      focusCurrentTile();
   }
 }
 /* A tile opens the single view on its image, growing from where the tile
@@ -728,32 +748,40 @@ onBeforeUnmount(() => {
       v-if="inGrid"
       class="figimg-grid"
       role="group"
-      aria-label="All images"
-      :style="{ '--cols': columns.wide, '--cols-narrow': columns.narrow }"
+      :aria-label="`All ${count} images`"
+      :style="{
+        '--cols': columns.wide,
+        '--cols-narrow': columns.narrow,
+        '--rows': Math.ceil(count / columns.wide),
+      }"
+      @keydown.esc="leaveGrid"
     >
-      <button
-        v-for="(img, i) in images"
-        :key="img.src + i"
-        type="button"
-        class="figimg-tile"
-        :class="{ 'is-current': i === safeIndex }"
-        :style="{ '--i': i }"
-        :aria-label="thumbnailLabel(img, i)"
-        @click="openFromGrid(i, $event)"
-      >
-        <img
-          class="figimg-tile-image"
-          :src="publicAsset(img.src)"
-          alt=""
-          loading="lazy"
-          decoding="async"
-          draggable="false"
-        />
-        <span class="figimg-tile-n" aria-hidden="true">{{
-          tileNumber(i)
-        }}</span>
-        <PlayMark v-if="img.youtube || img.video" class="figimg-tile-video" />
-      </button>
+      <div class="figimg-grid-tiles">
+        <button
+          v-for="(img, i) in images"
+          :key="img.src + i"
+          type="button"
+          class="figimg-tile"
+          :class="{ 'is-current': i === safeIndex }"
+          :style="{ '--i': i }"
+          :aria-label="thumbnailLabel(img, i)"
+          @click="openFromGrid(i, $event)"
+        >
+          <img
+            class="figimg-tile-image"
+            :style="img.focus ? { objectPosition: img.focus } : undefined"
+            :src="publicAsset(img.src)"
+            alt=""
+            loading="lazy"
+            decoding="async"
+            draggable="false"
+          />
+          <span class="figimg-tile-n" aria-hidden="true">{{
+            tileNumber(i)
+          }}</span>
+          <PlayMark v-if="img.youtube || img.video" class="figimg-tile-video" />
+        </button>
+      </div>
     </div>
 
     <div
@@ -945,8 +973,10 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
-      <!-- The controls: the counter, play/pause, view all. -->
-      <div class="figimg-bar">
+      <!-- The controls: the counter, play/pause, view all. The pane's grid
+           has none (Figma 3889:28676): a tile is the way back to the single
+           view, and Escape. -->
+      <div v-if="!bareGrid" class="figimg-bar">
         <p class="figimg-count">
           <span class="figimg-count-n">{{
             inGrid ? `${count} images` : `${safeIndex + 1} / ${count}`
@@ -1288,83 +1318,135 @@ onBeforeUnmount(() => {
 .figimg-grid {
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
-  grid-auto-rows: minmax(0, 1fr);
-  gap: 0.5rem;
+  display: flex;
+  flex-direction: column;
   padding: 0 1rem;
 }
 .figimg--flow .figimg-grid {
   flex: none;
+}
+.figimg-grid-tiles {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.figimg--flow .figimg-grid-tiles {
+  flex: none;
   grid-auto-rows: auto;
 }
 @media (max-width: 639px) {
-  .figimg-grid {
+  .figimg-grid-tiles {
     grid-template-columns: repeat(var(--cols-narrow, 3), minmax(0, 1fr));
   }
 }
+/* The pane's grid (Figma 3889:28676, OPENBRAIN-212): square tiles, 24px
+   across and 20px down, as large as the pane allows: the tile is the
+   smaller of what the width and what the height leave (the grid's box is
+   a size container, so its content box is what 100cqw and 100cqh measure),
+   and the block sits in the middle of the pane. 320px in a 720px pane for
+   four plates, smaller for ten. */
+.figimg--gallery:not(.figimg--large):not(.figimg--flow) .figimg-grid {
+  container-type: size;
+  /* The pane's art area already keeps 24px at each side; the design's grid
+     starts 34px in and ends 22px from the right. */
+  padding: 0.5rem 0 0.5rem 0.625rem;
+}
+.figimg--gallery:not(.figimg--large):not(.figimg--flow) .figimg-grid-tiles {
+  --gx: 24px;
+  --gy: 20px;
+  --tile: min(
+    calc((100cqw - (var(--cols, 2) - 1) * var(--gx)) / var(--cols, 2)),
+    calc((100cqh - (var(--rows, 2) - 1) * var(--gy)) / var(--rows, 2))
+  );
+  flex: none;
+  margin: auto;
+  grid-template-columns: repeat(var(--cols, 2), var(--tile));
+  grid-auto-rows: var(--tile);
+  column-gap: var(--gx);
+  row-gap: var(--gy);
+}
+/* A tile is a picture cropped to fill, with a 2px edge drawn over it (the
+   chapter's colour on the one last looked at), and its number in a square
+   badge flush with the corner, over the edge. The play mark of a film is
+   top right (CLAUDE.md, "Play marks"). */
 .figimg-tile {
+  --tile-edge: color-mix(in srgb, currentColor 40%, transparent);
   position: relative;
   min-width: 0;
   min-height: 0;
   padding: 0;
-  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border: 0;
   border-radius: 0;
   background: color-mix(in srgb, currentColor 5%, transparent);
   color: inherit;
   cursor: zoom-in;
   overflow: hidden;
-  transition:
-    border-color 0.15s ease,
-    background 0.15s ease;
   animation: figimg-tile-in 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
   animation-delay: calc(var(--i, 0) * 22ms);
+}
+.figimg-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 2px solid var(--tile-edge);
+  pointer-events: none;
+  transition: border-color 0.15s ease;
+}
+.figure-pane--dark .figimg-tile {
+  --tile-edge: rgb(var(--figure-pane-ink));
 }
 .figimg--flow .figimg-tile {
   aspect-ratio: 1;
 }
 .figimg-tile-image {
   position: absolute;
-  inset: 0.375rem;
-  width: calc(100% - 0.75rem);
-  height: calc(100% - 0.75rem);
-  object-fit: contain;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   transition: transform 0.2s ease;
 }
 .figimg-tile:hover,
-.figimg-tile:focus-visible {
-  border-color: rgb(var(--color-chapter, var(--color-accent)));
-  background: color-mix(in srgb, currentColor 9%, transparent);
+.figimg-tile:focus-visible,
+.figimg-tile.is-current {
+  --tile-edge: rgb(var(--color-chapter, var(--color-accent)));
 }
 .figimg-tile:hover .figimg-tile-image {
   transform: scale(1.04);
 }
-/* The image's number, on a chip of its own so it reads over any plate; the
-   one last looked at carries the chapter colour. */
 .figimg-tile-n {
   position: absolute;
   top: 0;
-  padding: 0.125rem 0.3125rem;
-  background: rgb(var(--color-dark-surface) / 0.78);
-  color: #fff;
+  left: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  width: 34px;
+  padding: 10px 0;
+  background: #fff;
+  color: #131313;
+  text-align: center;
   font-family: var(--font-mono);
-  font-size: var(--ui-size-10);
+  font-size: var(--figure-bar-size);
+  font-weight: 600;
   line-height: 1.3;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   font-variant-numeric: tabular-nums;
 }
-.figimg-tile-n {
-  left: 0;
-}
-/* A video's tile: the play mark, as tall as the number's chip. */
+/* A video's tile: the play mark, as tall as the number's badge. */
 .figimg-tile-video {
-  --play-mark-size: calc(var(--ui-size-10) * 1.3 + 0.25rem);
+  --play-mark-size: 34px;
   position: absolute;
+  z-index: 2;
   top: 0;
   right: 0;
 }
 .figimg-tile.is-current .figimg-tile-n {
   background: rgb(var(--color-chapter, var(--color-accent)));
+  color: rgb(var(--color-chapter-on, 255 255 255));
 }
 @keyframes figimg-tile-in {
   from {
