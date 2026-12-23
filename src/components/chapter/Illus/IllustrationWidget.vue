@@ -10,6 +10,10 @@
  * frame to its own document) is told how tall it may be: the stage's height
  * is measured and provided as WIDGET_FIT, which UploadedWidgetEmbed passes
  * to its frame (OPENBRAIN-148). Vue widget views size themselves.
+ *
+ * A record may carry `poster`, the still it replaces (OPENBRAIN-215, the
+ * Guru's JPEG): shown, with `posterAlt`, when the widget is not published
+ * yet or fails to load, instead of "isn't available".
  */
 import {
   computed,
@@ -75,6 +79,17 @@ onBeforeUnmount(() => {
 });
 
 const available = computed(() => hasEmbed(props.animation.widgetId));
+const poster = computed(() =>
+  typeof props.animation.poster === "string" ? props.animation.poster : ""
+);
+const failed = ref(false);
+const showPoster = computed(
+  () => !!poster.value && (failed.value || !available.value)
+);
+function onUnavailable() {
+  failed.value = true;
+  emit("unavailable");
+}
 watch(
   [available, () => props.preload],
   ([ready, preload]) => {
@@ -100,12 +115,18 @@ const view = computed(() =>
       @pointerdown.capture="recordEvent('widget_open', animation.widgetId)"
       @keydown.capture="recordEvent('widget_open', animation.widgetId)"
     >
+      <img
+        v-if="showPoster"
+        class="iw-poster"
+        :src="poster"
+        :alt="animation.posterAlt || animation.title || ''"
+      />
       <component
         :is="view"
-        v-if="view"
+        v-else-if="view"
         :eager="preload"
         @ready="(report) => emit('ready', report)"
-        @unavailable="emit('unavailable')"
+        @unavailable="onUnavailable"
       />
       <p v-else class="iw-missing">
         This interactive ({{ animation.widgetId || "unknown" }}) isn't available
@@ -131,6 +152,12 @@ const view = computed(() =>
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+}
+.iw-poster {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 .iw-missing {
   padding: 2rem;

@@ -145,6 +145,66 @@ export const AttentionBreakout = {
   render: proseFrame(WidgetBreakoutComponent),
 };
 
+/* Attention (OPENBRAIN-215): the two designs that used to be "Coming soon"
+   cards, as the chapter's blocks leave them once the uploads are published
+   (credit without "Build: to come"). The database is not updated until the
+   migrations are pushed, so the story supplies the uploads. The story smoke
+   allows no outside request, so the Google Fonts links are left out here
+   (the widgets name fallback faces); the real chapter still loads them. */
+const withoutWebFonts = (html) =>
+  html.replace(/<link[^>]*fonts\.(?:googleapis|gstatic)\.com[^>]*>\s*/g, "");
+const attentionUpload = (slug, title) => ({
+  api: {
+    widget_uploads: async () => [
+      {
+        slug,
+        title,
+        ramp: "lear",
+        status: "published",
+        html: withoutWebFonts(await loadWidgetHtml(slug)),
+      },
+    ],
+  },
+});
+export const AttentionHemispatialNeglect = {
+  args: {
+    placement: {
+      placementId: "attention-hemispatial-neglect",
+      widgetId: "upload:attn-hemispatial-neglect",
+      kind: "inline",
+      title: "Hemispatial neglect",
+      blurb:
+        "After right parietal damage, patients ignore the left side of space: asked to copy a clock…",
+      credit: "Design: Malpeso Studio",
+    },
+  },
+  parameters: attentionUpload(
+    "attn-hemispatial-neglect",
+    "Hemispatial neglect"
+  ),
+  globals: { chapter: "lear" },
+  render: proseFrame(WidgetBreakoutComponent),
+};
+export const AttentionTopDownBottomUp = {
+  args: {
+    placement: {
+      placementId: "attention-top-down-bottom-up",
+      widgetId: "upload:attn-top-down-bottom-up",
+      kind: "inline",
+      title: "Bottom up vs. Top down attention",
+      blurb:
+        "Attention can be captured from the bottom up, by a salient stimulus, or directed from the …",
+      credit: "Design: Malpeso Studio",
+    },
+  },
+  parameters: attentionUpload(
+    "attn-top-down-bottom-up",
+    "Bottom-up vs. top-down attention"
+  ),
+  globals: { chapter: "lear" },
+  render: proseFrame(WidgetBreakoutComponent),
+};
+
 /* Foundations (OPENBRAIN-35): an in-house prototype, no author HTML. */
 export const FoundationsBreakout = {
   args: {

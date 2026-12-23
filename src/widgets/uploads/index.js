@@ -100,6 +100,33 @@ export const UPLOADED_WIDGETS = [
     ramp: "lear",
     chapter: "attention-and-working-memory",
   },
+  {
+    slug: "attn-hemispatial-neglect",
+    title: "Hemispatial neglect",
+    description:
+      "Undamaged or damaged parietal lobe: a clock, a house and a flower copied complete, or with the left side left out.",
+    author: "Design: Malpeso Studio",
+    ramp: "lear",
+    chapter: "attention-and-working-memory",
+  },
+  {
+    slug: "attn-top-down-bottom-up",
+    title: "Bottom-up vs. top-down attention",
+    description:
+      "An etching, and the pathway through LIP, LPFC and FEF when attention is captured from the bottom up or guided from the top down.",
+    author: "Design: Malpeso Studio",
+    ramp: "lear",
+    chapter: "attention-and-working-memory",
+  },
+  {
+    slug: "attn-guru-arrow",
+    title: "The guru and princes by Nandalal Bose",
+    description:
+      "Figure 1: the painting of the archery lesson, with the red arrow that is nocked, loosed and nocked again.",
+    author: "Design: Malpeso Studio",
+    ramp: "lear",
+    chapter: "attention-and-working-memory",
+  },
 
   // The Retina: Stuart's 1 October 2026 set (OPENBRAIN-141). The chapter's
   // clickable animations rebuilt as widgets, with narration that can be
