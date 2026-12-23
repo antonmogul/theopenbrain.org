@@ -34,8 +34,11 @@ const props = defineProps({
   cover: { type: String, required: true },
   /* reactiveCoverForModule()'s record, or null for a still cover only. */
   reactive: { type: Object, default: null },
-  /* Used only for the image's accessible name. */
+  /* The image's accessible name, and on a phone the title block at the
+     hero's foot (OPENBRAIN-213). */
   title: { type: String, default: "" },
+  /* The chapter's subtitle, the second line of that block. */
+  subtitle: { type: String, default: "" },
   /* Where the down-arrow scrolls to (an element id, without "#"). */
   scrollTarget: { type: String, default: "chapter-toc" },
 });
@@ -131,6 +134,14 @@ function scrollDown() {
       </div>
     </div>
     <div class="opener-hero__scrim" :style="{ opacity: scrimOpacity }" />
+
+    <!-- A phone's cover carries the chapter's name at its foot, on a scrim
+         (OPENBRAIN-213, Figma 3860:16628). The h1 is in the contents just
+         below, so this is not announced a second time. -->
+    <div v-if="title" class="opener-hero__foot" aria-hidden="true">
+      <span class="opener-hero__name">{{ title }}</span>
+      <span v-if="subtitle" class="opener-hero__tagline">{{ subtitle }}</span>
+    </div>
 
     <button
       type="button"
@@ -246,6 +257,64 @@ function scrollDown() {
   outline: 2px solid #fff;
   outline-offset: 2px;
   border-radius: 999px;
+}
+
+/* A phone (OPENBRAIN-213, Figma 3860:16440): the cover is 600px tall, or
+   71% of the screen on a short one (svh, so the address bar moving never
+   resizes it), the chapter's name sits on a scrim at its foot, and the
+   down-arrow drops to the foot under it. --hero-foot-room is the height at
+   the foot the cover's drawing keeps clear (HeadCover reads it). */
+.opener-hero__foot {
+  display: none;
+}
+@media (max-width: 767px) {
+  .opener-hero {
+    --hero-foot-room: 10.5rem;
+    height: min(600px, 71svh);
+  }
+  .opener-hero__foot {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: block;
+    padding: 5rem 15px 3.5rem;
+    background: linear-gradient(
+      to bottom,
+      rgb(var(--color-dark-surface) / 0) 0%,
+      rgb(var(--color-dark-surface) / 0.55) 55%,
+      rgb(var(--color-dark-surface) / 0.78) 100%
+    );
+    color: #fff;
+    font-family: var(--font-ui);
+    font-size: 1.625rem;
+    line-height: 1.0769;
+    pointer-events: none;
+    hyphens: manual;
+  }
+  .opener-hero__name {
+    display: block;
+    font-weight: 600;
+  }
+  .opener-hero__tagline {
+    max-width: 22.25rem;
+    margin-top: 0.3125rem;
+    font-weight: 400;
+    /* A long description would swallow the cover: three lines here, all of
+       it in the contents below. */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+  }
+  /* On the scrim the arrow is white, whatever ink the cover's ground asks. */
+  .opener-hero__arrow {
+    bottom: 0.25rem;
+    color: #fff !important;
+  }
+  .opener-hero__arrow--ink .opener-hero__arrow-glyph {
+    filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.5));
+  }
 }
 
 /* The motion notice: under the top bar's right end, by the "?" it points

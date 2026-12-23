@@ -35,3 +35,32 @@ export function listFit({ room, rows, gaps } = {}) {
 export function listFits({ room, rows, gaps } = {}, fit = 1) {
   return rows + fit * gaps <= room + 0.5;
 }
+
+/**
+ * The text gives too, but only after the gaps have (OPENBRAIN-213). The
+ * rows start at the size the design draws (Figma "TOC" 3889:30157, 38px at
+ * 1440 × 960). A list that needs its gaps tighter than GAP_COMFORT of what
+ * is drawn steps the text down through ROW_SCALES until the gaps can stay
+ * that open, or the smallest step if none can.
+ */
+export const GAP_COMFORT = 0.6;
+export const ROW_SCALES = [1, 0.92, 0.85, 0.78, 0.7, 0.62, 0.55, 0.5];
+
+/**
+ * @param {(scale: number) => object} measureAt  measures the list drawn at
+ *   a text scale: `{ room, rows, gaps }` as `listFit` takes them
+ * @returns {{ scale: number, fit: number }} the first scale whose gaps fit
+ *   at GAP_COMFORT or better, else the smallest, with its gap factor
+ */
+export function pickRowScale(measureAt) {
+  // Nothing measured (no room, no layout): leave the text as drawn.
+  if (!(measureAt(1)?.room > 0)) return { scale: 1, fit: 1 };
+  let last = { scale: 1, fit: 1 };
+  for (const scale of ROW_SCALES) {
+    const measured = measureAt(scale);
+    const fit = listFit(measured);
+    last = { scale, fit };
+    if (listFits(measured, fit) && fit >= Math.min(1, GAP_COMFORT)) return last;
+  }
+  return last;
+}

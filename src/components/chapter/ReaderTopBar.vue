@@ -5,7 +5,8 @@ import { studyPartnerEnabled } from "@/helper/studyPartner";
  *
  * A slim dark bar. Left: the book's mark, which opens the contents drawer
  * (NavDrawer) and is a ✕ while it is open, then the chapter search behind
- * its icon. Right: one word, TOOLS. Pointing at it, or reaching it with the
+ * its icon. Right: a three-dot icon button named "Tools" (Maura's "⋯",
+ * OPENBRAIN-213). Pointing at it, or reaching it with the
  * keyboard, opens a row to its left: Listen, then Info / Notebook / Chat
  * for a signed-in reader, then "?" (ReaderHelp). On touch TOOLS is a tap
  * toggle. The account moved into the drawer's foot.
@@ -433,7 +434,20 @@ onBeforeUnmount(() => {
           data-testid="reader-tools-button"
           @click="onToolsClick"
         >
-          Tools
+          <svg
+            class="tools-icon"
+            width="22"
+            height="22"
+            viewBox="0 0 22 22"
+            fill="currentColor"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <circle cx="4.5" cy="11" r="1.75" />
+            <circle cx="11" cy="11" r="1.75" />
+            <circle cx="17.5" cy="11" r="1.75" />
+          </svg>
+          <span class="sr-only">Tools</span>
           <span
             v-if="noticePending"
             class="notice-dot"
@@ -720,6 +734,16 @@ onBeforeUnmount(() => {
 .help-btn {
   justify-content: center;
   padding: 0;
+}
+
+/* The three dots: a 44px press area at every width, the dots 22px. */
+.tools-btn {
+  justify-content: center;
+  padding: 0;
+  min-width: 44px;
+}
+.tools-icon {
+  display: block;
 }
 
 /* Open: TOOLS in the interaction accent. */

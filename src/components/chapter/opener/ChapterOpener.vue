@@ -85,6 +85,7 @@ watch(outline, () => requestAnimationFrame(publishHeight));
       :cover="cover"
       :reactive="reactive"
       :title="title"
+      :subtitle="subtitle"
       scroll-target="chapter-toc"
     />
     <OpenerTocArt

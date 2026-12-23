@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { FIT_MIN, listFit, listFits } from "@/helper/tocFit";
+import {
+  FIT_MIN,
+  GAP_COMFORT,
+  ROW_SCALES,
+  listFit,
+  listFits,
+  pickRowScale,
+} from "@/helper/tocFit";
 
 /*
  * How much the contents' gaps give so the list fits its column
@@ -45,5 +52,22 @@ describe("listFit", () => {
     expect(listFit()).toBe(1);
     expect(listFit({ ...drawn, room: 0 })).toBe(1);
     expect(listFit({ ...drawn, room: NaN })).toBe(1);
+  });
+});
+
+describe("pickRowScale (OPENBRAIN-213)", () => {
+  // Rows of 300px at scale 1, gaps of 200px.
+  const at = (room) => (scale) => ({ room, rows: 300 * scale, gaps: 200 });
+  it("keeps the text as drawn while the gaps can stay comfortable", () => {
+    expect(pickRowScale(at(600))).toEqual({ scale: 1, fit: 1 });
+    expect(pickRowScale(at(430)).scale).toBe(1); // fit 0.65
+  });
+  it("steps the text down once the gaps would close past GAP_COMFORT", () => {
+    const { scale, fit } = pickRowScale(at(410)); // 0.55 at full size
+    expect(scale).toBe(0.92);
+    expect(fit).toBeGreaterThanOrEqual(GAP_COMFORT);
+  });
+  it("ends at the smallest step when nothing fits", () => {
+    expect(pickRowScale(at(100)).scale).toBe(ROW_SCALES.at(-1));
   });
 });
