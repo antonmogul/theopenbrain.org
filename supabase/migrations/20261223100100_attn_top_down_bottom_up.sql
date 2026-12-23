@@ -1,6 +1,6 @@
 -- OPENBRAIN-215: Attention upload "attn-top-down-bottom-up", version 1 (Malpeso Studio's Figma, 23 Dec 2026).
 -- Exact copy of src/widgets/uploads/attn-top-down-bottom-up.html.
--- 298160 bytes, sha256 021f61112bae5d16c4ba2fc9250d2f4b8e9ae567d92f67753c73f0688de350e7
+-- 298137 bytes, sha256 656a233cc70bbbe8f993e274ae4a8f9c5f0c7f036566a522abbd86aea8850306
 -- Content only; no host dependency, safe before or after deploy.
 -- Push order: this file, the other two uploads, then 20261223100300_attn_designs_content.sql.
 insert into public.widget_uploads (slug, title, description, author, ramp, html, status)
@@ -37,8 +37,7 @@ values (
             about 1620 (as the frame's caption has it). Pathways as in the
             designer's frame: bottom-up LIP > LPFC > FEF; top-down FEF and
             LPFC > LIP > MT > V4 > V2 > V1.
-  To check: 1. The caption says "Figure 3", as in the frame; the chapter's
-               Posner widget is Figure 3 too.
+  To check: 1. The caption carries no figure number; the book numbers it.
             2. Text on the accent is dark, and the red "LIP" / "FEF & LPFC" is
                the deeper red (the frame's #FF3351 on cream is 3.2:1).
 -->
@@ -190,7 +189,7 @@ values (
         height: 30px;
         padding: 0;
         border: 1px solid #000;
-        border-radius: 50%;
+        border-radius: 50% !important; /* the host squares upload buttons */
         background: #fff;
         color: #000;
         font: 400 22px/1 var(--sans);
@@ -455,9 +454,8 @@ values (
       </div>
 
       <p class="cap">
-        <b>Figure 3.</b
-        ><span
-          >An artistic recreation inspired by Stefano della Bella's leunend op
+        <span
+          >An artistic recreation inspired by Stefano della Bella's Leunend op
           stok in landschap, 1620</span
         >
       </p>
