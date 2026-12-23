@@ -70,6 +70,14 @@ async function saveQuickNote() {
     <p v-if="failed" class="sr-only" role="alert">The note didn’t save.</p>
     <button
       type="button"
+      class="go restore"
+      aria-label="Restore the study panel"
+      @click="emit('restore')"
+    >
+      <StudyPanelIcon name="out" />
+    </button>
+    <button
+      type="button"
       class="open"
       aria-label="Open the study panel"
       @click="emit('restore')"
@@ -104,6 +112,12 @@ export default { name: "StudyPanelPill" };
 .study-pill:not(:hover):not(:focus-within) .quick {
   display: none;
 }
+.study-pill:not(:hover):not(:focus-within) .restore {
+  display: none;
+}
+.restore {
+  margin-left: 4px;
+}
 .quick {
   display: flex;
   align-items: center;
@@ -125,7 +139,7 @@ export default { name: "StudyPanelPill" };
   font-size: var(--ui-size-12);
 }
 .quick input::placeholder {
-  color: rgb(var(--sp-quiet));
+  color: rgb(var(--sp-quiet-field));
 }
 .quick input:focus-visible {
   outline: none;
@@ -177,7 +191,8 @@ export default { name: "StudyPanelPill" };
   .study-pill {
     max-width: 320px;
   }
-  .study-pill:not(:hover):not(:focus-within) .quick {
+  .study-pill:not(:hover):not(:focus-within) .quick,
+  .study-pill:not(:hover):not(:focus-within) .restore {
     display: flex;
   }
 }

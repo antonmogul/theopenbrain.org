@@ -10,7 +10,10 @@
   --sp-ink: 10 10 10; /* black text and the 1px borders */
   --sp-select: 185 196 194; /* #b9c4c2: the active tab, primary buttons */
   --sp-select-ink: 10 10 10;
-  --sp-quiet: 138 144 146; /* #8a9092: inactive tabs, placeholders */
+  /* The board draws #8a9092 (3.2:1); darkened, same hue, to AA 4.5:1:
+     #717779 on white, #616769 on the #e3e4e4 field. */
+  --sp-quiet: 113 119 121; /* #717779: inactive tabs, placeholders */
+  --sp-quiet-field: 97 103 105; /* #616769: placeholders inside a field */
   --sp-meta: 92 96 98; /* #5c6062: meta lines, quoted passages */
   --sp-field: 227 228 228; /* #e3e4e4: the note textarea */
   --sp-card-back: 28 28 28; /* #1c1c1c: the back of a flashcard */
@@ -25,7 +28,8 @@
   --sp-ink: 255 255 255;
   --sp-select: 185 196 194;
   --sp-select-ink: 10 10 10;
-  --sp-quiet: 127 136 134; /* #7f8886 */
+  --sp-quiet: 127 136 134; /* #7f8886: 4.7:1 on #1c1c1c, as drawn */
+  --sp-quiet-field: 154 162 160; /* #9aa2a0: 4.5:1 on the #343938 field */
   --sp-meta: 169 178 176;
   --sp-field: 52 57 56;
   --sp-card-back: 185 196 194; /* the back flips to #b9c4c2, black text */

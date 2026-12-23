@@ -10,7 +10,7 @@ import {
   hashtagsIn,
   placeLabel,
 } from "@/helper/notebookPlace";
-import { shortDate } from "@/utils/format";
+import { dateTime12 } from "@/utils/format";
 import { EmptyState, LoadingState } from "@/components/dashboard/shared";
 import NotebookLectureNotes from "./NotebookLectureNotes.vue";
 import StudyPanelIcon from "./StudyPanelIcon.vue";
@@ -59,7 +59,7 @@ function placeOf(paragraphId) {
   );
 }
 function metaOf(row, paragraphId) {
-  return [placeOf(paragraphId), shortDate(row.created_at)]
+  return [placeOf(paragraphId), dateTime12(row.created_at)]
     .filter(Boolean)
     .join(" · ");
 }
@@ -631,9 +631,11 @@ li[role="button"]:focus-visible {
   font: inherit;
   font-size: var(--ui-size-13);
 }
-.search-row input::placeholder,
-.note-textarea::placeholder {
+.search-row input::placeholder {
   color: rgb(var(--sp-quiet));
+}
+.note-textarea::placeholder {
+  color: rgb(var(--sp-quiet-field));
 }
 
 /* View content */
@@ -741,11 +743,12 @@ li[role="button"]:focus-visible {
   min-width: 0;
 }
 .item-text {
+  hyphens: none;
+  overflow-wrap: break-word;
   margin: 0;
   font-size: var(--ui-size-15);
   line-height: 22px;
   color: rgb(var(--sp-ink));
-  overflow-wrap: anywhere;
 }
 .item-meta {
   display: flex;
@@ -809,6 +812,8 @@ li[role="button"]:focus-visible {
   padding: 4px 0 18px;
 }
 .highlight-preview {
+  hyphens: none;
+  overflow-wrap: break-word;
   display: flex;
   gap: 10px;
   margin: 0 0 8px;
@@ -822,12 +827,13 @@ li[role="button"]:focus-visible {
   align-self: stretch;
 }
 .note-content {
+  hyphens: none;
+  overflow-wrap: break-word;
   margin: 0;
   font-size: var(--ui-size-15);
   line-height: 22px;
   color: rgb(var(--sp-ink));
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 .note-tags {
   display: flex;

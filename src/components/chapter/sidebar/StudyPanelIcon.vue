@@ -2,7 +2,7 @@
 /*
  * The Study panel's icons (Figma 3688:6138): 16px, 1.5 stroke, drawn in
  * currentColor so the panel's light and night themes colour them. Names:
- * more, dock, moon, sun, minimise, search, trash, send, history, book,
+ * more, dock, moon, sun, minimise (↙; "out" is its mirror ↗), search, trash, send, history, book,
  * help, plus, out, close.
  */
 defineProps({
@@ -45,10 +45,7 @@ defineProps({
       />
     </template>
     <template v-else-if="name === 'minimise'">
-      <path d="M9 2.5h4.5V7" />
-      <path d="M13.5 2.5 8.5 7.5" />
-      <path d="M2.5 9H7v4.5" />
-      <path d="M7 9 2.5 13.5" />
+      <path d="M12.5 3.5 4 12M4 7.5V12h4.5" />
     </template>
     <template v-else-if="name === 'search'">
       <circle cx="7" cy="7" r="4.3" />

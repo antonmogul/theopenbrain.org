@@ -94,7 +94,9 @@ describe("Notebook: Stuart's standalone notes and tags", () => {
     expect(wrapper.findAll(".note-tags .hashtag").map((t) => t.text())).toEqual(
       ["#exam", "#review"]
     );
-    expect(wrapper.get(".item-date").text()).toBe("25 Nov");
+    expect(wrapper.get(".item-date").text()).toMatch(
+      /^25 Nov, \d{1,2}:\d{2} (am|pm)$/i
+    );
   });
 
   it("groups highlights by tags, combines a color filter, and can clear each", async () => {
