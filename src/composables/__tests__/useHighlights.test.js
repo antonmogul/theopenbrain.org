@@ -24,8 +24,8 @@ describe("useHighlights", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
-  it("HIGHLIGHT_HEX maps each color value to its -300 hex", () => {
-    expect(HIGHLIGHT_HEX.yellow).toBe("#fcd34d");
+  it("HIGHLIGHT_HEX maps each color value to the board hex", () => {
+    expect(HIGHLIGHT_HEX.yellow).toBe("#e4d460");
     expect(Object.keys(HIGHLIGHT_HEX)).toHaveLength(HIGHLIGHT_COLORS.length);
   });
 

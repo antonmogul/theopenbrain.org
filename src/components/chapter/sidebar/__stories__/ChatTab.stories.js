@@ -23,7 +23,9 @@ export default {
       description: "Scopes conversations to a module.",
     },
   },
-  render: sidebarFrame(ChatTab),
+  render: sidebarFrame(ChatTab, {
+    template: `<div data-panel-theme="light" style="width:400px;height:560px;border:1px solid rgb(var(--sp-ink));overflow:hidden;"><StoryComponent v-bind="args" /></div>`,
+  }),
 };
 
 /** First use: live AI unavailable; optional offline previews. */
@@ -53,4 +55,12 @@ export const WithHistory = {
       ],
     },
   },
+};
+
+/** The same conversation in the panel's night mode. */
+export const Night = {
+  ...WithHistory,
+  render: sidebarFrame(ChatTab, {
+    template: `<div data-panel-theme="night" style="width:400px;height:560px;border:1px solid rgb(var(--sp-ink));overflow:hidden;"><StoryComponent v-bind="args" /></div>`,
+  }),
 };

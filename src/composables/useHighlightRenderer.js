@@ -1,4 +1,5 @@
 import { watch, nextTick } from "vue";
+import { HIGHLIGHT_FILL, HIGHLIGHT_FILL_HOVER } from "./useHighlights";
 
 /**
  * useHighlightRenderer
@@ -10,21 +11,9 @@ import { watch, nextTick } from "vue";
  * text nodes in the DOM — the same way useTextSelection computes offsets.
  */
 
-const COLOR_MAP = {
-  yellow: "#fef08a",
-  green: "#bbf7d0",
-  blue: "#bfdbfe",
-  pink: "#fbcfe8",
-  purple: "#ddd6fe",
-};
-
-const COLOR_HOVER_MAP = {
-  yellow: "#fde047",
-  green: "#86efac",
-  blue: "#93c5fd",
-  pink: "#f9a8d4",
-  purple: "#c4b5fd",
-};
+// Fills come from the palette in useHighlights (one source of truth).
+const COLOR_MAP = HIGHLIGHT_FILL;
+const COLOR_HOVER_MAP = HIGHLIGHT_FILL_HOVER;
 
 /**
  * Remove all existing highlight marks from a paragraph element.

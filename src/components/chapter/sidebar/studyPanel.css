@@ -1,0 +1,46 @@
+/*
+ * Study panel v3 tokens (OPENBRAIN-214; Figma 3688:6138). Any element with
+ * `data-panel-theme` carries them: the floating panel, and the stories that
+ * show a tab on its own. Values are "R G B" triples like brand.css, and are
+ * the panel's own: the book's theme (pinned light) is never switched.
+ * "night" is the panel's night mode, drawn on #1c1c1c with white ink.
+ */
+[data-panel-theme] {
+  --sp-ground: 255 255 255;
+  --sp-ink: 10 10 10; /* black text and the 1px borders */
+  --sp-select: 185 196 194; /* #b9c4c2: the active tab, primary buttons */
+  --sp-select-ink: 10 10 10;
+  /* The board draws #8a9092 (3.2:1); darkened, same hue, to AA 4.5:1:
+     #717779 on white, #616769 on the #e3e4e4 field. */
+  --sp-quiet: 113 119 121; /* #717779: inactive tabs, placeholders */
+  --sp-quiet-field: 97 103 105; /* #616769: placeholders inside a field */
+  --sp-meta: 92 96 98; /* #5c6062: meta lines, quoted passages */
+  --sp-field: 227 228 228; /* #e3e4e4: the note textarea */
+  --sp-card-back: 28 28 28; /* #1c1c1c: the back of a flashcard */
+  --sp-card-back-ink: 255 255 255;
+  --sp-card-back-label: 169 178 176; /* #a9b2b0 */
+  color: rgb(var(--sp-ink));
+  background: rgb(var(--sp-ground));
+}
+
+[data-panel-theme="night"] {
+  --sp-ground: 28 28 28; /* #1c1c1c */
+  --sp-ink: 255 255 255;
+  --sp-select: 185 196 194;
+  --sp-select-ink: 10 10 10;
+  --sp-quiet: 127 136 134; /* #7f8886: 4.7:1 on #1c1c1c, as drawn */
+  --sp-quiet-field: 154 162 160; /* #9aa2a0: 4.5:1 on the #343938 field */
+  --sp-meta: 169 178 176;
+  --sp-field: 52 57 56;
+  --sp-card-back: 185 196 194; /* the back flips to #b9c4c2, black text */
+  --sp-card-back-ink: 10 10 10;
+  --sp-card-back-label: 60 68 66; /* #3c4442 */
+  /* Shared components inside the panel (Button, EmptyState, ...) read the
+     book's tokens; give them the panel's night values, here only. */
+  --color-paper: 28 28 28;
+  --color-bg: 28 28 28;
+  --color-ink: 255 255 255;
+  --color-mute: 169 178 176;
+  --color-line: 70 76 75;
+  color-scheme: dark;
+}
