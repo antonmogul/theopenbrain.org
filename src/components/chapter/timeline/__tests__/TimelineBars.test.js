@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
+import { HIGHLIGHT_HEX } from "@/composables/useHighlights";
 import TimelineBars from "@/components/chapter/timeline/TimelineBars.vue";
 import {
   stubBarsWidth,
@@ -116,7 +117,7 @@ describe("TimelineBars", () => {
     expect(caps).toHaveLength(1);
     expect(caps[0].attributes("opacity")).toBe("1");
     const dot = wrapper.get(".tl-dot");
-    expect(dot.attributes("fill")).toBe("#86efac");
+    expect(dot.attributes("fill")).toBe(HIGHLIGHT_HEX.green);
     expect(wrapper.get(".tl-note").attributes("d")).toMatch(/M/);
   });
 

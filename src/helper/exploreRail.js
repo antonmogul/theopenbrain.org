@@ -79,7 +79,11 @@
  *   data-rail-whole                                  on a short paragraph
  */
 
-import { railPlatesHeight, railPlatesWidth } from "@/helper/railFigure";
+import {
+  railPlatesHeight,
+  railPlatesTarget,
+  railPlatesWidth,
+} from "@/helper/railFigure";
 
 /**
  * Which boxes read sideways, by chapter slug then box slug (box slugs are
@@ -817,11 +821,15 @@ const unfitPlates = (fig) => {
   fig.removeAttribute("data-rail-fitted");
 };
 
-/* A figure of plates (RailFigure) on the pinned track: as wide as its
-   images are at the height the track leaves over its label, up to the
-   most RailPart's CSS allows it (max-width: what the text beside it can
-   spare); the row of plates is then exactly the images' height, and the
-   figure is centred in the track. Waits for every image's size. */
+/* A figure of plates (RailFigure) on the pinned track: as large as Maura
+   drew it (OPENBRAIN-211), the track's height less a margin each side
+   (railPlatesTarget; the label is over the picture's foot and takes no
+   height), as wide as its images are at that height, up to the most
+   RailPart's CSS allows it (max-width: the view, so a picture is never
+   wider than the screen shows); the row of plates is then exactly the
+   images' height, and the figure is centred in the track. The text comes
+   after it, in the same part, and the track scrolls on to it. Waits for
+   every image's size. */
 function fitPlates(fig, plates) {
   unfitPlates(fig);
   const row = plates[0].parentElement;
@@ -833,22 +841,18 @@ function fitPlates(fig, plates) {
   });
   if (!row || ratios.some((r) => !(r > 0))) return;
   const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
-  const bars = [...fig.querySelectorAll("[data-rail-figure-bar]")];
-  // Twice: the label's row may wrap differently at the new width.
-  for (let pass = 0; pass < 2; pass += 1) {
-    const room =
-      fig.clientHeight - Math.max(0, ...bars.map((bar) => bar.offsetHeight));
-    const width = Math.ceil(railPlatesWidth(ratios, room, gap));
-    if (!(width > 0)) return unfitPlates(fig);
-    fig.style.setProperty("--rp-figure-w", `${width}px`);
-    // The figure may have been allowed less: the plates are then shorter.
-    const height = Math.floor(
-      railPlatesHeight(ratios, row.clientWidth, gap, room)
-    );
-    if (!(height > 0)) return unfitPlates(fig);
-    fig.style.setProperty("--rp-plates-h", `${height}px`);
-    fig.setAttribute("data-rail-fitted", "");
-  }
+  const room = railPlatesTarget(fig.clientHeight);
+  const width = Math.ceil(railPlatesWidth(ratios, room, gap));
+  if (!(width > 0)) return unfitPlates(fig);
+  fig.style.setProperty("--rp-figure-w", `${width}px`);
+  // The figure may have been allowed less (a short, narrow screen): the
+  // plates are then shorter, never clipped.
+  const height = Math.floor(
+    railPlatesHeight(ratios, row.clientWidth, gap, room)
+  );
+  if (!(height > 0)) return unfitPlates(fig);
+  fig.style.setProperty("--rp-plates-h", `${height}px`);
+  fig.setAttribute("data-rail-fitted", "");
 }
 
 /**

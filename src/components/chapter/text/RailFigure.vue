@@ -27,10 +27,12 @@ import { publicAsset } from "@/helper/publicAsset.mjs";
  *   (BreakoutBox reads it from the plate's data-plate-* attributes), and
  *   opens the legend over the picture.
  *
- * The label's row is under the picture, where the figure pane has it
- * (Maura, 25 Nov, OPENBRAIN-83: "could we always place them at the bottom,
- * like we do on the regular half-and-half screen?"). Every plate has its own row, including unnumbered Explore pictures and
- * each page of a swipe set. The legend and its credit details open there.
+ * The label's row is under the picture (Maura, 25 Nov, OPENBRAIN-83: "could
+ * we always place them at the bottom, like we do on the regular half-and-half
+ * screen?"), except on the pinned track, where since OPENBRAIN-211 it is a
+ * toolbar over the picture's foot (Figma 3889:28286) and the legend opens
+ * over the picture. Every plate has its own row, including unnumbered
+ * Explore pictures and each page of a swipe set.
  */
 import { computed, inject, ref, unref } from "vue";
 import DemoModal from "@/components/chapter/demos/DemoModal.vue";
@@ -488,6 +490,92 @@ function open(i) {
 .rf--flow .rf-bar {
   box-sizing: border-box;
   padding: 0.75rem;
+}
+
+/* ── On the pinned track (desktop, OPENBRAIN-211) ────────────────────────
+   Maura's Figma 3889:28286 and 3889:28385: the label is not a row under
+   the picture but a 52px toolbar over its foot, on a gradient: the figure
+   number, the name, and a chevron with no word (the control keeps its
+   name, "Legend", for assistive technology). The legend opens over the
+   picture's foot, above the toolbar. The picture takes the whole height,
+   so the track fits it larger (fitPlates); the press-to-open-full-screen
+   button still covers all of it, as the toolbar takes no clicks but its
+   own chevron and an open legend. The phone's swipe pages are untouched. */
+.rf--track .rf-plates {
+  gap: var(--rf-gap, clamp(1.5rem, 3vw, 2.75rem));
+}
+.rf--track .rf-plate {
+  position: relative;
+}
+.rf--track .rf-bar {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 52px;
+  padding: 12px 14px;
+  background: linear-gradient(
+    to bottom,
+    rgb(var(--color-topbar) / 0),
+    rgb(var(--color-topbar) / 0.86) 70%
+  );
+  color: #fff;
+  pointer-events: none;
+}
+.rf--track .rf-label {
+  min-width: 50px;
+  font-weight: 600;
+  color: var(--bx-fig-label, var(--figure-label-dark));
+}
+.rf--track .rf-name {
+  flex: 1 1 0;
+  min-width: 0;
+  font-weight: 600;
+}
+.rf--track .rf-details {
+  flex: none;
+  margin-left: auto;
+  font: 600 var(--figure-bar-size) / 1.45 var(--font-mono);
+}
+.rf--track .rf-details summary {
+  position: static;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: -8px -8px -8px 0;
+  padding: 0;
+  color: #fff;
+  pointer-events: auto;
+}
+.rf--track .rf-details summary:hover {
+  background: rgb(255 255 255 / 0.18);
+  color: #fff;
+}
+.rf--track .rf-details[open] summary {
+  color: #fff;
+}
+.rf--track .rf-details summary > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.rf--track .rf-details p {
+  position: absolute;
+  inset: auto 0 100%;
+  box-sizing: border-box;
+  max-height: 12rem;
+  padding: 12px 14px;
+  background: rgb(var(--color-topbar) / 0.88);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  pointer-events: auto;
 }
 
 /* Full screen. */

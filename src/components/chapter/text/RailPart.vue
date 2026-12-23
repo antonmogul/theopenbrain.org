@@ -447,6 +447,25 @@ const label = computed(() =>
   break-inside: avoid;
 }
 
+/* ── Pictures as drawn, on the pinned track (OPENBRAIN-211) ──────────────
+   Maura's Descartes frames: 74px between a picture and the text beside
+   it (the part's rail gap, never under the old 3rem), and a figure of
+   plates as wide as the track shows at most, so the track fits the
+   pictures to the screen (fitPlates) and not to the room a text column
+   would leave. The text follows in the same part and the track scrolls
+   on to it. */
+.rp--track {
+  gap: max(var(--rail-gap, 0px), var(--rail-col-gap));
+}
+.rp--track .rp-figure:not(.rp-figure--shell) {
+  /* What the track shows when the part is at its stop, less 40px at the
+     right and the part's own lead: Maura's two-picture frame runs to 40px
+     from the edge with nothing of the next part showing. */
+  max-width: calc(
+    100cqw - var(--rail-lead, 0px) - clamp(1.5rem, 2.8vw, 2.5rem)
+  );
+}
+
 /* ── On the phone's swipe track (OPENBRAIN-210) ───────────────────────────
    Figma 3889:29926 / 29947 / 30013. Every picture and every column of text
    is a whole page exactly the track's width, so the track's snap points

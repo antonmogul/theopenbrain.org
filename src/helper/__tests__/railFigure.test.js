@@ -12,6 +12,7 @@ import {
   railFigureLabel,
   railPlatesHeight,
   railPlatesOf,
+  railPlatesTarget,
   railPlatesWidth,
 } from "../railFigure";
 
@@ -130,5 +131,22 @@ describe("what a plate is on a phone's page (OPENBRAIN-210)", () => {
     // A picture on another origin cannot be sampled: contain it.
     expect(plateTone({}, null)).toBe("art");
     expect(plateTone(undefined, null)).toBe("art");
+  });
+});
+
+describe("railPlatesTarget", () => {
+  it("leaves about eight per cent of the track above and below", () => {
+    // The track a 1440x943 screen leaves: Maura's 535px picture.
+    expect(Math.round(railPlatesTarget(638))).toBe(533);
+  });
+
+  it("keeps 20px at least on a short track and 64px at most on a tall one", () => {
+    expect(railPlatesTarget(200)).toBe(160);
+    expect(railPlatesTarget(1200)).toBe(1072);
+  });
+
+  it("is nothing for no room", () => {
+    expect(railPlatesTarget(0)).toBe(0);
+    expect(railPlatesTarget(NaN)).toBe(0);
   });
 });

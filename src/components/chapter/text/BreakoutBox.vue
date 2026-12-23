@@ -997,10 +997,12 @@ onBeforeUnmount(() => {
    pause spacer is as long as the track's travel (useExploreRail sets its
    height), and the page's scroll through it moves the track. */
 .bx--floating.bx--rail {
-  --rail-gutter: clamp(1.5rem, 4vw, 4rem);
+  /* Maura's Descartes frames (OPENBRAIN-211): 44px in from the left, 74px
+     between parts, 65px of the next one showing, at 1440. */
+  --rail-gutter: clamp(1.5rem, 3vw, 4rem);
   /* A part leaves this much of the next one showing: the way on. */
-  --rail-peek: clamp(3rem, 5vw, 6rem);
-  --rail-gap: clamp(2rem, 4vw, 4rem);
+  --rail-peek: clamp(3rem, 4.5vw, 6rem);
+  --rail-gap: clamp(2rem, 5.14vw, 4.625rem);
   /* What a part has when it is at the left: the track (100cqw is its
      width inside the left gutter) less the right gutter and the peek. */
   --rail-view: calc(100cqw - var(--rail-gutter) - var(--rail-peek));
@@ -1015,7 +1017,8 @@ onBeforeUnmount(() => {
   padding: 0 var(--rail-gutter) clamp(1rem, 3vh, 2rem);
 }
 .bx--floating.bx--rail .bx-title {
-  font-size: clamp(1.5rem, 2.2vw, 2.25rem);
+  font-size: clamp(1.5rem, 2.36vw, 2.125rem);
+  font-weight: 600;
 }
 /* The track. Its own scrollbar is hidden (index.css hides them all); the
    nav below says where the reader is. A size container, so the parts can

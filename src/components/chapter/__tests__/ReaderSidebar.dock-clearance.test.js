@@ -39,7 +39,6 @@ function mountSidebar() {
         NotebookTab: true,
         ChatTab: true,
         DemoModal: true,
-        CloseIcon: true,
       },
     },
   });
@@ -69,15 +68,16 @@ afterEach(() => {
 describe("ReaderSidebar and the timeline dock", () => {
   it("keeps the panel above the dock's peek height, not just its resting strip", async () => {
     root.style.setProperty("--reader-timeline-h", `${REST_H}px`);
+    vi.stubGlobal("innerHeight", 700);
     const wrapper = mountSidebar();
     await flushPromises();
 
     const box = panelBox(wrapper);
-    // 1280x800: the peeked dock's top edge is at 800 - 104.
-    expect(box.bottom).toBeLessThanOrEqual(800 - PEEK_H - 16);
+    // 1280x700: the peeked dock's top edge is at 700 - 104.
+    expect(box.bottom).toBeLessThanOrEqual(700 - PEEK_H - 16);
     // ...and it stays under the 64px top bar, shrinking to fit.
     expect(box.top).toBeGreaterThanOrEqual(64);
-    expect(box.height).toBeLessThan(620);
+    expect(box.height).toBeLessThan(560);
     wrapper.unmount();
   });
 
@@ -97,7 +97,7 @@ describe("ReaderSidebar and the timeline dock", () => {
     await flushPromises();
 
     const box = panelBox(wrapper);
-    expect(box.height).toBe(620);
+    expect(box.height).toBe(560);
     expect(box.bottom).toBe(1000 - 24);
     wrapper.unmount();
   });

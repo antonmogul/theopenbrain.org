@@ -5,8 +5,10 @@ import { publicAsset } from "@/helper/publicAsset.mjs";
  * Maura's scroll sketch, 23 Nov; the rules are helper/boxTitleCard.js).
  *
  * The box's lead picture, full bleed and darkened, with the box's title,
- * the first sentence or two of its text, a "more" link and a "Skip" pill
- * over it. Three ways, by `variant`:
+ * the first sentence or two of its text and two buttons over it: on the
+ * desktop card (pinned, static) the Skip and More pills side by side under
+ * the words (OPENBRAIN-211), on the phone's a "more" link and a Skip.
+ * Four ways, by `variant`:
  *
  * - "pinned" (the pinned track): laid over the whole box. BreakoutBox
  *   drives it from the page's scroll (drive): the picture arrives alone,
@@ -36,7 +38,7 @@ import { publicAsset } from "@/helper/publicAsset.mjs";
  * the box's name, its text follows), so they are hidden from assistive
  * technology; the two buttons are real and say what they do.
  */
-import { onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import Button from "@/components/dashboard/shared/Button.vue";
 import { cardFrame } from "@/helper/boxTitleCard";
 import { layerTransform } from "@/helper/boxCard.mjs";
@@ -68,6 +70,10 @@ defineEmits(["more", "skip", "expand"]);
 
 const root = ref(null);
 const reduced = useReducedMotion();
+/* On the desktop card (pinned, or still under reduced motion) the two
+   buttons are the pill pair under the words (OPENBRAIN-211, Figma
+   3738:17396); the phone's cards keep their own. */
+const pills = computed(() => ["pinned", "static"].includes(props.variant));
 const paused = ref(false);
 const pictureEl = ref(null);
 /* "arriving" (the picture alone), "open" (the words are in), "done". */
@@ -203,8 +209,56 @@ defineExpose({ drive });
         <p v-if="phoneHint && variant === 'landing'" class="tc-hint">
           {{ phoneHint }}
         </p>
+        <div v-if="pills" class="tc-actions">
+          <button
+            class="tc-pill tc-pill--skip"
+            type="button"
+            data-card-skip
+            @click="$emit('skip')"
+          >
+            <span>Skip<span class="sr-only"> this box</span></span>
+            <svg
+              class="tc-pill-arrow tc-pill-arrow--down"
+              width="12"
+              height="9"
+              viewBox="0 0 12 9"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M0.75 4.5h10.5M7.5 0.75l3.75 3.75L7.5 8.25" />
+            </svg>
+          </button>
+          <button
+            class="tc-pill tc-pill--more"
+            type="button"
+            data-card-more
+            @click="$emit('more')"
+          >
+            <span
+              >More<span class="sr-only">: read {{ title }}</span></span
+            >
+            <svg
+              class="tc-pill-arrow"
+              width="12"
+              height="9"
+              viewBox="0 0 12 9"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M0.75 4.5h10.5M7.5 0.75l3.75 3.75L7.5 8.25" />
+            </svg>
+          </button>
+        </div>
         <button
-          v-if="!['simple', 'landing'].includes(variant)"
+          v-else-if="!['simple', 'landing'].includes(variant)"
           class="tc-more"
           type="button"
           data-card-more
@@ -284,7 +338,7 @@ defineExpose({ drive });
         </svg>
       </button>
       <Button
-        v-if="variant !== 'landing'"
+        v-if="!pills && variant !== 'landing'"
         class="tc-skip"
         type="button"
         data-card-skip
@@ -661,6 +715,95 @@ defineExpose({ drive });
 }
 .tc--simple .tc-title {
   font-size: clamp(1.5rem, 6vw, 2rem);
+}
+
+/* ── Desktop card: pinned, or still under reduced motion (OPENBRAIN-211) ──
+   Maura's Figma 3738:17396: a lighter scrim (the top bar's #131313 at 38%),
+   the title and the quotation at the design's measure (516px at 1440, so
+   the title wraps as drawn), and the two pills side by side 14px under the
+   quotation. They replace the underlined "more" link and the lone square
+   Skip at the card's foot. Nothing here touches the phone's cards. */
+.tc--pinned .tc-scrim-in,
+.tc--static .tc-scrim-in {
+  background: rgb(var(--color-topbar) / 0.38);
+}
+/* The title's top is 146px down a 947px frame, 90px under the bar. */
+.tc--pinned .tc-copy,
+.tc--static .tc-copy {
+  padding-top: clamp(2.5rem, 9.5vh, 6rem);
+}
+.tc--pinned .tc-copy-in,
+.tc--static .tc-copy-in {
+  gap: 0.75rem;
+  max-width: none;
+}
+.tc--pinned .tc-title,
+.tc--static .tc-title {
+  width: min(100%, clamp(22rem, 35.8vw, 36rem));
+  font-size: clamp(1.75rem, 2.92vw, 2.625rem);
+  line-height: 1.214;
+  letter-spacing: 0.5px;
+  text-wrap: wrap;
+}
+.tc--pinned .tc-excerpt,
+.tc--static .tc-excerpt {
+  width: min(100%, clamp(22rem, 35.8vw, 36rem));
+  max-width: none;
+  font-size: var(--ui-size-16);
+  line-height: 1.5;
+  letter-spacing: 0.5px;
+  color: #fff;
+}
+.tc-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px; /* 12px gap + 2 = 14px under the quotation */
+}
+.tc-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-height: 45px;
+  padding: 12px 36px;
+  border: 0;
+  border-radius: 9999px;
+  font: 500 var(--ui-size-16) / 21px var(--font-mono);
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tc-pill--skip {
+  background: #fff;
+  color: #000;
+}
+.tc-pill--more {
+  background: rgb(var(--color-chapter-ground, var(--color-chapter)));
+  color: rgb(var(--color-chapter-on, 255 255 255));
+}
+.tc-pill-arrow {
+  flex: none;
+}
+.tc-pill-arrow--down {
+  /* The drawn arrow points right: turned a quarter, 9 wide by 12 tall. */
+  margin: 1.5px -1.5px;
+  transform: rotate(90deg);
+}
+.tc-pill:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+.tc-pill--skip:focus-visible {
+  outline-color: rgb(var(--color-chapter-ground, var(--color-chapter)));
+}
+@media (hover: hover) {
+  .tc-pill--skip:hover {
+    background: rgb(var(--color-chapter-pale, 255 255 255));
+  }
+  .tc-pill--more:hover {
+    filter: brightness(1.12);
+  }
 }
 
 @media print {

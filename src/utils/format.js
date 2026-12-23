@@ -111,6 +111,21 @@ export function shortDate(dateString, { withYear = false } = {}) {
 }
 
 /**
+ * Absolute date and time, day first, 12-hour clock: "25 Nov, 4:21 pm". (The
+ * Study panel's meta line.)
+ */
+export function dateTime12(dateString) {
+  if (!dateString) return "";
+  return new Date(dateString).toLocaleString(DAY_FIRST, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
+/**
  * Absolute date and time, day first: "5 Nov, 15:04". (NotebookTab's
  * formatDate.)
  */

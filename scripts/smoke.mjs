@@ -1087,11 +1087,19 @@ async function main() {
                   }
                   // The picture is pressed to open it full screen
                   // (OPENBRAIN-82): its button lies over the frame.
+                  // On the pinned track the row is a toolbar over the
+                  // picture's foot (OPENBRAIN-211); on a swipe page it is
+                  // still the row under it.
+                  const over = track.dataset.railMode !== "swipe";
+                  const barBox = bar?.getBoundingClientRect();
+                  const artBox = art?.getBoundingClientRect();
                   if (
                     !bar ||
                     !art?.querySelector("button.rf-zoom") ||
-                    bar.getBoundingClientRect().top <
-                      art.getBoundingClientRect().bottom - 1
+                    (over
+                      ? Math.abs(barBox.bottom - artBox.bottom) > 1 ||
+                        barBox.top < artBox.top - 1
+                      : barBox.top < artBox.bottom - 1)
                   )
                     out.push(
                       `${slug} has a plate without its bottom control row`

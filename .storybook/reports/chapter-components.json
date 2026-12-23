@@ -1,12 +1,12 @@
 {
   "scope": "src/components/chapter/**/*.vue",
   "taxonomy": "Chapter",
-  "sourceCount": 88,
-  "coveredCount": 88,
+  "sourceCount": 92,
+  "coveredCount": 92,
   "excludedCount": 0,
   "excluded": [],
   "groups": {
-    "ReaderShell": 32,
+    "ReaderShell": 36,
     "Highlighting": 6,
     "Demos": 4,
     "Illustrations": 18,
@@ -252,6 +252,26 @@
       "source": "src/components/chapter/sidebar/NotebookTab.vue",
       "storyFile": "src/components/chapter/sidebar/__stories__/NotebookTab.stories.js",
       "story": "Default"
+    },
+    {
+      "source": "src/components/chapter/sidebar/StudyFlashcards.vue",
+      "storyFile": "src/components/chapter/sidebar/__stories__/StudyFlashcards.stories.js",
+      "story": "Front"
+    },
+    {
+      "source": "src/components/chapter/sidebar/StudyPanelIcon.vue",
+      "storyFile": "src/components/chapter/sidebar/__stories__/StudyPanelIcon.stories.js",
+      "story": "Default"
+    },
+    {
+      "source": "src/components/chapter/sidebar/StudyPanelPill.vue",
+      "storyFile": "src/components/chapter/sidebar/__stories__/StudyPanelPill.stories.js",
+      "story": "Default"
+    },
+    {
+      "source": "src/components/chapter/sidebar/StudyTab.vue",
+      "storyFile": "src/components/chapter/sidebar/__stories__/StudyTab.stories.js",
+      "story": "Chat"
     },
     {
       "source": "src/components/chapter/text/BoxTitleCard.vue",
