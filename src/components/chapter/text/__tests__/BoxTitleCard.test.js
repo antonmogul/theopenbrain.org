@@ -46,6 +46,8 @@ describe("BoxTitleCard", () => {
     const w = card({ variant: "landing", picture: null });
     expect(w.classes()).toContain("tc--bare");
     expect(w.find("img").exists()).toBe(false);
+    // Still the flat card: the marker the browser lanes count on.
+    expect(w.findAll("[data-card-flat]")).toHaveLength(1);
     expect(w.get(".tc-title").text()).toBe(base.title);
     expect(w.find("[data-card-more]").exists()).toBe(true);
     w.unmount();

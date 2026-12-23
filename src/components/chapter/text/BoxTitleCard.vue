@@ -177,6 +177,9 @@ defineExpose({ drive });
           draggable="false"
         />
       </template>
+      <!-- A cover with no picture is still the flat card (data-card-flat is
+           the contract the browser lanes and box-card-browser read). -->
+      <span v-else data-card-flat aria-hidden="true"></span>
       <span v-if="darken" class="tc-scrim" aria-hidden="true"
         ><span class="tc-scrim-in"></span
       ></span>
