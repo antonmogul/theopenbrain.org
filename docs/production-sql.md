@@ -1,10 +1,20 @@
 # Production SQL: how migrations reach the database
 
-## Pending 2026-12-22 — age gate on at 14, policy 2026-12-22
+## Applied 2026-12-23 — OPENBRAIN-215 Attention designs
 
-| Migration                                          | State                                                                                               | Notes                                                                                                                                                                                              |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `20261222100000_age_gate_14_policy_2026_12_22.sql` | **Not applied.** Push after the PR deploys: the pages and the database must carry the same version. | Sets `min_signup_age = 14` and policy version `2026-12-22` (Resend added as a processor). Existing accounts and consents are untouched. Checked by `legal.test.js` and `readerSignup.sql.test.js`. |
+| Migration                                     | State                                                                                                                                | Notes                                                                                                                                  |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261223100000_attn_hemispatial_neglect.sql` | **Applied 2026-12-23, 21:1x UTC**, after #387 deployed.                                                                              | Upload `attn-hemispatial-neglect`, published.                                                                                          |
+| `20261223100100_attn_top_down_bottom_up.sql`  | **Applied 2026-12-23** with the one above.                                                                                           | Upload `attn-top-down-bottom-up`, published.                                                                                           |
+| `20261223100200_attn_guru_arrow.sql`          | **Applied 2026-12-23** with the one above.                                                                                           | Upload `attn-guru-arrow`, published.                                                                                                   |
+| `20261223100300_attn_designs_content.sql`     | **Applied 2026-12-23** with the one above; the neglect widget and Figure 1 were checked on the live chapter.                         | Drops "Build: to come" from the two blocks and points `animationAttentionV2Fig1` at the Guru upload (raises if it is not published).   |
+| `20261223110000_attn_guru_figure_stays.sql`   | **Applied 2026-12-23**, after #392 merged (data only); on the live chapter the figure now stays from its caption to the next figure. | Figure 1's paragraph gets `animationFlags.hold = "next"`: as a widget it left with its one-line caption. Keeps an author's own choice. |
+
+## Applied — age gate on at 14, policy 2026-12-22
+
+| Migration                                          | State                                                                                    | Notes                                                                                                                                                                                              |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261222100000_age_gate_14_policy_2026_12_22.sql` | **Applied** (absent from `supabase db push --dry-run` on 2026-12-23, so already pushed). | Sets `min_signup_age = 14` and policy version `2026-12-22` (Resend added as a processor). Existing accounts and consents are untouched. Checked by `legal.test.js` and `readerSignup.sql.test.js`. |
 
 ## Applied 2026-12-16 — OPENBRAIN-76 decision emails
 
