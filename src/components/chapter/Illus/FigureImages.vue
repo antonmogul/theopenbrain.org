@@ -748,7 +748,7 @@ onBeforeUnmount(() => {
       v-if="inGrid"
       class="figimg-grid"
       role="group"
-      aria-label="All images"
+      :aria-label="`All ${count} images`"
       :style="{
         '--cols': columns.wide,
         '--cols-narrow': columns.narrow,

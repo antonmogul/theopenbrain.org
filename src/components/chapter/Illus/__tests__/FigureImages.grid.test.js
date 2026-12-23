@@ -333,6 +333,10 @@ describe("FigureImages grid in the pane (OPENBRAIN-212, Figma 3889:28676)", () =
     const grid = wrapper.find(".figimg-grid").attributes("style");
     expect(grid).toContain("--cols: 3");
     expect(grid).toContain("--rows: 2");
+    // The count is still announced, by the grid's name.
+    expect(wrapper.find(".figimg-grid").attributes("aria-label")).toBe(
+      "All 5 images"
+    );
   });
 
   it("goes back to the single view when a tile is pressed or Escape is", async () => {
