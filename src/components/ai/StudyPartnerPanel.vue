@@ -1,8 +1,10 @@
 <script setup>
-import { nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { jumpToId } from "@/helper/readerJump";
 import { useReaderSidebar } from "@/composables/useReaderSidebar";
 import { useAuthStore } from "@/stores/auth";
+import StudyPanelIcon from "@/components/chapter/sidebar/StudyPanelIcon.vue";
+import "@/components/chapter/sidebar/studyPanel.css";
 
 const props = defineProps({
   signedIn: Boolean,
@@ -17,6 +19,26 @@ const log = ref(null);
 const flips = ref({});
 const answers = ref({});
 const historyOpen = ref(false);
+const draftBox = ref(null);
+// The board's four starters (Figma 3690:6138), shown until the reader has said
+// anything and the partner has not offered chips of its own.
+const STARTERS = [
+  { label: "Make cards", ask: "Make me some flashcards from my highlights." },
+  { label: "Quiz me", ask: "Quiz me on what I have read." },
+  { label: "Example", ask: "Give me an example from this chapter." },
+  { label: "Ask", ask: null },
+];
+const showStarters = computed(
+  () =>
+    !props.messages.some((m) => m.role === "user") &&
+    !props.messages.some((m) =>
+      m.tools?.some((t) => t.name === "suggest_actions")
+    )
+);
+function starter(item) {
+  if (item.ask) send(item.ask);
+  else draftBox.value?.focus();
+}
 watch(
   () => props.messages,
   () => {
@@ -72,22 +94,33 @@ function visibleText(text) {
 <template>
   <div class="study-partner" data-testid="study-partner">
     <header class="sp-heading">
-      <span class="sp-brain" :class="{ 'is-thinking': busy }" aria-hidden="true"
-        ><i></i><i></i
-      ></span>
-      <div>
-        <h2>Study partner</h2>
-        <p>A little company. A lot to discover.</p>
+      <span
+        class="sp-mascot"
+        :class="{ 'is-thinking': busy }"
+        aria-hidden="true"
+        ><StudyPanelIcon name="book" :size="24"
+      /></span>
+      <h2>Welcome back</h2>
+      <div v-if="signedIn" class="sp-tools">
+        <button
+          v-if="conversations.length"
+          type="button"
+          class="sp-icon"
+          aria-label="Recent conversations"
+          :aria-expanded="historyOpen"
+          @click="historyOpen = !historyOpen"
+        >
+          <StudyPanelIcon name="history" />
+        </button>
+        <button
+          type="button"
+          class="sp-new"
+          :disabled="busy"
+          @click="$emit('new')"
+        >
+          New
+        </button>
       </div>
-      <button
-        v-if="signedIn"
-        type="button"
-        class="sp-new"
-        :disabled="busy"
-        @click="$emit('new')"
-      >
-        New
-      </button>
     </header>
     <div v-if="!signedIn" class="sp-empty">
       <h3>Let’s get to know your reading.</h3>
@@ -99,28 +132,19 @@ function visibleText(text) {
       </button>
     </div>
     <template v-else>
-      <div v-if="conversations.length" class="sp-history">
+      <div v-if="conversations.length && historyOpen" class="sp-history">
         <button
+          v-for="conversation in conversations"
+          :key="conversation.id"
           type="button"
-          :aria-expanded="historyOpen"
-          @click="historyOpen = !historyOpen"
+          :disabled="busy"
+          @click="
+            $emit('load', conversation.id);
+            historyOpen = false;
+          "
         >
-          Recent conversations
+          {{ conversation.title }}
         </button>
-        <div v-if="historyOpen">
-          <button
-            v-for="conversation in conversations"
-            :key="conversation.id"
-            type="button"
-            :disabled="busy"
-            @click="
-              $emit('load', conversation.id);
-              historyOpen = false;
-            "
-          >
-            {{ conversation.title }}
-          </button>
-        </div>
       </div>
       <div
         ref="log"
@@ -287,23 +311,35 @@ function visibleText(text) {
           Try again
         </button>
       </div>
+      <div v-if="showStarters && !busy" class="sp-starters">
+        <button
+          v-for="item in STARTERS"
+          :key="item.label"
+          type="button"
+          @click="starter(item)"
+        >
+          {{ item.label }}
+        </button>
+      </div>
       <form class="sp-compose" @submit.prevent="send()">
         <label for="study-question" class="sr-only">Ask about the book</label>
         <textarea
           id="study-question"
+          ref="draftBox"
           v-model="draft"
           maxlength="4000"
           rows="2"
-          placeholder="What are you curious about?"
+          placeholder="Ask about this passage"
           :disabled="busy"
           @keydown.enter.exact.prevent="send()"
         ></textarea>
         <button
-          class="sp-primary"
+          class="sp-send"
           type="submit"
+          aria-label="Ask"
           :disabled="busy || !draft.trim()"
         >
-          Ask
+          <StudyPanelIcon name="send" />
         </button>
       </form>
       <p class="sp-footnote">
@@ -319,59 +355,31 @@ function visibleText(text) {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  color: rgb(var(--color-ink));
+  color: rgb(var(--sp-ink, var(--color-ink)));
   font-family: var(--font-body);
-  background: rgb(var(--color-paper));
+  background: transparent;
 }
 .sp-heading {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 18px;
-  border-bottom: 1px solid rgb(var(--color-line));
+  gap: 10px;
+  padding: 10px 18px 0;
 }
 .sp-heading h2 {
-  font-size: 18px;
-  font-weight: 550;
-  line-height: 1.2;
   margin: 0;
+  font-size: var(--ui-size-20);
+  font-weight: 400;
+  line-height: 29px;
 }
-.sp-heading p,
 .sp-footnote,
 .sp-note {
   font-size: 12px;
   line-height: 1.5;
-  color: rgb(var(--color-mute));
+  color: rgb(var(--sp-meta, var(--color-mute)));
 }
-.sp-heading p {
-  margin: 4px 0 0;
-}
-.sp-brain {
+.sp-mascot {
   display: flex;
   flex: none;
-  width: 32px;
-  height: 30px;
-  transform: rotate(-8deg);
-}
-.sp-brain i {
-  width: 16px;
-  border: 1.5px solid currentColor;
-  border-radius: 65% 40% 35% 65%;
-  background: rgb(var(--color-chapter) / 0.15);
-}
-.sp-brain i::after {
-  content: "";
-  display: block;
-  width: 7px;
-  height: 17px;
-  margin: 5px 3px;
-  border-top: 1px solid currentColor;
-  border-bottom: 1px solid currentColor;
-  border-radius: 50%;
-}
-.sp-brain i + i {
-  transform: scaleX(-1);
-  margin-left: 2px;
 }
 .is-thinking {
   animation: sp-think 1.8s ease-in-out infinite;
@@ -381,8 +389,20 @@ function visibleText(text) {
     transform: rotate(8deg) translateY(-2px);
   }
 }
-.sp-new {
+.sp-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin-left: auto;
+}
+.sp-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  background: none;
+  border: 0;
 }
 button,
 a {
@@ -399,7 +419,7 @@ button:disabled {
 button:focus-visible,
 a:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid rgb(var(--color-ink));
+  outline: 2px solid rgb(var(--sp-ink, var(--color-ink)));
   outline-offset: 3px;
 }
 .sp-new,
@@ -411,15 +431,14 @@ textarea:focus-visible {
   font-size: 12px;
 }
 .sp-history {
-  padding: 0 18px;
-  border-bottom: 1px solid rgb(var(--color-line));
-}
-.sp-history > div {
   display: grid;
   max-height: 140px;
+  margin: 4px 18px 0;
   overflow: auto;
+  border-top: 1px solid rgb(var(--sp-ink, var(--color-ink)));
+  border-bottom: 1px solid rgb(var(--sp-ink, var(--color-ink)));
 }
-.sp-history > div button {
+.sp-history button {
   text-align: left;
 }
 .sp-log {
@@ -427,7 +446,7 @@ textarea:focus-visible {
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 20px 18px;
+  padding: 14px 18px;
 }
 .sp-message {
   margin-bottom: 24px;
@@ -435,7 +454,7 @@ textarea:focus-visible {
 .sp-message--user {
   margin-left: 24px;
   padding: 12px;
-  background: rgb(var(--color-ink) / 0.05);
+  background: rgb(var(--sp-field, var(--color-line)));
 }
 .sp-speaker {
   display: block;
@@ -443,8 +462,21 @@ textarea:focus-visible {
   text-transform: uppercase;
   font-size: 10px;
   letter-spacing: 0.08em;
-  color: rgb(var(--color-mute));
+  color: rgb(var(--sp-meta, var(--color-mute)));
   margin-bottom: 7px;
+}
+.sp-message--assistant .sp-speaker {
+  /* the board's greeting has no speaker label; it is read, not attributed */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+.sp-message--assistant > .sp-text {
+  color: rgb(var(--sp-meta, var(--color-mute)));
+  font-size: var(--ui-size-15);
+  line-height: 22.5px;
 }
 .sp-text {
   hyphens: none;
@@ -454,27 +486,37 @@ textarea:focus-visible {
   line-height: 1.55;
   margin: 0;
 }
-.sp-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+.sp-actions,
+.sp-starters {
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 16px;
 }
-.sp-actions button {
-  display: flex;
-  justify-content: space-between;
+.sp-starters {
+  margin: 0;
+  padding: 0 18px 12px;
+}
+.sp-actions button,
+.sp-starters button {
+  display: inline-flex;
   gap: 8px;
   align-items: center;
-  text-align: left;
-  min-height: 48px;
-  border: 1px solid rgb(var(--color-line));
-  padding: 10px;
-  font-size: 13px;
-  line-height: 1.3;
+  min-height: 32px;
+  padding: 0 12px;
+  background: transparent;
+  border: 1px solid rgb(var(--sp-ink, var(--color-ink)));
+  border-radius: 0;
+  font-family: var(--font-mono);
+  font-size: var(--ui-size-12);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
-.sp-actions button:hover:not(:disabled) {
-  border-color: rgb(var(--color-ink));
-  background: rgb(var(--color-ink) / 0.03);
+.sp-actions button:hover:not(:disabled),
+.sp-starters button:hover:not(:disabled) {
+  background: rgb(var(--sp-select, var(--color-line)));
+  color: rgb(var(--sp-select-ink, var(--color-ink)));
 }
 .sp-empty {
   padding: 24px 18px;
@@ -489,36 +531,58 @@ textarea:focus-visible {
   line-height: 1.5;
 }
 .sp-compose {
-  display: flex;
-  gap: 8px;
-  padding: 12px 18px 6px;
-  border-top: 1px solid rgb(var(--color-line));
+  position: relative;
+  margin: 0 18px 4px;
+  height: 96px;
+  border: 1px solid rgb(var(--sp-ink, var(--color-ink)));
 }
 .sp-compose textarea {
-  flex: 1;
-  min-width: 0;
+  width: 100%;
+  height: 100%;
   resize: none;
-  padding: 10px;
-  border: 1px solid rgb(var(--color-line));
+  padding: 12px 44px 12px 12px;
+  border: 0;
   background: transparent;
+  color: inherit;
   font: inherit;
-  font-size: 16px;
+  font-size: var(--ui-size-15);
+  line-height: 22px;
+}
+.sp-compose textarea::placeholder {
+  color: rgb(var(--sp-quiet, var(--color-mute)));
+}
+.sp-compose textarea:focus-visible {
+  outline-offset: -3px;
+}
+.sp-send {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  background: none;
+  border: 0;
+  color: inherit;
 }
 .sp-primary {
   font-size: 14px;
   padding: 10px 16px;
   min-height: 44px;
-  background: rgb(var(--color-ink));
-  color: rgb(var(--color-paper));
+  background: rgb(var(--sp-select, var(--color-ink)));
+  color: rgb(var(--sp-select-ink, var(--color-paper)));
+  border: 1px solid rgb(var(--sp-ink, var(--color-ink)));
 }
 .sp-footnote {
   margin: 0;
   padding: 4px 18px 12px;
-  font-size: 10px;
+  font-size: var(--ui-size-10);
 }
 .sp-error {
   padding: 12px 18px;
-  border-top: 1px solid rgb(var(--color-line));
+  border-top: 1px solid rgb(var(--sp-ink, var(--color-line)) / 0.25);
   font-size: 13px;
 }
 .sp-flip {
@@ -557,7 +621,7 @@ textarea:focus-visible {
 .sp-quiz fieldset {
   margin: 20px 0;
   padding: 12px;
-  border: 1px solid rgb(var(--color-line));
+  border: 1px solid rgb(var(--sp-ink, var(--color-line)) / 0.25);
 }
 .sp-quiz legend {
   padding: 0 4px;
@@ -569,7 +633,7 @@ textarea:focus-visible {
   width: 100%;
   text-align: left;
   min-height: 44px;
-  border: 1px solid rgb(var(--color-line));
+  border: 1px solid rgb(var(--sp-ink, var(--color-line)) / 0.25);
   padding: 8px;
   margin: 6px 0;
   font-size: 13px;

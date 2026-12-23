@@ -16,7 +16,7 @@
 import { ref, watch, useId } from "vue";
 import CloseIcon from "@/icons/custom/CloseIcon.vue";
 import Switch from "@/components/dashboard/shared/Switch.vue";
-import { HIGHLIGHT_COLORS } from "@/composables/useHighlights";
+import { DEFAULT_HIGHLIGHT_COLOR } from "@/composables/useHighlights";
 import { useTrendingSharing } from "@/composables/useTrendingSharing";
 import HighlightColorPicker from "@/components/chapter/highlight-toolbar/HighlightColorPicker.vue";
 import HighlightActionBar from "@/components/chapter/highlight-toolbar/HighlightActionBar.vue";
@@ -173,7 +173,7 @@ function onHighlight(color) {
 // OPENBRAIN-103).
 function onNote() {
   emit("highlight", {
-    color: HIGHLIGHT_COLORS[0].value,
+    color: DEFAULT_HIGHLIGHT_COLOR,
     isPublic: false,
     withNote: true,
   });

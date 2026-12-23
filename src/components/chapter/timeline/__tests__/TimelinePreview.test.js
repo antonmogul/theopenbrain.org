@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
+import { HIGHLIGHT_HEX } from "@/composables/useHighlights";
 import TimelinePreview, {
   displayTitle,
   readers,
@@ -83,9 +84,13 @@ describe("TimelinePreview", () => {
     const yours = wrapper.get('[data-testid="timeline-preview-yours"]');
     const quotes = yours.findAll(".tl-preview-quote");
     expect(quotes).toHaveLength(2);
-    expect(quotes[0].attributes("style")).toContain("--tl-hl: #93c5fd");
+    expect(quotes[0].attributes("style")).toContain(
+      `--tl-hl: ${HIGHLIGHT_HEX.blue}`
+    );
     // An unknown colour falls back to yellow.
-    expect(quotes[1].attributes("style")).toContain("--tl-hl: #fcd34d");
+    expect(quotes[1].attributes("style")).toContain(
+      `--tl-hl: ${HIGHLIGHT_HEX.yellow}`
+    );
     expect(yours.text()).toContain("+2 more");
 
     const trending = wrapper.get('[data-testid="timeline-preview-trending"]');

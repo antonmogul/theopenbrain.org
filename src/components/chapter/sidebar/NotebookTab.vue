@@ -1,20 +1,35 @@
 <script setup>
-import { ref, computed, inject, onMounted } from "vue";
+import { ref, computed, inject, nextTick, onMounted } from "vue";
+import { getActivePinia } from "pinia";
 import { HIGHLIGHT_COLORS, HIGHLIGHT_HEX } from "@/composables/useHighlights";
 import { useTrendingHighlights } from "@/composables/useTrendingHighlights";
+import { useText } from "@/stores";
 import { jumpToId } from "@/helper/readerJump";
-import { dateTime as formatDate } from "@/utils/format";
 import {
-  EmptyState,
-  LoadingState,
-  Button,
-} from "@/components/dashboard/shared";
+  chapterNumberOf,
+  hashtagsIn,
+  placeLabel,
+} from "@/helper/notebookPlace";
+import { shortDate } from "@/utils/format";
+import { EmptyState, LoadingState } from "@/components/dashboard/shared";
 import NotebookLectureNotes from "./NotebookLectureNotes.vue";
+import StudyPanelIcon from "./StudyPanelIcon.vue";
+import "./studyPanel.css";
 
-defineProps({
+const props = defineProps({
   moduleId: {
     type: String,
     default: null,
+  },
+  // The chapter's number for the "1.1" meta; the reader's address says it
+  // when this is left out.
+  chapterNumber: { type: [String, Number], default: "" },
+  // "notebook" is highlights and notes; "trending" is the panel's third,
+  // quieter mode (the passages other readers keep).
+  mode: {
+    type: String,
+    default: "notebook",
+    validator: (v) => ["notebook", "trending"].includes(v),
   },
 });
 
@@ -34,6 +49,21 @@ const createNote = notesCtx?.createNote;
 const updateNote = notesCtx?.updateNote;
 const deleteNote = notesCtx?.deleteNote;
 
+// The chapter the reader holds, to say where a highlight sits ("1.1").
+const textStore = getActivePinia() ? useText() : null;
+function placeOf(paragraphId) {
+  return placeLabel(
+    textStore?.text,
+    paragraphId,
+    props.chapterNumber || chapterNumberOf(window.location.pathname)
+  );
+}
+function metaOf(row, paragraphId) {
+  return [placeOf(paragraphId), shortDate(row.created_at)]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 // Trending highlights
 const {
   trending,
@@ -45,7 +75,27 @@ const {
 } = useTrendingHighlights({ limit: 10 });
 
 // Sub-navigation state
-const activeView = ref("highlights"); // "highlights" | "notes" | "trending"
+const activeView = ref("highlights"); // "highlights" | "notes"
+
+// Search: one field over the view that is showing.
+const searchOpen = ref(false);
+const query = ref("");
+const searchRef = ref(null);
+async function toggleSearch() {
+  searchOpen.value = !searchOpen.value;
+  if (searchOpen.value) {
+    await nextTick();
+    searchRef.value?.focus();
+  } else query.value = "";
+}
+const needle = computed(() => query.value.trim().toLowerCase());
+const matches = (...parts) =>
+  !needle.value ||
+  parts.some((p) =>
+    String(p || "")
+      .toLowerCase()
+      .includes(needle.value)
+  );
 
 // Color filter state — null means "show all"
 const selectedColor = ref(null);
@@ -53,6 +103,12 @@ const selectedColor = ref(null);
 function toggleColorFilter(color) {
   selectedColor.value = selectedColor.value === color ? null : color;
 }
+const swatchState = (value) =>
+  !selectedColor.value
+    ? "all"
+    : selectedColor.value === value
+      ? "selected"
+      : "dim";
 
 // Tag filter: tags are labels for grouping highlights, so the Notebook can
 // show one group at a time (OPENBRAIN-103). null means every tag.
@@ -64,18 +120,26 @@ function toggleTagFilter(tag) {
   selectedTag.value = selectedTag.value === tag ? null : tag;
 }
 
-// Filtered highlights based on the selected color and tag
+// Filtered highlights based on the selected color, tag and search
 const filteredHighlights = computed(() => {
   if (!highlights?.value) return [];
   return highlights.value.filter(
     (h) =>
       (!selectedColor.value || h.color === selectedColor.value) &&
-      (!selectedTag.value || (h.tags || []).includes(selectedTag.value))
+      (!selectedTag.value || (h.tags || []).includes(selectedTag.value)) &&
+      matches(h.selected_text, ...(h.tags || []))
   );
 });
+const filteredNotes = computed(() =>
+  (notes?.value || []).filter((n) =>
+    matches(n.content, n.highlight?.selected_text)
+  )
+);
+const noteCount = computed(
+  () => (notes?.value?.length || 0) + lectureCount.value
+);
 
-// Notes UI state (migrated from NotesSidebar)
-const isAddingNote = ref(false);
+// Notes UI state
 const newNoteContent = ref("");
 const editingNoteId = ref(null);
 const editNoteContent = ref("");
@@ -97,22 +161,15 @@ function getColorBorder(color) {
   return HIGHLIGHT_HEX[color] || HIGHLIGHT_HEX.yellow;
 }
 
-// === Notes handlers (migrated from NotesSidebar) ===
-function startNewNote() {
-  isAddingNote.value = true;
-  newNoteContent.value = "";
-}
+const quote = (text, max = 120) =>
+  text?.length > max ? `${text.slice(0, max).trimEnd()}…` : text || "";
 
-function cancelNewNote() {
-  isAddingNote.value = false;
-  newNoteContent.value = "";
-}
-
+// === Notes handlers ===
 async function saveNewNote() {
   if (!newNoteContent.value.trim() || !createNote) return;
   try {
     await createNote({ content: newNoteContent.value.trim() });
-    cancelNewNote();
+    newNoteContent.value = "";
   } catch (e) {
     console.error("NotebookTab: Error saving note:", e);
   }
@@ -156,60 +213,73 @@ async function executeDelete() {
     console.error("NotebookTab: Error deleting note:", e);
   }
 }
+
+const inTrending = computed(() => props.mode === "trending");
 </script>
 
 <template>
   <div class="notebook-tab">
-    <!-- Sub-navigation pills -->
-    <div class="sub-nav">
+    <!-- Sub-bar: segmented tabs with counts, and search -->
+    <div v-if="!inTrending" class="sub-bar">
+      <div class="segments" role="group" aria-label="Notebook">
+        <button
+          class="segment"
+          :class="{ active: activeView === 'highlights' }"
+          type="button"
+          :aria-pressed="activeView === 'highlights'"
+          @click="activeView = 'highlights'"
+        >
+          Highlights
+          <span class="count">{{ highlights?.length || 0 }}</span>
+        </button>
+        <button
+          class="segment"
+          :class="{ active: activeView === 'notes' }"
+          type="button"
+          :aria-pressed="activeView === 'notes'"
+          @click="activeView = 'notes'"
+        >
+          Notes
+          <span class="count">{{ noteCount }}</span>
+        </button>
+      </div>
       <button
-        class="pill"
-        :class="{ active: activeView === 'highlights' }"
-        @click="activeView = 'highlights'"
+        class="search-btn"
+        type="button"
+        :aria-expanded="searchOpen"
+        :aria-label="searchOpen ? 'Close search' : 'Search the notebook'"
+        @click="toggleSearch"
       >
-        Highlights
-        <span v-if="highlights?.length" class="badge">{{
-          highlights.length
-        }}</span>
+        <StudyPanelIcon name="search" />
       </button>
-      <button
-        class="pill"
-        :class="{ active: activeView === 'notes' }"
-        @click="activeView = 'notes'"
-      >
-        Notes
-        <span v-if="(notes?.length || 0) + lectureCount" class="badge">{{
-          (notes?.length || 0) + lectureCount
-        }}</span>
-      </button>
-      <button
-        class="pill"
-        :class="{ active: activeView === 'trending' }"
-        @click="activeView = 'trending'"
-      >
-        Trending
-      </button>
+    </div>
+    <div v-if="!inTrending && searchOpen" class="search-row">
+      <label class="sr-only" for="notebook-search">Search the notebook</label>
+      <input
+        id="notebook-search"
+        ref="searchRef"
+        v-model="query"
+        type="search"
+        placeholder="Search highlights and notes"
+        autocomplete="off"
+        @keydown.esc.stop="toggleSearch"
+      />
     </div>
 
     <!-- HIGHLIGHTS VIEW -->
-    <div v-if="activeView === 'highlights'" class="view-content">
-      <!-- Color filter dots -->
+    <div v-if="!inTrending && activeView === 'highlights'" class="view-content">
+      <!-- Colour filter: five dots; the chosen one keeps its colour, the rest fade -->
       <div v-if="highlights?.length" class="color-filter">
-        <button
-          class="color-dot-btn"
-          :class="{ active: !selectedColor }"
-          @click="selectedColor = null"
-          title="All colors"
-        >
-          <span class="dot-all">All</span>
-        </button>
         <button
           v-for="c in HIGHLIGHT_COLORS"
           :key="c.value"
+          type="button"
           class="color-dot-btn"
-          :class="{ active: selectedColor === c.value }"
-          @click="toggleColorFilter(c.value)"
+          :class="`is-${swatchState(c.value)}`"
+          :aria-pressed="selectedColor === c.value"
           :title="c.name"
+          :aria-label="`${c.name} highlights`"
+          @click="toggleColorFilter(c.value)"
         >
           <span
             class="color-dot"
@@ -218,7 +288,7 @@ async function executeDelete() {
         </button>
       </div>
 
-      <!-- Tag filter -->
+      <!-- Tag filter: quiet hashtags, only when there are tags -->
       <div v-if="allTags.length" class="tag-filter" aria-label="Filter by tag">
         <button
           v-for="tag in allTags"
@@ -241,167 +311,179 @@ async function executeDelete() {
       <EmptyState
         v-else-if="filteredHighlights.length === 0"
         title="No highlights match"
-        message="Try a different colour or tag"
+        message="Try a different colour, tag or search"
       />
-      <div v-else class="items-list">
-        <div
+      <ul v-else class="items-list">
+        <li
           v-for="h in filteredHighlights"
           :key="h.id"
           class="highlight-item"
+          role="button"
+          tabindex="0"
           @click="scrollToHighlightInText(h)"
+          @keydown.enter.self.prevent="scrollToHighlightInText(h)"
+          @keydown.space.self.prevent="scrollToHighlightInText(h)"
         >
-          <div
+          <span
             class="color-border"
             :style="{ backgroundColor: getColorBorder(h.color) }"
-          ></div>
+            aria-hidden="true"
+          ></span>
           <div class="item-body">
-            <p class="item-text">
-              "{{
-                h.selected_text?.length > 120
-                  ? h.selected_text.slice(0, 120) + "..."
-                  : h.selected_text
-              }}"
-            </p>
-            <div v-if="h.tags?.length" class="tag-list">
+            <p class="item-text">{{ quote(h.selected_text) }}</p>
+            <div class="item-meta">
+              <span class="item-date">{{ metaOf(h, h.paragraph_id) }}</span>
               <button
-                v-for="tag in h.tags"
+                v-for="tag in h.tags || []"
                 :key="tag"
                 type="button"
-                class="tag-chip"
+                class="hashtag"
                 :title="`Show highlights tagged ${tag}`"
                 @click.stop="toggleTagFilter(tag)"
               >
-                {{ tag }}
+                #{{ tag }}
               </button>
             </div>
-            <span class="item-date">{{ formatDate(h.created_at) }}</span>
           </div>
-        </div>
-      </div>
+        </li>
+      </ul>
     </div>
 
     <!-- NOTES VIEW -->
-    <div v-if="activeView === 'notes'" class="view-content">
-      <!-- Add note button -->
-      <div class="add-note-section">
-        <button @click="startNewNote" class="add-note-btn">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <line x1="12" y1="5" x2="12" y2="19"></line>
-            <line x1="5" y1="12" x2="19" y2="12"></line>
-          </svg>
-          Add Note
-        </button>
-      </div>
-
-      <!-- New note editor -->
-      <div v-if="isAddingNote" class="note-editor">
+    <div v-if="!inTrending && activeView === 'notes'" class="view-content">
+      <!-- Composer -->
+      <form class="composer" @submit.prevent="saveNewNote">
+        <label class="sr-only" for="notebook-new-note">Write a note</label>
         <textarea
+          id="notebook-new-note"
           v-model="newNoteContent"
           class="note-textarea"
-          placeholder="Write your note..."
-          rows="4"
-          autofocus
+          placeholder="Write a note. Add #tags to find it later."
+          rows="3"
         ></textarea>
-        <div class="editor-actions">
-          <Button variant="outline" size="sm" @click="cancelNewNote"
-            >Cancel</Button
-          >
-          <Button
-            variant="solid"
-            size="sm"
-            :disabled="!newNoteContent.trim()"
-            @click="saveNewNote"
-            >Save</Button
-          >
-        </div>
-      </div>
+        <button
+          type="button"
+          class="primary"
+          :disabled="!newNoteContent.trim()"
+          @click="saveNewNote"
+        >
+          Save note
+        </button>
+      </form>
 
       <!-- Notes list -->
-      <div v-if="notes && notes.length > 0" class="items-list">
-        <div v-for="note in notes" :key="note.id" class="note-card">
+      <ul v-if="filteredNotes.length > 0" class="items-list notes-list">
+        <li v-for="note in filteredNotes" :key="note.id" class="note-card">
           <!-- Delete confirmation -->
           <div v-if="deleteConfirmId === note.id" class="delete-confirm">
             <p>Delete this note?</p>
             <div class="confirm-actions">
-              <Button variant="outline" size="sm" @click="cancelDelete"
-                >Cancel</Button
-              >
-              <Button variant="danger" size="sm" @click="executeDelete"
-                >Delete</Button
-              >
+              <button type="button" class="ghost" @click="cancelDelete">
+                Cancel
+              </button>
+              <button type="button" class="primary" @click="executeDelete">
+                Delete
+              </button>
             </div>
           </div>
 
           <template v-else>
-            <!-- Linked highlight preview -->
-            <div v-if="note.highlight" class="highlight-preview">
-              <div
+            <!-- The passage the note is about -->
+            <p v-if="note.highlight" class="highlight-preview">
+              <span
                 class="color-border-sm"
                 :style="{
                   backgroundColor: getColorBorder(
                     note.highlight.color || 'yellow'
                   ),
                 }"
-              ></div>
-              <span class="preview-text"
-                >"{{ note.highlight.selected_text }}"</span
-              >
-            </div>
+                aria-hidden="true"
+              ></span>
+              <span class="preview-text">{{
+                quote(note.highlight.selected_text, 160)
+              }}</span>
+            </p>
 
             <!-- Edit mode -->
-            <div v-if="editingNoteId === note.id" class="note-editor inline">
+            <div v-if="editingNoteId === note.id" class="note-editor">
+              <label class="sr-only" :for="`note-edit-${note.id}`"
+                >Edit note</label
+              >
               <textarea
+                :id="`note-edit-${note.id}`"
                 v-model="editNoteContent"
                 class="note-textarea"
-                rows="4"
+                rows="3"
               ></textarea>
               <div class="editor-actions">
-                <Button variant="outline" size="sm" @click="cancelEditNote"
-                  >Cancel</Button
+                <button type="button" class="ghost" @click="cancelEditNote">
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  class="primary"
+                  :disabled="!editNoteContent.trim()"
+                  @click="saveEditNote"
                 >
-                <Button variant="solid" size="sm" @click="saveEditNote"
-                  >Save</Button
-                >
+                  Save
+                </button>
               </div>
             </div>
 
             <!-- View mode -->
             <template v-else>
               <p class="note-content">{{ note.content }}</p>
+              <p v-if="hashtagsIn(note.content).length" class="note-tags">
+                <button
+                  v-for="tag in hashtagsIn(note.content)"
+                  :key="tag"
+                  type="button"
+                  class="hashtag"
+                  @click="
+                    query = `#${tag}`;
+                    searchOpen = true;
+                  "
+                >
+                  #{{ tag }}
+                </button>
+              </p>
               <div class="note-footer">
-                <span class="item-date">{{ formatDate(note.created_at) }}</span>
+                <span class="item-date">{{
+                  metaOf(note, note.highlight?.paragraph_id)
+                }}</span>
                 <div class="note-actions">
-                  <button @click="startEditNote(note)" class="action-btn">
+                  <button
+                    type="button"
+                    class="action-btn"
+                    @click="startEditNote(note)"
+                  >
                     Edit
                   </button>
                   <button
+                    type="button"
+                    class="icon-btn"
+                    aria-label="Delete note"
                     @click="confirmDeleteNote(note.id)"
-                    class="action-btn danger"
                   >
-                    Delete
+                    <StudyPanelIcon name="trash" :size="14" />
                   </button>
                 </div>
               </div>
             </template>
           </template>
-        </div>
-      </div>
+        </li>
+      </ul>
 
       <!-- Empty state -->
       <EmptyState
-        v-if="!isAddingNote && (!notes || notes.length === 0) && !lectureCount"
+        v-if="!notes?.length && !lectureCount"
         title="No notes yet"
-        message='Select text and choose Note, or click "Add Note"'
+        message="Write one above, or select text in the chapter and choose Note"
+      />
+      <EmptyState
+        v-else-if="needle && !filteredNotes.length"
+        title="No notes match"
+        message="Try a different search"
       />
 
       <!-- The lecture-notes layer, a labelled set per lecture session. -->
@@ -412,7 +494,7 @@ async function executeDelete() {
     </div>
 
     <!-- TRENDING VIEW -->
-    <div v-if="activeView === 'trending'" class="view-content">
+    <div v-if="inTrending" class="view-content">
       <LoadingState v-if="trendingLoading" message="Loading trending…" />
 
       <EmptyState
@@ -421,30 +503,20 @@ async function executeDelete() {
         message="Be the first to highlight something!"
       />
 
-      <div v-else class="items-list">
-        <div
+      <ul v-else class="items-list">
+        <li
           v-for="item in trending"
           :key="item.id"
           class="trending-item"
+          role="button"
+          tabindex="0"
           @click="scrollToTrendingHighlight(item)"
+          @keydown.enter.self.prevent="scrollToTrendingHighlight(item)"
+          @keydown.space.self.prevent="scrollToTrendingHighlight(item)"
         >
-          <p class="item-text">"{{ truncateText(item.selected_text, 100) }}"</p>
+          <p class="item-text">{{ truncateText(item.selected_text, 100) }}</p>
           <div class="trending-meta">
             <span class="people-count">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                <circle cx="9" cy="7" r="4"></circle>
-              </svg>
               {{ item.highlight_count }}
               {{ item.highlight_count === 1 ? "person" : "people" }}
             </span>
@@ -452,66 +524,116 @@ async function executeDelete() {
               formatRelativeTime(item.last_highlighted_at)
             }}</span>
           </div>
-        </div>
-      </div>
+        </li>
+      </ul>
     </div>
   </div>
 </template>
 
 <style scoped>
-/* Notebook tab — matches prototype FloatingPanel notebook (tools.jsx):
-   text sub-tabs with teal count badge, color-filter row, borderless highlight
-   rows (3px color bar + italic-serif quote + mono date). Token-driven. */
+/* Notebook — Study panel v3 (Figma 3688:6138): a 42px sub-bar with segmented
+   tabs and search, a row of five colour dots, list rows of a dot, upright
+   15/22 text and a mono meta line. Values are the panel's own --sp-* tokens
+   (studyPanel.css), so light and night come from one set of rules. */
 .notebook-tab {
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-height: 0;
   font-family: var(--font-body);
+  color: rgb(var(--sp-ink));
 }
-
-/* Sub-navigation — text tabs, not pills */
-.sub-nav {
-  display: flex;
-  gap: 16px;
-  padding: 12px 18px 0;
-  border-bottom: 1px solid rgb(var(--color-line));
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
-
-.pill {
-  padding: 0 0 10px;
-  background: none;
-  border: none;
-  border-bottom: 2px solid transparent;
-  font-family: var(--font-mono);
-  font-size: var(--ui-size-11);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: rgb(var(--color-mute));
+button {
+  font: inherit;
+  color: inherit;
   cursor: pointer;
-  transition:
-    color 0.12s ease,
-    border-color 0.12s ease;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+li[role="button"]:focus-visible {
+  outline: 2px solid rgb(var(--sp-ink));
+  outline-offset: 2px;
+}
+
+/* Sub-bar: 42px, tabs 32px high, 1px border */
+.sub-bar {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
+  height: 42px;
+  padding: 0 18px;
+  flex: none;
 }
-
-.pill:hover {
-  color: rgb(var(--color-ink));
+.segments {
+  display: flex;
+  height: 32px;
+  border: 1px solid rgb(var(--sp-ink));
 }
-
-.pill.active {
-  color: rgb(var(--color-ink));
-  border-bottom-color: rgb(var(--color-ink));
-}
-
-.badge {
+.segment {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 82px;
+  padding: 0 10px;
+  background: transparent;
+  border: 0;
   font-family: var(--font-mono);
-  font-size: 0.5625rem;
-  background: rgb(var(--color-complete));
-  color: #0a3d33;
-  padding: 1px 6px;
-  border-radius: var(--radius-control);
+  font-size: var(--ui-size-12);
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0.04em; /* 0.48px at 12px */
+  text-transform: uppercase;
+}
+.segment + .segment {
+  border-left: 1px solid rgb(var(--sp-ink));
+}
+.segment.active {
+  background: rgb(var(--sp-select));
+  color: rgb(var(--sp-select-ink));
+}
+.count {
+  font-weight: 400;
+}
+.search-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  background: transparent;
+  border: 0;
+}
+.search-row {
+  padding: 0 18px 8px;
+}
+.search-row input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid rgb(var(--sp-ink));
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--ui-size-13);
+}
+.search-row input::placeholder,
+.note-textarea::placeholder {
+  color: rgb(var(--sp-quiet));
 }
 
 /* View content */
@@ -519,333 +641,278 @@ async function executeDelete() {
   flex: 1;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 8px 18px;
+  padding: 0 18px 12px;
 }
-
 .items-list {
   display: flex;
   flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-/* Color filter */
+/* Colour filter: 14px dots on a 32px pitch; the chosen one 21px with a ring */
 .color-filter {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 0 -18px 0;
-  padding: 12px 18px;
-  border-bottom: 1px solid rgb(var(--color-line));
+  height: 44px;
+  margin-left: -9px; /* the first 32px cell holds a dot at x = 18 */
 }
-
 .color-dot-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
-  border: 1.5px solid transparent;
-  background: none;
-  border-radius: 50%;
-  cursor: pointer;
-  transition: border-color 0.12s ease;
+  width: 32px;
+  height: 32px;
   padding: 0;
+  background: none;
+  border: 0;
 }
-
-.color-dot-btn:hover {
-  border-color: rgb(var(--color-line));
-}
-
-.color-dot-btn.active {
-  border-color: rgb(var(--color-ink));
-}
-
-.dot-all {
-  font-family: var(--font-mono);
-  font-size: var(--ui-size-10);
-  color: rgb(var(--color-mute));
-}
-
-.color-dot-btn.active .dot-all {
-  color: rgb(var(--color-ink));
-}
-
 .color-dot {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
+  transition:
+    width 0.12s ease,
+    height 0.12s ease,
+    opacity 0.12s ease;
+}
+.color-dot-btn.is-dim .color-dot {
+  opacity: 0.35;
+}
+.color-dot-btn.is-selected .color-dot {
+  width: 21px;
+  height: 21px;
+  box-shadow: 0 0 0 1.5px rgb(var(--sp-ink));
 }
 
-/* Tag chips */
-.tag-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin: 0 0 6px;
-}
-
+/* Quiet hashtags */
 .tag-filter {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.375rem;
-  margin: 0.75rem 0;
-}
-.tag-chip--filter {
-  padding: 3px 8px;
-  font-size: var(--ui-size-10);
-}
-.tag-chip.active {
-  background: rgb(var(--color-accent));
-  color: rgb(var(--color-paper));
+  gap: 4px 12px;
+  margin: 0 0 8px;
 }
 .tag-chip {
-  display: inline-block;
+  padding: 4px 0;
+  background: none;
   border: 0;
-  cursor: pointer;
-  padding: 1px 8px;
-  background: rgb(var(--color-accent) / 0.12);
-  color: rgb(var(--color-accent));
-  border-radius: var(--radius-control);
   font-family: var(--font-mono);
-  font-size: 0.5625rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-size: var(--ui-size-12);
+  color: rgb(var(--sp-meta));
+}
+.tag-chip::before {
+  content: "#";
+}
+.tag-chip.active {
+  color: rgb(var(--sp-ink));
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.hashtag {
+  padding: 0;
+  background: none;
+  border: 0;
+  font-family: var(--font-mono);
+  font-size: var(--ui-size-12);
+  color: rgb(var(--sp-meta));
+}
+.hashtag:hover {
+  color: rgb(var(--sp-ink));
+  text-decoration: underline;
 }
 
-/* Highlight rows — borderless, hairline-separated, color bar + serif quote */
+/* Highlight rows: an 8px dot at x = 18, text at x = 38 (a 12px gap) */
 .highlight-item {
   display: flex;
   gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid rgb(var(--color-line));
+  padding: 12px 0 14px;
   cursor: pointer;
-  transition: padding-left 0.12s ease;
 }
-
-.highlight-item:hover {
-  padding-left: 4px;
-}
-
 .color-border {
-  width: 3px;
-  border-radius: var(--radius-control);
-  flex-shrink: 0;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 7px; /* centred on the first 22px line */
+  border-radius: 4px;
 }
-
-.color-border-sm {
-  width: 3px;
-  height: 100%;
-  min-height: 16px;
-  border-radius: var(--radius-control);
-  flex-shrink: 0;
-}
-
 .item-body {
   flex: 1;
   min-width: 0;
 }
-
 .item-text {
-  font-size: var(--ui-size-13);
-  color: rgb(var(--color-ink));
-  line-height: 1.5;
-  margin: 0 0 6px 0;
-  font-style: italic;
+  margin: 0;
+  font-size: var(--ui-size-15);
+  line-height: 22px;
+  color: rgb(var(--sp-ink));
+  overflow-wrap: anywhere;
 }
-
+.item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin-top: 6px;
+}
 .item-date {
   font-family: var(--font-mono);
-  font-size: 0.5625rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: rgb(var(--color-mute));
-}
-
-/* Notes */
-.add-note-section {
-  margin: 8px 0 12px;
-}
-
-.add-note-btn {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 10px;
-  background: rgb(var(--color-ink));
-  color: rgb(var(--color-paper));
-  border: none;
-  border-radius: var(--radius-control);
-  font-family: var(--font-mono);
   font-size: var(--ui-size-11);
+  line-height: 14px;
+  letter-spacing: 0.02em; /* 0.22px at 11px */
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  cursor: pointer;
-  transition: background 0.12s ease;
+  color: rgb(var(--sp-meta));
 }
 
-.add-note-btn:hover {
-  background: rgb(var(--color-ink) / 0.85);
+/* Notes: composer */
+.composer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 4px 0 14px;
 }
-
-.note-editor {
-  border: 1px solid rgb(var(--color-line));
-  border-radius: var(--radius-control);
-  padding: 12px;
-  margin-bottom: 12px;
-}
-
-.note-editor.inline {
-  border: none;
-  padding: 0;
-  margin-top: 8px;
-}
-
 .note-textarea {
   width: 100%;
-  padding: 10px;
-  border: 1px solid rgb(var(--color-line));
-  border-radius: var(--radius-control);
+  min-height: 72px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 0;
+  background: rgb(var(--sp-field));
+  color: rgb(var(--sp-ink));
   font-family: var(--font-body);
-  font-size: var(--ui-size-14);
+  font-size: var(--ui-size-13);
+  line-height: 1.45;
   resize: none;
-  transition: border-color 0.12s ease;
+}
+.primary,
+.ghost {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid rgb(var(--sp-ink));
+  border-radius: 0;
+  font-family: var(--font-mono);
+  font-size: var(--ui-size-12);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.primary {
+  background: rgb(var(--sp-select));
+  color: rgb(var(--sp-select-ink));
+}
+.ghost {
+  background: transparent;
 }
 
-.note-textarea:focus {
-  outline: none;
-  border-color: rgb(var(--color-ink));
-}
-
-.editor-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-  margin-top: 8px;
-}
-
+/* Note cards: the passage, the note, hashtags, then the meta line */
 .note-card {
-  padding: 14px 0;
-  border-bottom: 1px solid rgb(var(--color-line));
+  padding: 4px 0 18px;
 }
-
 .highlight-preview {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 6px 8px;
-  background: rgb(var(--color-bg));
-  border-radius: var(--radius-control);
-  margin-bottom: 8px;
-  font-size: var(--ui-size-13);
-  color: rgb(var(--color-mute));
-  font-style: italic;
+  gap: 10px;
+  margin: 0 0 8px;
+  font-size: var(--ui-size-12);
+  line-height: 15.6px;
+  color: rgb(var(--sp-meta));
 }
-
-.preview-text {
-  line-height: 1.4;
+.color-border-sm {
+  flex: none;
+  width: 3px;
+  align-self: stretch;
 }
-
 .note-content {
-  font-size: var(--ui-size-14);
-  color: rgb(var(--color-ink));
-  line-height: 1.55;
   margin: 0;
+  font-size: var(--ui-size-15);
+  line-height: 22px;
+  color: rgb(var(--sp-ink));
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
-
+.note-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  margin: 4px 0 0;
+}
 .note-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 8px;
-}
-
-.note-actions {
-  display: flex;
-  gap: 6px;
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-
-.note-card:hover .note-actions {
-  opacity: 1;
-}
-
-.action-btn {
-  background: none;
-  border: none;
-  font-family: var(--font-mono);
-  font-size: 0.5625rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: rgb(var(--color-mute));
-  cursor: pointer;
-  padding: 3px 6px;
-  border-radius: var(--radius-control);
-  transition: color 0.12s ease;
-}
-
-.action-btn:hover {
-  color: rgb(var(--color-ink));
-}
-.action-btn.danger:hover {
-  color: rgb(var(--color-accent));
-}
-
-.delete-confirm {
-  text-align: center;
-  padding: 6px;
-}
-
-.delete-confirm p {
-  margin: 0 0 8px 0;
-  font-size: var(--ui-size-13);
-  color: rgb(var(--color-ink));
-}
-
-.confirm-actions {
-  display: flex;
-  justify-content: center;
-  gap: 6px;
-}
-
-/* Trending rows — same austere treatment, no yellow card */
-.trending-item {
-  padding: 12px 0;
-  border-bottom: 1px solid rgb(var(--color-line));
-  cursor: pointer;
-  transition: padding-left 0.12s ease;
-}
-
-.trending-item:hover {
-  padding-left: 4px;
-}
-
-.trending-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-family: var(--font-mono);
-  font-size: 0.5625rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: rgb(var(--color-mute));
   margin-top: 6px;
 }
-
-.people-count {
+.note-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
-  color: rgb(var(--color-accent));
+  gap: 8px;
+}
+.action-btn {
+  padding: 4px 2px;
+  background: none;
+  border: 0;
+  font-family: var(--font-mono);
+  font-size: var(--ui-size-11);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: rgb(var(--sp-meta));
+}
+.action-btn:hover {
+  color: rgb(var(--sp-ink));
+}
+.icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background: none;
+  border: 0;
+  color: rgb(var(--sp-ink));
+}
+.note-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.editor-actions,
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.delete-confirm {
+  padding: 6px 0;
+}
+.delete-confirm p {
+  margin: 0 0 8px;
+  font-size: var(--ui-size-13);
 }
 
-.people-count svg {
-  opacity: 0.8;
+/* Trending: the same rows, no dot */
+.trending-item {
+  padding: 12px 0 14px;
+  cursor: pointer;
+}
+.trending-meta {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: var(--ui-size-11);
+  line-height: 14px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: rgb(var(--sp-meta));
 }
 
-.time-ago {
-  color: rgb(var(--color-mute));
+@media (pointer: coarse) {
+  .segment,
+  .search-btn,
+  .icon-btn,
+  .action-btn,
+  .hashtag,
+  .tag-chip {
+    min-height: 32px;
+  }
 }
 </style>

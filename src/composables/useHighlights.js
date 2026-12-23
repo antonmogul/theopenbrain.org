@@ -3,50 +3,79 @@ import { useAuth } from "./useAuth";
 import { authedRequest as supabaseRest } from "@/services/api/client";
 import { useCrudResource } from "./useCrudResource";
 
-// Available highlight colors. `hex` is the Tailwind -300 border/dot shade —
-// the single source for JS color lookups (e.g. NotebookTab border dots).
+// The highlight palette, the board's five (Study panel v3, Figma 3688:6138),
+// in the board's order. `value` is what a highlight row stores
+// (`highlights.color`); those keys never change, so no saved highlight needs a
+// migration. Only the looks moved: the old "purple" is now Violet #9386d6
+// (first), and every other key keeps its hue (yellow, blue, pink, green).
+// `hex` is the single source for every swatch: the panel's dots, the
+// timeline's highlight lane, the toolbar and the marks in the text (whose
+// fills `HIGHLIGHT_FILL` derives from it). `class`/`bgClass` are legacy
+// Tailwind names, not used to paint anything.
 export const HIGHLIGHT_COLORS = [
+  {
+    value: "purple",
+    name: "Violet",
+    class: "bg-purple-200",
+    bgClass: "bg-purple-300",
+    hex: "#9386d6",
+  },
   {
     value: "yellow",
     name: "Yellow",
     class: "bg-yellow-200",
     bgClass: "bg-yellow-300",
-    hex: "#fcd34d",
-  },
-  {
-    value: "green",
-    name: "Green",
-    class: "bg-green-200",
-    bgClass: "bg-green-300",
-    hex: "#86efac",
+    hex: "#e4d460",
   },
   {
     value: "blue",
     name: "Blue",
     class: "bg-blue-200",
     bgClass: "bg-blue-300",
-    hex: "#93c5fd",
+    hex: "#6e9ad9",
   },
   {
     value: "pink",
     name: "Pink",
     class: "bg-pink-200",
     bgClass: "bg-pink-300",
-    hex: "#f9a8d4",
+    hex: "#e590c6",
   },
   {
-    value: "purple",
-    name: "Purple",
-    class: "bg-purple-200",
-    bgClass: "bg-purple-300",
-    hex: "#c4b5fd",
+    value: "green",
+    name: "Green",
+    class: "bg-green-200",
+    bgClass: "bg-green-300",
+    hex: "#85ba7a",
   },
 ];
 
-// Map of highlight color value -> border/dot hex (the -300 shade).
+// A new highlight starts yellow, as it did when yellow led the list.
+export const DEFAULT_HIGHLIGHT_COLOR = "yellow";
+
+// Map of highlight color value -> swatch hex.
 export const HIGHLIGHT_HEX = Object.fromEntries(
   HIGHLIGHT_COLORS.map((c) => [c.value, c.hex])
 );
+
+// `hex` mixed toward white by `amount` (0 = white, 1 = the colour), as #rrggbb.
+export function mixWithWhite(hex, amount) {
+  const channel = (i) => {
+    const c = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+    return Math.round(255 + (c - 255) * amount)
+      .toString(16)
+      .padStart(2, "0");
+  };
+  return `#${channel(0)}${channel(1)}${channel(2)}`;
+}
+
+// What the marks in the chapter text paint: the swatch softened so the ink on
+// it stays far above AA (highlightPalette.test.js holds it), and the full
+// swatch under the pointer.
+export const HIGHLIGHT_FILL = Object.fromEntries(
+  HIGHLIGHT_COLORS.map((c) => [c.value, mixWithWhite(c.hex, 0.6)])
+);
+export const HIGHLIGHT_FILL_HOVER = HIGHLIGHT_HEX;
 
 export function useHighlights(options = {}) {
   const { paragraphId = null } = options;
