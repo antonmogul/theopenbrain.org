@@ -55,6 +55,18 @@ const label = computed(() => railFigureLabel(props.record));
   --heading-ink: var(--color-ink);
   --heading-accent: var(--figure-label-paper);
 }
+/* In the pane the row is the caption bar (OPENBRAIN-212; Figma 3768:20963):
+   52px, the pane's ground at 90%, the label from the padding's edge (a
+   figure of this kind has no expand icon to leave room for). On paper, the
+   Retina's line-art figures, the ground and the ink are the page's, so the
+   label's deep step and the title read at AA, as before. */
+.figure-pane--dark .figure-heading,
+.figure-pane--paper .figure-heading {
+  align-items: center;
+  min-height: var(--figure-bar-h, 52px);
+  padding: 1.1875rem 0.875rem;
+  background: var(--figure-bar-ground, rgb(var(--color-bg)));
+}
 .figure-heading__label {
   color: var(--heading-accent);
   font-size: var(--figure-bar-size);

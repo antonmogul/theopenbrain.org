@@ -107,7 +107,7 @@ describe("figure shell dialog", () => {
     );
   });
 
-  it("gives focus to the grid's control when the dialog left the pane on its grid", async () => {
+  it("gives focus to the current tile when the dialog left the pane on its grid (the pane's grid has no controls row, OPENBRAIN-212)", async () => {
     await openShell();
     document.querySelector(".demo-body .figimg-all").click();
     await flushPromises();
@@ -121,8 +121,9 @@ describe("figure shell dialog", () => {
     );
     await flushPromises();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(wrapper.find(".fig-shell .figimg-all").exists()).toBe(false);
     expect(document.activeElement).toBe(
-      wrapper.get(".fig-shell .figimg-all").element
+      wrapper.get(".fig-shell .figimg-tile.is-current").element
     );
   });
 

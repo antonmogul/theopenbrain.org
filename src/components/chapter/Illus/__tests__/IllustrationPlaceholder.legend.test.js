@@ -115,6 +115,18 @@ describe("figure shell: the legend folded in the pane", () => {
     expect(legend().classes()).not.toContain("is-open");
   });
 
+  it("names the control for assistive technology and turns its chevron over on a look (OPENBRAIN-212)", async () => {
+    mountShell(SINGLE);
+    // The word is in the document (the control's name), drawn only in the
+    // text column; in the pane the bar shows a chevron.
+    expect(button().find(".fig-legend-word").text()).toBe("Legend");
+    expect(button().classes()).not.toContain("is-lit");
+    await button().trigger("focus");
+    expect(button().classes()).toContain("is-lit");
+    await button().trigger("blur");
+    expect(button().classes()).not.toContain("is-lit");
+  });
+
   it("floats it for a look on keyboard focus, and folds it on blur", async () => {
     mountShell(SINGLE);
     await button().trigger("focus");

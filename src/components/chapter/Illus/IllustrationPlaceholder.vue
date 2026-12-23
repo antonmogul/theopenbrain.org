@@ -272,7 +272,7 @@ async function closeFullscreen() {
   await nextTick();
   if (opener.isConnected) return;
   shellElement.value
-    ?.querySelector(".figimg-zoom, .figimg-all")
+    ?.querySelector(".figimg-zoom, .figimg-all, .figimg-tile.is-current")
     ?.focus({ preventScroll: true });
 }
 </script>
@@ -285,6 +285,7 @@ async function closeFullscreen() {
       :class="{
         'fig-shell--inline': inline,
         'fig-shell--boxed': inline && inBreakoutBox,
+        'fig-shell--fill': !!fill,
         'fig-shell--leborgne': animation.id === 'animationFoundationsFig9',
       }"
     >
@@ -331,6 +332,7 @@ async function closeFullscreen() {
           <button
             type="button"
             class="fig-legend-btn"
+            :class="{ 'is-lit': legendOpen }"
             :aria-expanded="legendPinned ? 'true' : 'false'"
             :aria-controls="legendId"
             :title="legendPinned ? 'Hide the legend' : 'Show the legend'"
@@ -339,7 +341,7 @@ async function closeFullscreen() {
             @focus="onLegendFocus"
             @blur="legendPeek = false"
           >
-            <span>Legend</span>
+            <span class="fig-legend-word">Legend</span>
             <svg
               class="fig-legend-caret"
               width="10"
@@ -406,6 +408,7 @@ async function closeFullscreen() {
           :wash="!inline && !sectionWash && wantsTintFade(animation)"
           :fill="fill"
           :paper-blend="animation.paperBlend === true"
+          :grid-controls="inline"
           zoomable
           @zoom="openDialog"
           :data-section-zoom="veiled ? '' : undefined"
@@ -1151,14 +1154,6 @@ async function closeFullscreen() {
   .fig-legend--folds.is-open {
   padding-left: 4.5rem;
 }
-:root[data-theme="dark"]
-  :is(.figure-pane--dark, .figure-pane--paper)
-  .fig-legend--folds.is-open {
-  background: rgb(var(--color-bg) / 0.94);
-}
-.figure-pane--paper .fig-legend--folds.is-open {
-  background: rgb(var(--color-bg) / 0.94);
-}
 /* The "artwork pending" state in the pane's ink. */
 :is(.figure-pane--dark, .figure-pane--paper) .fig-title {
   color: rgb(var(--figure-pane-ink));
@@ -1170,6 +1165,103 @@ async function closeFullscreen() {
 }
 :is(.figure-pane--dark, .figure-pane--paper) .fig-glyph {
   color: rgb(var(--figure-pane-ink) / 0.3);
+}
+
+/*
+ * The caption bar in the pane (OPENBRAIN-212; Maura, Figma 3768:20963 and
+ * 3925:33007): one 52px bar at the foot of the figure, the pane's ground at
+ * 90% (--figure-bar-ground, index.css: #272727 on the dark pane, the page
+ * on paper, so the label's step and the ink read at AA on either), the
+ * label, the title and, at the right, only a chevron: the word "Legend" is
+ * the control's accessible name, no longer drawn.
+ * - Artwork that is contained (diagrams, line art, widgets, any picture
+ *   that is not `fill`) ends above the bar, so nothing is covered at rest.
+ *   A `fill` picture (a cover-cropped photograph) runs to the pane's foot
+ *   and the bar lies over it, as drawn.
+ * - A look (hover on the heading, focus on the control) floats the legend
+ *   over the foot of the artwork on a 120px gradient that ends in the bar's
+ *   colour; the chevron turns over. A click keeps it under the title, as
+ *   before (useFigureLegend).
+ */
+:is(.figure-pane--dark, .figure-pane--paper) .fig-shell {
+  position: relative;
+}
+:is(.figure-pane--dark, .figure-pane--paper) .fig-toolbar--pane {
+  align-items: center;
+  min-height: var(--figure-bar-h, 52px);
+  padding: 1.1875rem 0.875rem;
+  background: var(--figure-bar-ground, transparent);
+}
+:is(.figure-pane--dark, .figure-pane--paper)
+  .fig-shell--fill
+  .fig-toolbar--pane {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+:is(.figure-pane--dark, .figure-pane--paper) .fig-toolbar--pane .fig-fs-btn {
+  align-self: center;
+}
+:is(.figure-pane--dark, .figure-pane--paper)
+  .fig-toolbar--pane
+  .fig-legend-btn {
+  align-self: center;
+  justify-content: center;
+  min-width: 28px;
+  margin: -8px -0.5rem -8px 0;
+}
+:is(.figure-pane--dark, .figure-pane--paper)
+  .fig-toolbar--pane
+  .fig-legend-word {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* The chevron is 8 x 4 in the design: the 10px glyph's path is 6 x 3. */
+:is(.figure-pane--dark, .figure-pane--paper)
+  .fig-toolbar--pane
+  .fig-legend-caret {
+  width: 13px;
+  height: 13px;
+}
+:is(.figure-pane--dark, .figure-pane--paper)
+  .fig-toolbar--pane
+  .fig-legend-btn.is-lit {
+  color: rgb(var(--figure-pane-ink));
+}
+:is(.figure-pane--dark, .figure-pane--paper)
+  .fig-toolbar--pane
+  .fig-legend-btn.is-lit
+  .fig-legend-caret {
+  transform: rotate(180deg);
+}
+:is(.figure-pane--dark, .figure-pane--paper)
+  .fig-toolbar--pane
+  .fig-legend--folds.is-open {
+  display: flex;
+  align-items: flex-end;
+  box-sizing: border-box;
+  min-height: 7.5rem;
+  padding: 2.5rem 0.875rem 1.1875rem 5.875rem;
+  border: 0;
+  background: linear-gradient(
+    to bottom,
+    rgb(var(--figure-bar-rgb) / 0),
+    rgb(var(--figure-bar-rgb) / 0.72) 45%,
+    rgb(var(--figure-bar-rgb) / 0.9)
+  );
+  backdrop-filter: none;
+}
+:is(.figure-pane--dark, .figure-pane--paper)
+  .fig-toolbar--pane.fig-toolbar--plain
+  .fig-legend--folds.is-open {
+  padding-left: 4.5rem;
 }
 
 /* Fill the shared full-viewport dialog's body. */

@@ -52,6 +52,17 @@ describe("a figure that fills the pane", () => {
     expect(wrapper.get(".fig-toolbar .fig-label").text()).toBe("FIG 06");
   });
 
+  it("lays the caption bar over a filled picture, and under any other", () => {
+    mountShell(FILLED);
+    expect(wrapper.get(".fig-shell").classes()).toContain("fig-shell--fill");
+    wrapper.unmount();
+    mountShell(PLATO);
+    // Contained artwork ends above the bar: it stays in the flow.
+    expect(wrapper.get(".fig-shell").classes()).not.toContain(
+      "fig-shell--fill"
+    );
+  });
+
   it("leaves a figure without the flag as it was", () => {
     mountShell(PLATO);
     expect(wrapper.get(".fig-area").classes()).not.toContain("fig-area--fill");
