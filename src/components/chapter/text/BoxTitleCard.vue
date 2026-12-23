@@ -22,8 +22,12 @@ import { publicAsset } from "@/helper/publicAsset.mjs";
  * - "simple" (the phone's swipe track): the same still block with the
  *   picture, the title and Skip only, at most most of one screen (svh:
  *   a block in the flow never follows the address bar, OPENBRAIN-185).
- * - "landing" (Retina phones): the first page inside the swipe track,
- *   with Explore more and Skip; a supplied loop plays unless motion is off.
+ * - "landing" (every box on a phone, OPENBRAIN-210; Maura's mobile board
+ *   Figma 3889:29894): the cover, the first page inside the swipe track: the
+ *   box's picture across the whole screen under a 25% overlay, the title
+ *   bottom left, three lines of the box's opening and two pills, Skip and
+ *   Explore. A supplied loop plays unless motion is off. With no picture it
+ *   is the box's own ground with the same words.
  *
  * A still card is the only place its title and picture are shown: the box
  * under it hides its own heading and leaves the picture off its track
@@ -45,8 +49,8 @@ const props = defineProps({
   title: { type: String, required: true },
   /** The first sentence or two of the box's text. */
   excerpt: { type: String, default: "" },
-  /** { src, alt }: the box's lead picture. */
-  picture: { type: Object, required: true },
+  /** { src, alt }: the box's lead picture. A landing cover may have none. */
+  picture: { type: Object, default: null },
   layers: { type: Array, default: () => [] },
   /** "pinned" | "static" | "simple" | "landing". */
   variant: { type: String, default: "static" },
@@ -58,6 +62,9 @@ const props = defineProps({
   expandable: { type: Boolean, default: false },
   darken: { type: Boolean, default: true },
   phoneHint: { type: String, default: "" },
+  /** A landing cover's words come in (a short rise) once it has been on
+   *  screen; without it they are simply there. */
+  rise: { type: Boolean, default: true },
 });
 defineEmits(["more", "skip", "expand"]);
 
@@ -116,7 +123,11 @@ defineExpose({ drive });
   <div
     ref="root"
     class="tc"
-    :class="[`tc--${variant}`, { 'tc--clear': !darken }]"
+    :class="[
+      `tc--${variant}`,
+      { 'tc--clear': !darken, 'tc--bare': !picture && !layers.length },
+      { 'tc--rise': rise },
+    ]"
     data-box-title-card
     :data-card-variant="variant"
     :data-card-state="variant === 'pinned' ? state : undefined"
@@ -125,7 +136,7 @@ defineExpose({ drive });
     <div ref="pictureEl" class="tc-picture">
       <video
         v-if="
-          picture.video &&
+          picture?.video &&
           (variant === 'pinned' || variant === 'landing') &&
           !reduced &&
           !paused &&
@@ -143,7 +154,7 @@ defineExpose({ drive });
         webkit-playsinline
       />
       <img
-        v-else-if="picture.src && (variant !== 'pinned' || !layers.length)"
+        v-else-if="picture?.src && (variant !== 'pinned' || !layers.length)"
         class="tc-img"
         :src="publicAsset(picture.src)"
         :alt="picture.alt || ''"
@@ -152,20 +163,23 @@ defineExpose({ drive });
         decoding="async"
         draggable="false"
       />
-      <template v-else>
+      <template v-else-if="layers.length">
         <img
           v-for="(layer, i) in layers"
           :key="layer.src + i"
           class="tc-img tc-layer"
           :src="publicAsset(layer.src)"
-          :alt="i === 0 ? picture.alt : ''"
+          :alt="i === 0 ? picture?.alt : ''"
           :data-card-layer="variant === 'pinned' ? i : undefined"
           :data-card-composite="variant !== 'pinned' ? i : undefined"
-          :style="{ objectPosition: picture.position }"
+          :style="{ objectPosition: picture?.position }"
           decoding="async"
           draggable="false"
         />
       </template>
+      <!-- A cover with no picture is still the flat card (data-card-flat is
+           the contract the browser lanes and box-card-browser read). -->
+      <span v-else data-card-flat aria-hidden="true"></span>
       <span v-if="darken" class="tc-scrim" aria-hidden="true"
         ><span class="tc-scrim-in"></span
       ></span>
@@ -177,7 +191,9 @@ defineExpose({ drive });
       <div class="tc-copy-in">
         <button
           v-if="
-            picture.video && ['pinned', 'landing'].includes(variant) && !reduced
+            picture?.video &&
+            ['pinned', 'landing'].includes(variant) &&
+            !reduced
           "
           type="button"
           class="tc-more"
@@ -187,7 +203,7 @@ defineExpose({ drive });
         </button>
         <p class="tc-title" aria-hidden="true">{{ title }}</p>
         <p
-          v-if="excerpt && !['simple', 'landing'].includes(variant)"
+          v-if="excerpt && variant !== 'simple'"
           class="tc-excerpt"
           aria-hidden="true"
         >
@@ -245,15 +261,62 @@ defineExpose({ drive });
           </button>
         </div>
         <button
-          v-else-if="variant !== 'simple'"
+          v-else-if="!['simple', 'landing'].includes(variant)"
           class="tc-more"
           type="button"
           data-card-more
           @click="$emit('more')"
         >
-          {{ variant === "landing" ? "Explore more →" : "more"
-          }}<span class="sr-only">: read {{ title }}</span>
+          more<span class="sr-only">: read {{ title }}</span>
         </button>
+        <!-- The cover's two pills (Figma 3889:29908): Skip jumps past the
+             box, Explore turns to its first page. Real buttons, 44px tall. -->
+        <div v-if="variant === 'landing'" class="tc-actions">
+          <button
+            type="button"
+            class="tc-pill tc-pill--skip"
+            data-card-skip
+            @click="$emit('skip')"
+          >
+            <span>Skip<span class="sr-only"> this box</span></span>
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M8 3v10M4 9l4 4 4-4" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="tc-pill tc-pill--explore"
+            data-card-more
+            @click="$emit('more')"
+          >
+            <span
+              >Explore<span class="sr-only">: read {{ title }}</span></span
+            >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 8h10M9 4l4 4-4 4" />
+            </svg>
+          </button>
+        </div>
       </div>
       <button
         v-if="expandable && variant !== 'pinned'"
@@ -278,7 +341,7 @@ defineExpose({ drive });
         </svg>
       </button>
       <Button
-        v-if="!pills"
+        v-if="!pills && variant !== 'landing'"
         class="tc-skip"
         type="button"
         data-card-skip
@@ -411,16 +474,137 @@ defineExpose({ drive });
   padding: 1rem;
   background: rgb(var(--color-dark-surface));
 }
+/* ── Landing: the cover of a box on a phone (OPENBRAIN-210) ───────────────
+   Figma 3889:29908 (390 x 844): the picture across the whole page under
+   #1c1c1c at 25%, and a deeper foot under the words (the state before the
+   intro, 3889:30149) so any picture carries white type. The title is Plex
+   Sans Medium 30/34.2, -0.3px, bottom left on a 20px margin; the intro is
+   15/22.5 at 86% white, three lines and an ellipsis; the pills sit 28px
+   above the foot. Phone-only: nothing here is a track rule. */
 .tc--landing {
   flex: none;
   width: 100cqw;
   height: 100%;
+  background: rgb(var(--color-dark-surface));
+}
+.tc--landing .tc-scrim-in {
+  background:
+    linear-gradient(
+      to bottom,
+      rgb(var(--color-dark-surface) / 0) 38%,
+      rgb(var(--color-dark-surface) / 0.7) 100%
+    ),
+    rgb(var(--color-dark-surface) / 0.25);
 }
 .tc--landing .tc-copy {
-  padding: 2rem 1.25rem 1.5rem;
+  align-items: stretch;
+  justify-content: flex-end;
+  padding: 0 20px calc(28px + env(safe-area-inset-bottom, 0px));
+  text-align: left;
+}
+.tc--landing .tc-copy-in {
+  align-items: flex-start;
+  gap: 16px;
+  max-width: none;
 }
 .tc--landing .tc-title {
-  font-size: clamp(1.5rem, 6vw, 2rem);
+  font-size: 1.875rem;
+  font-weight: 500;
+  line-height: 1.14; /* 34.2px */
+  letter-spacing: -0.3px;
+  hyphens: none;
+  text-wrap: pretty;
+}
+.tc--landing .tc-excerpt {
+  display: -webkit-box;
+  max-width: none;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  font-size: var(--ui-size-15);
+  line-height: 1.5; /* 22.5px */
+  color: rgb(255 255 255 / 0.86);
+  letter-spacing: 0;
+  hyphens: none;
+  text-wrap: auto;
+}
+/* No picture: the box's own ground and ink carry the same words. */
+.tc--landing.tc--bare {
+  background: var(--tc-bg);
+  color: var(--bx-ink, #fff);
+}
+.tc--landing.tc--bare .tc-scrim {
+  display: none;
+}
+.tc--landing.tc--bare .tc-excerpt {
+  color: var(--bx-ink-soft, rgb(255 255 255 / 0.86));
+}
+.tc-actions {
+  display: flex;
+  gap: 14px;
+  margin-top: 6px;
+}
+.tc-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 12px 22px;
+  border: 0;
+  border-radius: 999px;
+  font: 500 var(--ui-size-13) / 1.3 var(--font-mono);
+  letter-spacing: 1.3px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.tc-pill svg {
+  flex: none;
+}
+.tc-pill--skip {
+  background: #fff;
+  color: #131313;
+  box-shadow: inset 0 0 0 1px #131313;
+}
+.tc-pill--explore {
+  background: rgb(var(--color-chapter-ground, var(--color-chapter)));
+  color: rgb(var(--color-chapter-on, 255 255 255));
+}
+.tc-pill:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+/* The words come in once the cover has been on screen: a short rise, never
+   a loop, and not at all when motion is off (they are simply there). */
+.tc--landing:not(.tc--rise) .tc-excerpt,
+.tc--landing:not(.tc--rise) .tc-actions {
+  opacity: 0;
+  transform: translateY(12px);
+}
+.tc--landing .tc-excerpt,
+.tc--landing .tc-actions {
+  transition:
+    opacity 0.5s ease 0.15s,
+    transform 0.5s ease 0.15s;
+}
+.tc--landing .tc-actions {
+  transition-delay: 0.3s;
+}
+:root[data-reduce-motion="1"] .tc--landing .tc-excerpt,
+:root[data-reduce-motion="1"] .tc--landing .tc-actions {
+  opacity: 1 !important;
+  transform: none !important;
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-reduce-motion="0"]) .tc--landing .tc-excerpt,
+  :root:not([data-reduce-motion="0"]) .tc--landing .tc-actions {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none;
+  }
 }
 .tc-skip {
   --color-ink: 255 255 255;

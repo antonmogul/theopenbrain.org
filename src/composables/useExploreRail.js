@@ -49,6 +49,7 @@ import {
   clearRailColumns,
   fitRailColumns,
   fitRailFigures,
+  isRailRepeat,
   railActivePart,
   railMax,
   railNextStop,
@@ -437,7 +438,15 @@ export function useExploreRail({
     if (typeof MutationObserver === "function") {
       // Text edited, a highlight painted, a figure mounted. Not attributes:
       // fitRailColumns writes style.width.
-      mutationObserver = new MutationObserver(queueMeasure);
+      // The titles fitSwipeText copies onto a part's later pages are its
+      // own result: hearing them would measure again for ever.
+      mutationObserver = new MutationObserver((records) => {
+        const own = (r) =>
+          r.type === "childList" &&
+          [...r.addedNodes, ...r.removedNodes].every(isRailRepeat);
+        if (records.every(own)) return;
+        queueMeasure();
+      });
       // Our page-count updates add/remove snap markers beside the slot.
       // Observing those would refit again in response to our own result.
       mutationObserver.observe(scroller.firstElementChild || scroller, {

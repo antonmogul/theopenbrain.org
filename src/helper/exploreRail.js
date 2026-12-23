@@ -653,9 +653,16 @@ function columnsOf(el) {
   };
 }
 
-/* Half a pixel over, never under: the columns absorb it. */
-function widen(el, m) {
-  if (m.width > m.inner + 1) el.style.width = `${m.width + 0.5}px`;
+/* Half a pixel over, never under: the columns absorb it. On a swipe track
+   the half pixel is taken back from the block's right margin, so a part is
+   whole pages wide to the pixel and a page's ground never shows the edge of
+   the one before it (OPENBRAIN-210: pages are full screens now). */
+function widen(el, m, swipe = false) {
+  el.style.marginRight = "";
+  if (m.width > m.inner + 1) {
+    el.style.width = `${m.width + 0.5}px`;
+    if (swipe) el.style.marginRight = "-0.5px";
+  }
 }
 
 /* The pinned track. The text is balanced over its columns, which leaves
@@ -703,9 +710,11 @@ function fitTrackText(el) {
    and the track, which is what is left of one screen, keeps its height
    (OPENBRAIN-74; it used to grow by --rail-extra to take the page in). */
 function fitSwipeText(el) {
+  el.style.marginRight = "";
   el.style.width = "";
   el.style.height = "";
   el.style.removeProperty("--rp-extra");
+  clearTitleRepeats(el);
   let m = columnsOf(el);
   if (!m) return;
   const line = lineOf(m.style);
@@ -728,7 +737,38 @@ function fitSwipeText(el) {
     }
     el.style.removeProperty("--rp-extra");
   }
-  widen(el, m);
+  widen(el, m, true);
+  repeatTitle(el, columnsOf(el)?.columns || m.columns);
+}
+
+/* The part's title on every page its text runs on to (OPENBRAIN-210: "the
+   title repeated" on a continuation page, Figma 3889:29947). The text's
+   pages are columns of one block, so the first page's title is laid over
+   the block's top margin and one aria-hidden copy goes over each later
+   column's (RailPart's CSS places it by --rp-page). The copies are the
+   fitting's own: the rail's observers ignore them (isRailRepeat). */
+const REPEAT_ATTR = "data-rail-repeat";
+export const isRailRepeat = (node) =>
+  node?.nodeType === 1 && node.hasAttribute?.(REPEAT_ATTR);
+
+function clearTitleRepeats(el) {
+  for (const copy of [...el.children].filter(isRailRepeat)) copy.remove();
+}
+
+function repeatTitle(el, columns) {
+  const title = [...el.children].find(
+    (child) => child.classList.contains("rp-title") && !isRailRepeat(child)
+  );
+  if (!title || !(columns >= 2)) return;
+  for (let page = 1; page < columns; page += 1) {
+    const copy = title.cloneNode(true);
+    copy.removeAttribute("id");
+    copy.setAttribute("aria-hidden", "true");
+    copy.setAttribute(REPEAT_ATTR, "");
+    copy.classList.add("rp-title--repeat");
+    copy.style.setProperty("--rp-page", String(page));
+    el.appendChild(copy);
+  }
 }
 
 /**
@@ -850,6 +890,8 @@ export function fitRailFigures(scroller) {
 /** Undo fitRailColumns and fitRailFigures (the rail turned off). */
 export function clearRailColumns(scroller) {
   for (const el of scroller?.querySelectorAll?.("[data-rail-columns]") || []) {
+    clearTitleRepeats(el);
+    el.style.marginRight = "";
     el.style.width = "";
     el.style.height = "";
     el.style.removeProperty("--rp-extra");

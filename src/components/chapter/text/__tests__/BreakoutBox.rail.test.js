@@ -236,8 +236,8 @@ describe("BreakoutBox rail", () => {
     expect(w.find(".bx--rail").exists()).toBe(false);
     expect(w.find(".bx-pause-room").exists()).toBe(false);
     expect(w.find("nav.bx-rail-nav").exists()).toBe(false);
-    // Everything fits (nothing is laid out here): no cues, no snap points.
-    expect(w.find(".bx-swipe-nav").exists()).toBe(false);
+    // Everything fits (nothing is laid out here): no bar, no snap points.
+    expect(w.find("[data-swipe-bar]").exists()).toBe(false);
     expect(w.findAll(".bx-snap")).toHaveLength(0);
     w.unmount();
   });
@@ -278,7 +278,9 @@ describe("BreakoutBox rail", () => {
       track.scrollLeft = 1500;
       track.dispatchEvent(new Event("scroll"));
       await flushPromises();
-      expect(w.find(".bx-cue--more").element.disabled).toBe(true);
+      // The last page: Next has become "Continue reading".
+      expect(w.find("[data-swipe-next]").exists()).toBe(false);
+      expect(w.find("[data-swipe-continue]").exists()).toBe(true);
 
       // A late column refit changes only the content wrapper, not the
       // fixed 375px scroller and not the DOM tree or an image's load state.
@@ -293,8 +295,8 @@ describe("BreakoutBox rail", () => {
       expect(track.dataset.railMax).toBe("1875");
       expect(fitting).toHaveBeenCalledTimes(fitCount);
       expect(w.findAll(".bx-snap")).toHaveLength(6);
-      expect(w.find(".bx-cue--more").element.disabled).toBe(false);
-      await w.find(".bx-cue--more").trigger("click");
+      expect(w.find("[data-swipe-continue]").exists()).toBe(false);
+      await w.find("[data-swipe-next]").trigger("click");
       expect(track.scrollTo).toHaveBeenLastCalledWith({
         left: 1875,
         behavior: "smooth",
@@ -306,11 +308,11 @@ describe("BreakoutBox rail", () => {
     }
   });
 
-  it("offers the phone's two cues once there are pages to turn", async () => {
+  it("is a cover, then pages with one bar over their foot (a phone)", async () => {
     const w = mountBox();
     await flushPromises();
     const track = w.find("[data-rail-scroller]").element;
-    // Four pages of a 390px phone.
+    // Four pages of a 390px phone: the cover and three more.
     layOut(track, { client: 390, scroll: 4 * 390 });
     track.scrollTo = vi.fn();
     // An image arriving re-measures (a phone's resize at the same width,
@@ -327,31 +329,88 @@ describe("BreakoutBox rail", () => {
       "left: 200%;",
       "left: 300%;",
     ]);
-    const nav = w.find(".bx-swipe-nav");
-    expect(nav.find(".bx-rail-where").text().replace(/\s+/g, "")).toBe("01/04");
-    const more = nav.find(".bx-cue--more");
-    const on = nav.find(".bx-cue--on");
-    expect(more.text()).toBe("Explore more");
-    expect(on.text()).toBe("Keep going");
-    expect(nav.find('[aria-label="Previous"]').attributes("disabled")).toBe("");
+    // The cover is the track's first page, with the two pills; the bar
+    // (a segment per page after it) is not shown over it.
+    const card = track.querySelector("[data-box-title-card]");
+    expect(card.getAttribute("data-card-variant")).toBe("landing");
+    const bar = w.find("[data-swipe-bar]");
+    expect(bar.findAll(".sb-seg")).toHaveLength(3);
+    expect(bar.isVisible()).toBe(false);
 
-    // "Explore more" turns the track's page; the page itself stays put.
-    await more.trigger("click");
+    // Explore turns to the first page; the page itself stays put.
+    await w.find("[data-card-more]").trigger("click");
     expect(track.scrollTo).toHaveBeenLastCalledWith({
       left: 390,
       behavior: "smooth",
     });
     expect(window.scrollTo).not.toHaveBeenCalled();
-    // "Keep going" carries on down the chapter, past the box.
+
+    // On the first page the bar is there and Previous goes back to the cover.
+    track.scrollLeft = 390;
+    track.dispatchEvent(new Event("scroll"));
+    await flushPromises();
+    expect(bar.isVisible()).toBe(true);
+    expect(
+      bar.findAll(".sb-seg").map((seg) => seg.attributes("data-state"))
+    ).toEqual(["current", "todo", "todo"]);
+    const prev = bar.get("[data-swipe-prev]");
+    expect(prev.attributes("aria-label")).toBe("Back to the cover");
+    await prev.trigger("click");
+    expect(track.scrollTo).toHaveBeenLastCalledWith({
+      left: 0,
+      behavior: "smooth",
+    });
+
+    // On the last page Next carries on down the chapter, past the box.
+    track.scrollLeft = 1170;
+    track.dispatchEvent(new Event("scroll"));
+    await flushPromises();
+    expect(bar.find("[data-swipe-next]").exists()).toBe(false);
     w.find(".bx-pause").element.getBoundingClientRect = () => ({
       bottom: 900,
     });
+    const on = bar.get("[data-swipe-continue]");
+    expect(on.attributes("aria-label")).toBe("Continue reading");
     await on.trigger("click");
     expect(window.scrollTo).toHaveBeenLastCalledWith(
       expect.objectContaining({ behavior: "smooth" })
     );
+    // Skip on the cover does the same.
+    track.scrollLeft = 0;
+    track.dispatchEvent(new Event("scroll"));
+    await flushPromises();
+    await w.find("[data-card-skip]").trigger("click");
+    expect(window.scrollTo).toHaveBeenCalledTimes(2);
     w.unmount();
     window.dispatchEvent(new Event("wheel"));
+  });
+
+  it("marks the page landed while the box is on screen, and clears it on unmount", async () => {
+    const callbacks = [];
+    const original = globalThis.IntersectionObserver;
+    globalThis.IntersectionObserver = class {
+      constructor(cb) {
+        callbacks.push(cb);
+      }
+      observe() {}
+      disconnect() {}
+    };
+    try {
+      const w = mountBox();
+      await flushPromises();
+      const html = document.documentElement;
+      expect(html.hasAttribute("data-box-landed")).toBe(false);
+      callbacks.at(-1)([{ intersectionRatio: 0.9 }]);
+      expect(html.hasAttribute("data-box-landed")).toBe(true);
+      callbacks.at(-1)([{ intersectionRatio: 0.3 }]);
+      expect(html.hasAttribute("data-box-landed")).toBe(false);
+      callbacks.at(-1)([{ intersectionRatio: 1 }]);
+      expect(html.hasAttribute("data-box-landed")).toBe(true);
+      w.unmount();
+      expect(html.hasAttribute("data-box-landed")).toBe(false);
+    } finally {
+      globalThis.IntersectionObserver = original;
+    }
   });
 
   it("is only the boxes on trial, unless the prop says so", async () => {
@@ -637,27 +696,23 @@ describe("BreakoutBox rail", () => {
       window.dispatchEvent(new Event("wheel"));
     });
 
-    it("is a still block before the box on a phone: picture, title, Skip", async () => {
+    it("is the first page of the track on a phone: picture, title, opening words, Skip and Explore", async () => {
       const w = mountBox({ box: pictured });
       await flushPromises();
       const card = w.find("[data-box-title-card]");
-      expect(card.attributes("data-card-variant")).toBe("simple");
-      expect(card.element.nextElementSibling).toBe(w.find("aside.bx").element);
-      expect(card.find(".tc-excerpt").exists()).toBe(false);
-      expect(card.find("[data-card-more]").exists()).toBe(false);
-      // Nothing repeats: the card carries the title (the box's own heading
-      // is only said) and the picture, which the track leaves out and the
-      // card's button opens full screen.
+      expect(card.attributes("data-card-variant")).toBe("landing");
+      expect(
+        w.find("[data-rail-scroller]").element.contains(card.element)
+      ).toBe(true);
+      expect(card.find("[data-card-more]").exists()).toBe(true);
+      // Nothing repeats: the cover carries the title (the box's own heading
+      // is only said) and the picture, which the track leaves out.
       expect(w.find("aside.bx").classes()).toContain("bx--carded");
       expect(w.find("aside.bx h2.bx-title").text()).toBe(pictured.title);
       expect(w.find("[data-rail-part] [data-rail-figure]").exists()).toBe(
         false
       );
-      const kept = w.find("[data-rail-card-figure] .rf-zoom");
-      const pressed = vi.fn();
-      kept.element.addEventListener("click", pressed);
-      await card.find("[data-card-expand]").trigger("click");
-      expect(pressed).toHaveBeenCalledTimes(1);
+      expect(card.find("[data-card-expand]").exists()).toBe(false);
       w.find(".bx-pause").element.getBoundingClientRect = () => ({
         bottom: 900,
       });

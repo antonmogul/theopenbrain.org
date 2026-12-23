@@ -276,10 +276,11 @@ export const SideScrollProse = {
   }),
 };
 
-/** Below 1024px (OPENBRAIN-187): the box stays in the column and nothing
- *  pins. The track is a native swipe, a page at a time, and the reader
- *  decides: "Explore more" turns the page, "Keep going" carries on down.
- *  Best seen in the toolbar's phone viewport. */
+/** Below 1024px (OPENBRAIN-187, 210): the box stays in the column and
+ *  nothing pins. It is one whole screen: a cover (Skip or Explore), then a
+ *  page of text or a figure at a time, swiped or turned with the arrows of
+ *  the one bar over the page's foot, whose last page carries on down the
+ *  chapter. Best seen in the toolbar's phone viewport. */
 export const Swipe = {
   args: {
     section: descartesSection,

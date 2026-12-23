@@ -30,7 +30,9 @@ describe("BoxTitleCard", () => {
       playsinline: "",
       "webkit-playsinline": "",
     });
-    expect(w.get("[data-card-more]").text()).toContain("Explore more →");
+    expect(w.get("[data-card-more]").text()).toContain("Explore");
+    expect(w.get(".tc-excerpt").text()).toBe(base.excerpt);
+    expect(w.get(".tc-actions").findAll("button")).toHaveLength(2);
     expect(w.get(".tc-hint").text()).toBe("Hold at arm’s length.");
     await w.get("[data-card-more]").trigger("click");
     await w.get("[data-card-skip]").trigger("click");
@@ -38,6 +40,16 @@ describe("BoxTitleCard", () => {
     expect(w.emitted("skip")).toHaveLength(1);
     await w.get(".tc-copy-in > button").trigger("click");
     expect(w.find("video").exists()).toBe(false);
+    w.unmount();
+  });
+  it("is a cover with no picture too, on the box's own ground", () => {
+    const w = card({ variant: "landing", picture: null });
+    expect(w.classes()).toContain("tc--bare");
+    expect(w.find("img").exists()).toBe(false);
+    // Still the flat card: the marker the browser lanes count on.
+    expect(w.findAll("[data-card-flat]")).toHaveLength(1);
+    expect(w.get(".tc-title").text()).toBe(base.title);
+    expect(w.find("[data-card-more]").exists()).toBe(true);
     w.unmount();
   });
   it("leaves clear covers undarkened and suppresses the loop under reduced motion", async () => {

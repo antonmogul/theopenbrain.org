@@ -6,6 +6,8 @@
 import { describe, expect, it } from "vitest";
 import {
   RAIL_PLATES_MAX,
+  plateTone,
+  plateToneFromBorder,
   platesAreFigures,
   railFigureLabel,
   railPlatesHeight,
@@ -110,6 +112,25 @@ describe("platesAreFigures (OPENBRAIN-202)", () => {
       ])
     ).toBe(false);
     expect(platesAreFigures(null)).toBe(false);
+  });
+});
+
+describe("what a plate is on a phone's page (OPENBRAIN-210)", () => {
+  it("reads a white border as art and a dark one as a photograph", () => {
+    expect(plateToneFromBorder([1, 1, 0.98, 1])).toBe("art");
+    expect(plateToneFromBorder([0.02, 0.05, 0.1])).toBe("photo");
+    // A photograph with a pale sky is not line art.
+    expect(plateToneFromBorder([0.8, 0.85, 0.7])).toBe("photo");
+    expect(plateToneFromBorder([])).toBeNull();
+    expect(plateToneFromBorder([NaN])).toBeNull();
+  });
+  it("takes an author's focal point as a photograph, and crops nothing it cannot read", () => {
+    expect(plateTone({ focus: "70% 40%" }, "art")).toBe("photo");
+    expect(plateTone({}, "photo")).toBe("photo");
+    expect(plateTone({}, "art")).toBe("art");
+    // A picture on another origin cannot be sampled: contain it.
+    expect(plateTone({}, null)).toBe("art");
+    expect(plateTone(undefined, null)).toBe("art");
   });
 });
 

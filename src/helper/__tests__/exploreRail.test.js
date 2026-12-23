@@ -13,6 +13,7 @@ import {
   clearRailColumns,
   fitRailColumns,
   fitRailFigures,
+  isRailRepeat,
   railActivePart,
   railLandingY,
   railLayoutOf,
@@ -830,6 +831,45 @@ describe("fitRailColumns", () => {
     expect(el.style.height).toBe("");
     clearRailColumns(scroller);
     expect(el.style.getPropertyValue("--rp-extra")).toBe("");
+  });
+
+  it("takes the half pixel back from a swipe block's margin, and puts the part's title on every later page", () => {
+    const { scroller, el } = block({
+      mode: "swipe",
+      view: 400,
+      lay: (el) =>
+        parseFloat(el.style.getPropertyValue("--rp-extra")) <= -150
+          ? [330, 330, 330]
+          : [500, 500, 30],
+    });
+    const title = document.createElement("h3");
+    title.className = "rp-title";
+    title.id = "rail-part-title-p1";
+    title.textContent = "Humoral theory";
+    el.prepend(title);
+    fitRailColumns(scroller);
+    // Whole pages wide to the pixel: the width's extra half comes off the
+    // right margin.
+    expect(el.style.marginRight).toBe("-0.5px");
+    const copies = [...el.querySelectorAll("[data-rail-repeat]")];
+    expect(copies).toHaveLength(2);
+    expect(copies.map((c) => c.style.getPropertyValue("--rp-page"))).toEqual([
+      "1",
+      "2",
+    ]);
+    for (const copy of copies) {
+      expect(copy.textContent).toBe("Humoral theory");
+      expect(copy.hasAttribute("id")).toBe(false);
+      expect(copy.getAttribute("aria-hidden")).toBe("true");
+      expect(isRailRepeat(copy)).toBe(true);
+    }
+    // Fitting again does not stack copies.
+    fitRailColumns(scroller);
+    expect(el.querySelectorAll("[data-rail-repeat]")).toHaveLength(2);
+    clearRailColumns(scroller);
+    expect(el.querySelectorAll("[data-rail-repeat]")).toHaveLength(0);
+    expect(el.style.marginRight).toBe("");
+    expect(isRailRepeat(title)).toBe(false);
   });
 
   it("gives a line back when the evened pages spill onto one more", () => {

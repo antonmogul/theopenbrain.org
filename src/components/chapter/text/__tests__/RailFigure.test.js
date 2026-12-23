@@ -228,6 +228,42 @@ describe("RailFigure", () => {
     w.unmount();
   });
 
+  // OPENBRAIN-210 (Figma 3889:29894): on a phone the box's bar carries the
+  // caption, read from the plate; a photograph fills the page and line art
+  // sits on white.
+  it("tells the box's bar what its plate is called, and says whether it is a photograph or art", async () => {
+    const w = mountFigure(
+      {
+        label: "FIG A",
+        title: "The four humors",
+        images: [
+          { src: "/img/a.jpg", alt: "", caption: "The link." },
+          { src: "/img/b.jpg", alt: "", caption: "", focus: "80% 40%" },
+        ],
+      },
+      "swipe"
+    );
+    const [first, second] = w.findAll("[data-rail-plate]");
+    expect(first.attributes()).toMatchObject({
+      "data-plate-label": "FIG A",
+      "data-plate-name": "The four humors",
+      "data-plate-legend": "The link.",
+    });
+    // Nothing is known of a picture until it has loaded, bar a focal point
+    // the author gave it (which makes it a photograph to crop).
+    expect(first.attributes("data-plate-tone")).toBeUndefined();
+    expect(second.attributes("data-plate-tone")).toBe("photo");
+    expect(second.find("img").attributes("style")).toContain(
+      "object-position: 80% 40%"
+    );
+    await first.find("img").trigger("load");
+    // A picture the page cannot read is contained, never cropped.
+    expect(first.attributes("data-plate-tone")).toBe("art");
+    // The label's row is the bar's now.
+    expect(w.find(".rf-bar").exists()).toBe(true);
+    w.unmount();
+  });
+
   // Maura, 25 Nov (OPENBRAIN-83): "could we always place them at the
   // bottom, like we do on the regular half-and-half screen?"
   it("names the figure under its picture, as the figure pane does", () => {

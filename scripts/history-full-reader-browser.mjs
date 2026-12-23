@@ -704,8 +704,10 @@ try {
               `[data-breakout-box="${part.section_id}"] [data-explore="${part.id}"]`
             );
             await expect(card, part.id).toHaveCount(1);
+            // The part's own title: on a phone its text's later pages carry
+            // aria-hidden copies of it (OPENBRAIN-210), which are not it.
             await expect(
-              card.locator(".xc-title, .rp-title"),
+              card.locator(".xc-title, .rp-title:not([data-rail-repeat])"),
               part.id
             ).toHaveText(part.content.explore.title);
             // Read sideways (a rail part, OPENBRAIN-163/187) or folded

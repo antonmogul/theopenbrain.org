@@ -134,13 +134,17 @@ for (const { width, run } of Array.from({ length: repeat }, (_, index) =>
   await expect(color).toContainText("John Dalton");
   const track = color.locator("[data-rail-scroller]");
   if (width === 375) {
+    // A phone box is one full screen (OPENBRAIN-210): a reader lands it with
+    // its top at the screen's top, and the book's own chrome steps aside
+    // (html[data-box-landed]). Land it that way, not 72px below a top bar.
     await track.evaluate((el) => {
       el.scrollTo({ left: 0, behavior: "instant" });
       scrollTo({
-        top: el.getBoundingClientRect().top + scrollY - 72,
+        top: el.closest(".bx").getBoundingClientRect().top + scrollY,
         behavior: "instant",
       });
     });
+    await expect(page.locator("html")).toHaveAttribute("data-box-landed", "");
     await expect(track).toBeInViewport({ ratio: 0.9 });
     await expect.poll(() => track.evaluate((el) => el.scrollLeft)).toBe(0);
     // A rail upload has a zero-margin IntersectionObserver: waiting longer
@@ -232,7 +236,7 @@ for (const { width, run } of Array.from({ length: repeat }, (_, index) =>
           );
           await color
             .getByRole("button", {
-              name: left >= 0 ? "Explore more" : "Previous",
+              name: left >= 0 ? "Next page" : "Previous page",
               exact: true,
             })
             .click({ timeout: 1000 });
@@ -253,8 +257,8 @@ for (const { width, run } of Array.from({ length: repeat }, (_, index) =>
                   scrollLeft: t.scrollLeft,
                   scrollWidth: t.scrollWidth,
                   max: t.dataset.railMax,
-                  nav: el.querySelector(".bx-swipe-nav")?.innerText,
-                  disabled: el.querySelector(".bx-cue--more")?.disabled,
+                  nav: el.querySelector("[data-swipe-bar]")?.innerText,
+                  disabled: el.querySelector("[data-swipe-next]")?.disabled,
                   parts: [...t.querySelectorAll("[data-rail-part]")].map(
                     (p) => ({
                       rect: p.getBoundingClientRect().toJSON(),
