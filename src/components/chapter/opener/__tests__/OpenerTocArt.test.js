@@ -177,7 +177,9 @@ describe("OpenerTocArt", () => {
         expect(list().attributes("style")).toBeUndefined();
         expect(list().element.style.transform).toBe("");
         // The only thing the block sets is how much its gaps give.
-        expect(wrapper.attributes("style")).toBe("--otoc-fit: 1;");
+        expect(wrapper.attributes("style")).toBe(
+          "--otoc-fit: 1; --otoc-scale: 1;"
+        );
         // The same rows, whichever is active: nothing opens or closes.
         expect(made()).toEqual(before);
       };
@@ -240,11 +242,16 @@ describe("OpenerTocArt", () => {
       });
       window.getComputedStyle = () => ({ rowGap: "34px" });
       mountToc();
-      wrapper
-        .findAll(".otoc__row")
-        .forEach((row) =>
-          Object.defineProperty(row.element, "offsetHeight", { get: () => 30 })
-        );
+      wrapper.findAll(".otoc__row").forEach((row) =>
+        Object.defineProperty(row.element, "offsetHeight", {
+          // The text's scale (the component tries them) moves the rows.
+          get: () =>
+            30 *
+            (parseFloat(
+              wrapper.element.style.getPropertyValue("--otoc-scale")
+            ) || 1),
+        })
+      );
       Object.defineProperty(
         wrapper.find(".otoc__nav").element,
         "clientHeight",
@@ -262,23 +269,35 @@ describe("OpenerTocArt", () => {
       expect(wrapper.classes()).not.toContain("otoc--scrolls");
     });
 
-    it("tightens the gaps when it does not, and nothing else", async () => {
-      sized(AS_DRAWN - 51);
+    it("tightens the gaps when it does not, down to what is comfortable", async () => {
+      sized(AS_DRAWN - 20);
       await wrapper.vm.$nextTick();
-      // 102 of gap has 51 to lose.
-      expect(wrapper.vm.fit).toBeCloseTo(0.5, 6);
-      expect(wrapper.attributes("style")).toMatch(/^--otoc-fit: 0\.5\d*;$/);
+      // 102 of gap has 20 to lose: 0.8 of the gaps, the text as drawn.
+      expect(wrapper.vm.fit).toBeCloseTo(0.804, 2);
+      expect(wrapper.vm.scale).toBe(1);
       expect(wrapper.classes()).not.toContain("otoc--scrolls");
-      // Measuring again, with the gaps now drawn tighter, changes nothing.
-      window.getComputedStyle = () => ({ rowGap: "17px" });
+      // Measuring again changes nothing.
       wrapper.vm.measure();
-      expect(wrapper.vm.fit).toBeCloseTo(0.5, 6);
+      expect(wrapper.vm.fit).toBeCloseTo(0.804, 2);
+    });
+
+    it("steps the text down when the gaps would have to close past comfortable", async () => {
+      sized(AS_DRAWN - 45);
+      await wrapper.vm.$nextTick();
+      // At full size the gaps would be 0.5; at 0.92 they stay above 0.6.
+      expect(wrapper.vm.scale).toBe(0.92);
+      expect(wrapper.vm.fit).toBeGreaterThanOrEqual(0.6);
+      expect(wrapper.attributes("style")).toMatch(
+        /^--otoc-fit: 0\.\d+; --otoc-scale: 0\.92;$/
+      );
+      expect(wrapper.classes()).not.toContain("otoc--scrolls");
     });
 
     it("lets the list scroll in its column only when even that is not enough", async () => {
-      sized(140);
+      sized(60);
       await wrapper.vm.$nextTick();
-      expect(wrapper.vm.fit).toBeLessThan(0.5);
+      expect(wrapper.vm.scale).toBe(0.5);
+      expect(wrapper.vm.fit).toBeLessThan(0.6);
       expect(wrapper.classes()).toContain("otoc--scrolls");
     });
 

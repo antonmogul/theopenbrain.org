@@ -406,7 +406,12 @@ describe("ReaderTopBar accessibility", () => {
     it("is a disclosure button, first in the document and last on screen", () => {
       const wrapper = mountBar();
       const button = toolsButton(wrapper);
+      // A three-dot icon, still named "Tools" (OPENBRAIN-213).
       expect(button.text()).toBe("Tools");
+      expect(button.get("svg.tools-icon").attributes("aria-hidden")).toBe(
+        "true"
+      );
+      expect(button.findAll("svg.tools-icon circle")).toHaveLength(3);
       expect(button.attributes("aria-expanded")).toBe("false");
       const row = wrapper.get(`#${button.attributes("aria-controls")}`);
       expect(row.attributes("role")).toBe("group");

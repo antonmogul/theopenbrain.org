@@ -29,6 +29,16 @@ export default {
 
 export const Default = {};
 
+/* A phone (OPENBRAIN-213): a 600px cover with the chapter's name on a scrim
+   at its foot. Switch the viewport to a phone to see it. */
+export const PhoneTitleBlock = {
+  args: {
+    title: "Foundations of Neuroscience",
+    subtitle: "Debates that framed our understanding of the brain",
+  },
+  parameters: { viewport: { defaultViewport: "mobile1" } },
+};
+
 export const AttentionCover = {
   args: {
     cover: "/publicAssets/images/attention-matisse-reader.jpg",

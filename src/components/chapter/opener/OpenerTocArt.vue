@@ -51,7 +51,7 @@ import {
 import { jumpToElement, reducedMotionPreferred } from "@/helper/readerJump";
 import { READER_WIDE_QUERY } from "@/helper/readerLayout";
 import { sectionArtFor } from "@/helper/sectionArt";
-import { listFit, listFits } from "@/helper/tocFit";
+import { listFit, listFits, pickRowScale } from "@/helper/tocFit";
 
 const props = defineProps({
   title: { type: String, required: true },
@@ -86,6 +86,7 @@ const pictureOf = (entry) => {
 const active = ref(0); // the section pointed at: full strength, its picture
 const under = ref(-1); // the picture the new one fades in over
 const fit = ref(1); // what every gap is multiplied by, so the list fits
+const scale = ref(1); // what the text is multiplied by, once the gaps are at their tightest
 const scrolls = ref(false); // too short even so: the list scrolls in itself
 const armed = ref(false); // the other pictures may load
 const still = ref(false); // reduced motion
@@ -115,24 +116,40 @@ const rowGap = (el) => parseFloat(getComputedStyle(el).rowGap) || 0;
 function measure() {
   const list = listEl.value;
   const nav = navEl.value;
-  if (!list || !nav) return;
+  const root = rootEl.value;
+  if (!list || !nav || !root) return;
   if (!window.matchMedia?.(READER_WIDE_QUERY).matches) {
     fit.value = 1;
+    scale.value = 1;
     scrolls.value = false;
     return;
   }
-  const drawn = fit.value || 1;
   const rows = [...list.querySelectorAll(".otoc__row")];
-  const measured = {
-    // A few px in hand: heights are whole numbers, the layout's are not.
-    room: nav.clientHeight - ROOM_SLACK,
-    rows: heights(rows),
-    gaps: (rowGap(list) / drawn) * Math.max(0, rows.length - 1),
+  const was = {
+    scale: root.style.getPropertyValue("--otoc-scale"),
+    fit: root.style.getPropertyValue("--otoc-fit"),
   };
-  const next = listFit(measured);
+  // Try the text at each size with the gaps as drawn (factor 1), then leave
+  // the choice to the component's own style binding.
+  const measureAt = (s) => {
+    root.style.setProperty("--otoc-scale", String(s));
+    root.style.setProperty("--otoc-fit", "1");
+    return {
+      // A few px in hand: heights are whole numbers, the layout's are not.
+      room: nav.clientHeight - ROOM_SLACK,
+      rows: heights(rows),
+      gaps: rowGap(list) * Math.max(0, rows.length - 1),
+    };
+  };
+  const picked = pickRowScale(measureAt);
+  const measured = measureAt(picked.scale);
+  // Put back what the binding drew; it redraws if the choice changed.
+  root.style.setProperty("--otoc-scale", was.scale);
+  root.style.setProperty("--otoc-fit", was.fit);
   // A hair's difference is not worth another layout (and another measure).
-  if (Math.abs(next - fit.value) > 0.004) fit.value = next;
-  scrolls.value = !listFits(measured, next);
+  if (Math.abs(picked.scale - scale.value) > 0.004) scale.value = picked.scale;
+  if (Math.abs(picked.fit - fit.value) > 0.004) fit.value = picked.fit;
+  scrolls.value = !listFits(measured, picked.fit);
 }
 
 /* Where the pointer last was: only a move to a new spot is the reader's
@@ -214,7 +231,7 @@ watch(
   }
 );
 
-defineExpose({ active, fit, scrolls, measure });
+defineExpose({ active, fit, scale, scrolls, measure });
 </script>
 
 <template>
@@ -229,7 +246,7 @@ defineExpose({ active, fit, scrolls, measure });
         (entry) => String(entry.label).length > 1
       ),
     }"
-    :style="{ '--otoc-fit': fit }"
+    :style="{ '--otoc-fit': fit, '--otoc-scale': scale }"
     aria-labelledby="opener-toc-title"
   >
     <!-- The pictures repeat what the list says, so they are not announced. -->
@@ -291,12 +308,16 @@ defineExpose({ active, fit, scrolls, measure });
 </template>
 
 <style scoped>
-/* Figma: a 1440 × 960 frame, picture 720 wide, list 720 wide with 180 above
-   it, rows 22/30 medium with 34 between them, 36 from the divide; the rows
-   not pointed at are at half strength. Sizes follow the window between a
-   floor and the Figma's own size (a little more on a wide screen). */
+/* Figma "TOC" 3889:30157 (OPENBRAIN-213): a 1440 × 960 frame, picture 720
+   wide, list 720 wide, rows 38/44 regular with 34 between them, 36 from the
+   divide; the rows not pointed at are at half strength. The row is 38px at
+   exactly 1440 × 960 and follows the smaller of the window's width and
+   height from there down (2.64vw = 3.96vh = 38px there), never above 38px;
+   the list's gaps then give for what is left (helper/tocFit.js). */
 .otoc {
-  --otoc-row: clamp(1.125rem, 1.528vw, 1.625rem);
+  --otoc-row: calc(
+    clamp(1.25rem, min(2.64vw, 3.96vh), 2.375rem) * var(--otoc-scale, 1)
+  );
   --otoc-gap: clamp(1.25rem, 2.36vw, 2.125rem);
   --otoc-inset: clamp(1.25rem, 2.5vw, 2.25rem);
   --otoc-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
@@ -367,7 +388,7 @@ defineExpose({ active, fit, scrolls, measure });
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: clamp(5.5rem, 11vh, 7rem) 0 clamp(2.5rem, 6vh, 4rem);
+  padding: max(5rem, 8.34vh) 0 clamp(2.5rem, 6vh, 4rem);
   overflow: hidden;
 }
 /* The room the list has: what is left of the column under the title. */
@@ -387,7 +408,7 @@ defineExpose({ active, fit, scrolls, measure });
 /* The chapter's name, small: the list is the page here, and the hero above
    it carries no words. */
 .otoc__title {
-  margin: 0 0 clamp(1.75rem, 6.5vh, 3.5rem);
+  margin: 0 0 clamp(1.75rem, 7.8vh, 4.7rem);
   padding: 0 3.75rem 0 var(--otoc-inset);
   font-weight: 400;
 }
@@ -439,8 +460,8 @@ defineExpose({ active, fit, scrolls, measure });
   color: inherit;
   text-decoration: none;
   font-size: var(--otoc-row);
-  font-weight: 500;
-  line-height: 1.364;
+  font-weight: 400;
+  line-height: 1.1579;
 }
 /* A set width, so every title starts on one line. */
 .otoc__num {
@@ -515,6 +536,77 @@ defineExpose({ active, fit, scrolls, measure });
   }
   .otoc__row {
     padding-right: 1.25rem;
+  }
+}
+
+/* A phone (OPENBRAIN-213, Figma 3861:17019): one dark block, the picture
+   behind the list under a 95% veil of #1d1529, the kicker and the subtitle
+   in Plex Sans 14, rows 22.8/25 regular 22px apart (a 47px pitch), the one
+   being read in #f3f4f6 and the rest at half strength. */
+@media (max-width: 767px) {
+  .otoc {
+    --otoc-row: 1.425rem;
+    --otoc-gap: 1.375rem;
+    --otoc-inset: 12px;
+    background: rgb(29 21 41);
+  }
+  .otoc__art {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    aspect-ratio: auto;
+    max-height: none;
+  }
+  .otoc__column {
+    z-index: 1;
+  }
+  /* A working note, not part of the design: it goes to the block's foot
+     so it never covers the kicker. */
+  .otoc__placeholder {
+    top: auto;
+    bottom: 0.75rem;
+    z-index: 4;
+  }
+  .otoc--long-numbers .otoc__num {
+    width: 1.55em;
+  }
+  .otoc__art::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    background: rgb(29 21 41 / 0.95);
+  }
+  .otoc__column {
+    padding: 3.5625rem 0 3rem;
+  }
+  .otoc__title {
+    margin-bottom: 2.5rem;
+    padding: 0 var(--otoc-inset);
+  }
+  .otoc__lead {
+    font-family: var(--font-ui);
+    font-size: var(--ui-size-14);
+    font-weight: 600;
+    line-height: 1.43;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .otoc__sub {
+    max-width: none;
+    margin-top: 0;
+    font-size: var(--ui-size-14);
+    line-height: 1.43;
+    color: #fff;
+    text-wrap: pretty;
+  }
+  .otoc__row {
+    padding-right: var(--otoc-inset);
+    line-height: 1.0965;
+    letter-spacing: 0.06px;
+  }
+  .otoc__section.is-active .otoc__row {
+    color: #f3f4f6;
   }
 }
 </style>

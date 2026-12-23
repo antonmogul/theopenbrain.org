@@ -60,8 +60,21 @@ const posterStyle = computed(() => ({
 }));
 
 // The hero's down-arrow sits 4.3rem up from the bottom, 3rem tall: the
-// drawing is fitted above it. The canvas still runs to the bottom edge.
+// drawing is fitted above it. The canvas still runs to the bottom edge. On a
+// phone the hero also carries the chapter's name at its foot, and says how
+// much room that takes with --hero-foot-room (OPENBRAIN-213).
 const ARROW_ROOM = 80;
+function footRoom(el) {
+  const raw = el
+    ? getComputedStyle(el).getPropertyValue("--hero-foot-room")
+    : "";
+  const value = parseFloat(raw);
+  if (!(value > 0)) return ARROW_ROOM;
+  return /rem\s*$/.test(raw)
+    ? value *
+        (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16)
+    : value;
+}
 
 let disposed = false;
 let visible = true;
@@ -79,7 +92,7 @@ function fit() {
   if (!stage.value) return;
   const r = stage.value.getBoundingClientRect();
   view.value = sceneFit(
-    { width: r.width, height: Math.max(0, r.height - ARROW_ROOM) },
+    { width: r.width, height: Math.max(0, r.height - footRoom(stage.value)) },
     props.spec.fit
   );
   const c = canvas.value;
