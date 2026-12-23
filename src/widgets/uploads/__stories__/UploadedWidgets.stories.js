@@ -81,6 +81,18 @@ export const AttnBiasedCompetition = {
   ...story("attn-biased-competition"),
   name: "Biased competition",
 };
+export const AttnHemispatialNeglect = {
+  ...story("attn-hemispatial-neglect"),
+  name: "Hemispatial neglect",
+};
+export const AttnTopDownBottomUp = {
+  ...story("attn-top-down-bottom-up"),
+  name: "Bottom-up vs. top-down attention",
+};
+export const AttnGuruArrow = {
+  ...story("attn-guru-arrow"),
+  name: "Guru and princes (Fig 1)",
+};
 
 // The Retina: Stuart's 1 October 2026 set (OPENBRAIN-141).
 export const RetinaPhotoreceptors = {

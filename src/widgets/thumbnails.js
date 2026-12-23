@@ -48,12 +48,18 @@ export const WIDGET_THUMBS = Object.freeze({
     "/publicAssets/images/widgets/thumbs/upload-attn-contrast-response-gain.jpg?v=4edcf5c2",
   "upload:attn-feature-attention":
     "/publicAssets/images/widgets/thumbs/upload-attn-feature-attention.jpg?v=af7088c1",
+  "upload:attn-guru-arrow":
+    "/publicAssets/images/widgets/thumbs/upload-attn-guru-arrow.jpg?v=1f14f379",
   "upload:attn-helmholtz":
     "/publicAssets/images/widgets/thumbs/upload-attn-helmholtz.jpg?v=58877f80",
+  "upload:attn-hemispatial-neglect":
+    "/publicAssets/images/widgets/thumbs/upload-attn-hemispatial-neglect.jpg?v=cc2d94b6",
   "upload:attn-posner-cueing":
     "/publicAssets/images/widgets/thumbs/upload-attn-posner-cueing.jpg?v=d586ea9c",
   "upload:attn-sdt":
     "/publicAssets/images/widgets/thumbs/upload-attn-sdt.jpg?v=59ef4a28",
+  "upload:attn-top-down-bottom-up":
+    "/publicAssets/images/widgets/thumbs/upload-attn-top-down-bottom-up.jpg?v=0b1c730b",
   "upload:history-penfield-binder":
     "/publicAssets/images/widgets/thumbs/upload-history-penfield-binder.jpg?v=18fc5cd7",
   "upload:loewi-vagusstoff":
