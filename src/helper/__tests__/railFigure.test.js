@@ -10,6 +10,7 @@ import {
   railFigureLabel,
   railPlatesHeight,
   railPlatesOf,
+  railPlatesTarget,
   railPlatesWidth,
 } from "../railFigure";
 
@@ -109,5 +110,22 @@ describe("platesAreFigures (OPENBRAIN-202)", () => {
       ])
     ).toBe(false);
     expect(platesAreFigures(null)).toBe(false);
+  });
+});
+
+describe("railPlatesTarget", () => {
+  it("leaves about eight per cent of the track above and below", () => {
+    // The track a 1440x943 screen leaves: Maura's 535px picture.
+    expect(Math.round(railPlatesTarget(638))).toBe(533);
+  });
+
+  it("keeps 20px at least on a short track and 64px at most on a tall one", () => {
+    expect(railPlatesTarget(200)).toBe(160);
+    expect(railPlatesTarget(1200)).toBe(1072);
+  });
+
+  it("is nothing for no room", () => {
+    expect(railPlatesTarget(0)).toBe(0);
+    expect(railPlatesTarget(NaN)).toBe(0);
   });
 });

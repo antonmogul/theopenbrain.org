@@ -99,6 +99,30 @@ describe("BoxTitleCard", () => {
     wrapper.unmount();
   });
 
+  it("has Skip then More as a pair of pills under the words on the desktop card (OPENBRAIN-211)", () => {
+    for (const variant of ["pinned", "static"]) {
+      const wrapper = card({ variant });
+      const pills = wrapper.findAll(".tc-actions > button.tc-pill");
+      expect(pills.map((b) => b.text())).toEqual([
+        expect.stringContaining("Skip"),
+        expect.stringContaining("More"),
+      ]);
+      expect(pills[0].attributes("data-card-skip")).toBeDefined();
+      expect(pills[1].attributes("data-card-more")).toBeDefined();
+      // The underlined link and the square Skip at the foot are gone.
+      expect(wrapper.find(".tc-more").exists()).toBe(false);
+      expect(wrapper.find(".tc-skip").exists()).toBe(false);
+      // The More button says which box it opens.
+      expect(pills[1].text()).toContain(base.title);
+      wrapper.unmount();
+    }
+    // The phone's cards keep theirs.
+    const simple = card({ variant: "simple" });
+    expect(simple.find(".tc-actions").exists()).toBe(false);
+    expect(simple.find(".tc-skip").exists()).toBe(true);
+    simple.unmount();
+  });
+
   it("offers the picture full screen when it is the only place it shows", async () => {
     const wrapper = card({ variant: "simple", expandable: true });
     await wrapper.get("[data-card-expand]").trigger("click");

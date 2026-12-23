@@ -91,3 +91,17 @@ export function railPlatesHeight(ratios, width, gap = 0, max = Infinity) {
   const inner = width - Math.max(0, gap) * (list.length - 1);
   return Math.max(0, Math.min(max, inner / sum));
 }
+
+/**
+ * How tall the plates are drawn on the pinned track (desktop, OPENBRAIN-211):
+ * the track's height less the same breathing room above and below, about
+ * nine per cent of it (62px of a 659px track: Maura's Descartes frames have
+ * a 535px picture there), never under 24px nor over 72px a side. The label
+ * is over the picture's foot, so it takes no room of its own.
+ * @param {number} room the figure's height, px
+ */
+export function railPlatesTarget(room) {
+  if (!(room > 0)) return 0;
+  const margin = Math.min(64, Math.max(20, room * 0.082));
+  return Math.max(0, room - 2 * margin);
+}

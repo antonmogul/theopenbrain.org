@@ -926,10 +926,11 @@ describe("fitRailFigures", () => {
 
   /**
    * A part with one figure of plates (RailFigure's DOM): `sizes` are the
-   * images' natural sizes, the figure is `height` tall with a `bar` tall
-   * label row, and may be no wider than `max` (RailPart's max-width).
+   * images' natural sizes, the figure is `height` tall (the label is over
+   * the picture, so it takes none of it), and may be no wider than `max`
+   * (RailPart's max-width: the view).
    */
-  function platesEl({ sizes, height = 560, bar = 60, max = 9999, mode }) {
+  function platesEl({ sizes, height = 638, max = 9999, mode }) {
     const scroller = document.createElement("div");
     if (mode) scroller.setAttribute("data-rail-mode", mode);
     const part = document.createElement("div");
@@ -941,9 +942,6 @@ describe("fitRailFigures", () => {
     const width = () =>
       Math.min(max, parseFloat(fig.style.getPropertyValue("--rp-figure-w")));
     fig.getBoundingClientRect = () => ({ width: width() });
-    const head = document.createElement("header");
-    head.setAttribute("data-rail-figure-bar", "");
-    Object.defineProperty(head, "offsetHeight", { value: bar });
     const row = document.createElement("div");
     row.style.columnGap = "16px";
     Object.defineProperty(row, "clientWidth", { get: width });
@@ -956,7 +954,7 @@ describe("fitRailFigures", () => {
       plate.appendChild(img);
       row.appendChild(plate);
     }
-    fig.append(head, row);
+    fig.append(row);
     part.appendChild(fig);
     scroller.appendChild(part);
     document.body.appendChild(scroller);
@@ -964,15 +962,16 @@ describe("fitRailFigures", () => {
   }
   const prop = (el, name) => el.style.getPropertyValue(name);
 
-  it("makes a figure of plates as wide as its image is at the track's height", () => {
-    // A portrait bust, 0.6 wide: 500px of room under its label.
+  it("makes a figure of plates as large as drawn: the track's height less a margin each side", () => {
+    // A portrait bust, 0.6 wide, on the 638px track a 1440x943 screen
+    // leaves: 52px above and below leave 533px (Maura's 535px picture).
     const { scroller, part, fig } = platesEl({ sizes: [[600, 1000]] });
     fitRailFigures(scroller);
-    expect(prop(fig, "--rp-figure-w")).toBe("300px");
-    expect(prop(fig, "--rp-plates-h")).toBe("500px");
+    expect(prop(fig, "--rp-figure-w")).toBe("321px");
+    expect(prop(fig, "--rp-plates-h")).toBe("533px");
     expect(fig.hasAttribute("data-rail-fitted")).toBe(true);
     // The part's columns are measured beside the real picture.
-    expect(prop(part, "--rail-figures-w")).toBe("300px");
+    expect(prop(part, "--rail-figures-w")).toBe("321px");
     clearRailColumns(scroller);
     expect(prop(fig, "--rp-figure-w")).toBe("");
     expect(prop(fig, "--rp-plates-h")).toBe("");
@@ -980,30 +979,43 @@ describe("fitRailFigures", () => {
     expect(prop(part, "--rail-figures-w")).toBe("");
   });
 
-  it("makes a wide image as wide as the part allows, and only as tall as that makes it (the four humours)", () => {
-    // 1.5 wide: 750px at the track's height, but the part allows 420.
+  it("makes a wide image as wide as the view allows, and only as tall as that makes it (the four humours)", () => {
+    // 1.5 wide: 801px at the full height, but the view shows 420.
     const { scroller, part, fig } = platesEl({
       sizes: [[1500, 1000]],
       max: 420,
     });
     fitRailFigures(scroller);
-    expect(prop(fig, "--rp-figure-w")).toBe("750px");
+    expect(prop(fig, "--rp-figure-w")).toBe("801px");
     // 280px tall: the figure is centred in the track by its CSS.
     expect(prop(fig, "--rp-plates-h")).toBe("280px");
     expect(prop(part, "--rail-figures-w")).toBe("420px");
   });
 
-  it("sets two plates side by side at one height (the doctor with an icepick)", () => {
-    // 1.5 and 0.75 wide with a 16px gap between: 2.25 × 500 + 16.
+  it("sets two plates side by side at one height (the Descartes skulls)", () => {
+    // 1.07 and 1.33 wide with a 16px gap: 2.4 × 533 + 16.
     const { scroller, fig } = platesEl({
       sizes: [
-        [1500, 1000],
-        [750, 1000],
+        [1070, 1000],
+        [1330, 1000],
       ],
     });
     fitRailFigures(scroller);
-    expect(prop(fig, "--rp-figure-w")).toBe("1141px");
-    expect(prop(fig, "--rp-plates-h")).toBe("500px");
+    expect(prop(fig, "--rp-figure-w")).toBe("1297px");
+    expect(prop(fig, "--rp-plates-h")).toBe("533px");
+  });
+
+  it("brings two plates down together to fit a narrow view, never past it", () => {
+    // 1024px wide: the view leaves 932px; 2.4 plates and a gap of 16.
+    const { scroller, fig } = platesEl({
+      sizes: [
+        [1070, 1000],
+        [1330, 1000],
+      ],
+      max: 932,
+    });
+    fitRailFigures(scroller);
+    expect(prop(fig, "--rp-plates-h")).toBe("381px");
   });
 
   it("waits for an image that has not loaded", () => {
