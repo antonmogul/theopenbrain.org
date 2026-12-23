@@ -6,8 +6,11 @@ import { publicAsset } from "@/helper/publicAsset.mjs";
  * sideways: the rail (OPENBRAIN-163, 187, helper/exploreRail.js; the script
  * and styles for it are marked below). From the two-column breakpoint the
  * box pins and the page's scroll moves its track; below it the track is a
- * native swipe with two cues, "Explore more" and "Keep going", and the
- * page's scroll is never taken over.
+ * native swipe and the page's scroll is never taken over. A phone's box is
+ * one full screen (OPENBRAIN-210; Maura's board, Figma 3889:29894): a cover,
+ * then a page of text or a figure at a time, one bar over the foot of the
+ * page (SwipeBar.vue), and while it fills the screen the book's own chrome
+ * steps aside (helper/boxLanded.js).
  *
  * The pause (Stuart, 24 Sep and 13 Oct: "pause in the vertical scroll when
  * we enter a breakout box"). From the two-column breakpoint up, once the
@@ -28,6 +31,7 @@ import { publicAsset } from "@/helper/publicAsset.mjs";
 import {
   computed,
   inject,
+  nextTick,
   onBeforeUnmount,
   provide,
   ref,
@@ -36,6 +40,7 @@ import {
 } from "vue";
 import FullBleed from "@/components/chapter/FullBleed.vue";
 import BoxTitleCard from "./BoxTitleCard.vue";
+import SwipeBar from "./SwipeBar.vue";
 import DemoModal from "@/components/chapter/demos/DemoModal.vue";
 import { normalizeBoxCard } from "@/helper/boxCard.mjs";
 import {
@@ -61,6 +66,12 @@ import {
 import { useExploreRail } from "@/composables/useExploreRail";
 import { useMediaQuery } from "@/composables/useMediaQuery";
 import { readerTopInset, scrollToY } from "@/helper/readerJump";
+import { clearBoxLanded, markBoxLanded } from "@/helper/boxLanded";
+import {
+  SWIPE_LANDED_RATIO,
+  plateAtStop,
+  swipeBarState,
+} from "@/helper/swipeBox";
 
 const props = defineProps({
   /** The box section (kind "box"): id, slug and title. */
@@ -104,7 +115,6 @@ const fullBleed = ref(null);
 const pauseEl = ref(null);
 const boxEl = ref(null);
 const trackEl = ref(null);
-const navEl = ref(null);
 const layout = computed(() => railLayoutOf(props.section));
 // Rails containing widgets use the whole stage; reading-column gutters and a
 // repeated heading belong to prose parts, not to full-screen tools.
@@ -204,10 +214,28 @@ const {
   card: () => !!cardPicture.value,
   onDrive: driveCard,
 });
+/* A phone's box always opens on a cover, the first page of its track
+   (OPENBRAIN-210). Its picture is the box's card image or its lead picture,
+   when the track can give that one up (a plate, or an authored card image);
+   a box with neither opens on its own ground and ink. The words are the
+   card's quotation, else the opening of the box's first paragraph. Not while
+   a creator is editing. */
+const coverOn = computed(() => swipeOn.value && !unref(editing));
+const coverPicture = computed(() => {
+  const picture = cardPicture.value;
+  if (!coverOn.value || !picture) return null;
+  if (ownCard.value?.image || ownCard.value?.layers?.length) return picture;
+  if (SWIPE_LANDING_CHAPTERS.includes(slugOfChapter())) return picture;
+  return cardLeadIsPlate(layout.value, leadRecords.value[0] || null)
+    ? picture
+    : null;
+});
+const coverExcerpt = computed(() =>
+  coverOn.value ? (ownCard.value?.quote ?? cardExcerptOf(layout.value)) : ""
+);
 const cardVariant = computed(() => {
+  if (coverOn.value) return "landing";
   if (!cardPicture.value) return null;
-  if (swipeOn.value && SWIPE_LANDING_CHAPTERS.includes(slugOfChapter()))
-    return "landing";
   const still = mode.value === "swipe" || reduced.value;
   if (!still) return "pinned";
   // A still card takes the picture off the track, which only a plate can
@@ -228,12 +256,14 @@ const stillCard = computed(() =>
   ["simple", "static", "landing"].includes(cardVariant.value)
 );
 const phoneLanding = computed(() => cardVariant.value === "landing");
-const ownsLead = computed(
-  () =>
-    !!cardPicture.value?.src &&
-    cardPicture.value?.src ===
+const ownsLead = computed(() => {
+  const picture = coverOn.value ? coverPicture.value : cardPicture.value;
+  return (
+    !!picture?.src &&
+    picture.src ===
       cardLeadPicture(layout.value, leadRecords.value[0] || null)?.src
-);
+  );
+});
 provide(
   "railLeadOnCard",
   computed(() => stillCard.value && ownsLead.value)
@@ -323,31 +353,90 @@ function onBoxFocus(event) {
   }, 0);
 }
 
-/* The cues pulse once, the first time the reader reaches them (CSS; off
-   under reduced motion). Nothing loops. */
-const arrived = ref(false);
-let arrival = null;
-watch(
-  navEl,
-  (el) => {
-    arrival?.disconnect();
-    arrival = null;
-    if (!el || arrived.value || typeof IntersectionObserver !== "function")
-      return;
-    arrival = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((e) => e.isIntersecting)) return;
-        arrived.value = true;
-        arrival?.disconnect();
-        arrival = null;
-      },
-      { threshold: 0.9 }
-    );
-    arrival.observe(el);
-  },
-  { flush: "post" }
+/* ── A phone's box on screen (OPENBRAIN-210) ───────────────────────────────
+   The bar over the page: where the reader is (the stops the track counts,
+   less the cover) and, on a figure's page, the figure's caption, which the
+   plate carries as data-plate-* (RailFigure) and the bar shows beside its
+   arrows. */
+const barState = computed(() =>
+  swipeBarState({
+    stop: stop.value,
+    stopCount: stopCount.value,
+    cover: phoneLanding.value,
+  })
 );
-onBeforeUnmount(() => arrival?.disconnect());
+const plate = ref(null);
+function readPlate() {
+  plate.value = swipeOn.value ? plateAtStop(trackEl.value, stop.value) : null;
+}
+watch([stop, stopCount, swipeOn], () => nextTick(readPlate), {
+  flush: "post",
+  immediate: true,
+});
+/* A figure's record can arrive after the page is first drawn. */
+let plateWatch = null;
+let plateQueued = false;
+watch(
+  [swipeOn, trackEl],
+  ([on, track]) => {
+    plateWatch?.disconnect();
+    plateWatch = null;
+    if (!on || !track || typeof MutationObserver !== "function") return;
+    plateWatch = new MutationObserver(() => {
+      if (plateQueued) return;
+      plateQueued = true;
+      setTimeout(() => {
+        plateQueued = false;
+        readPlate();
+      }, 0);
+    });
+    plateWatch.observe(track, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: [
+        "data-plate-label",
+        "data-plate-name",
+        "data-plate-legend",
+      ],
+    });
+  },
+  { flush: "post", immediate: true }
+);
+
+/* Landed: most of the box is on screen. The book's top bar, timeline and
+   feedback button fade out for as long as it is (the CSS below keys on
+   html[data-box-landed]) and return as the reader scrolls on. Whatever ends
+   the box's phone layout (an unmount, a resize to desktop, a route change)
+   puts them back. The cover's words rise once it has been landed. */
+const landedKey = Symbol("breakout-box");
+const coverSeen = ref(typeof IntersectionObserver !== "function");
+let landedObserver = null;
+watch(
+  [swipeOn, boxEl],
+  ([on, el]) => {
+    landedObserver?.disconnect();
+    landedObserver = null;
+    clearBoxLanded(landedKey);
+    if (!on || !el || typeof IntersectionObserver !== "function") return;
+    landedObserver = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[entries.length - 1];
+        const landed = entry.intersectionRatio >= SWIPE_LANDED_RATIO;
+        markBoxLanded(landedKey, landed);
+        if (landed) coverSeen.value = true;
+      },
+      { threshold: [0, 0.25, 0.5, SWIPE_LANDED_RATIO, 0.8, 1] }
+    );
+    landedObserver.observe(el);
+  },
+  { flush: "post", immediate: true }
+);
+onBeforeUnmount(() => {
+  landedObserver?.disconnect();
+  plateWatch?.disconnect();
+  clearBoxLanded(landedKey);
+});
 </script>
 
 <template>
@@ -463,10 +552,12 @@ onBeforeUnmount(() => arrival?.disconnect());
           <div v-if="phoneLanding" class="bx-landing-row">
             <BoxTitleCard
               :title="section.title"
-              :picture="cardPicture"
-              :layers="ownCard?.layers || []"
+              :excerpt="coverExcerpt"
+              :picture="coverPicture"
+              :layers="coverPicture ? ownCard?.layers || [] : []"
               :darken="ownCard?.darken"
               :phone-hint="ownCard?.phoneHint"
+              :rise="coverSeen"
               variant="landing"
               @more="intoBox"
               @skip="keepGoing"
@@ -562,87 +653,22 @@ onBeforeUnmount(() => arrival?.disconnect());
             </button>
           </div>
         </nav>
-        <!-- On a phone: the reader decides. "Explore more" turns the
-             track's page (a swipe does too); "Keep going" carries on down
-             the chapter. -->
-        <nav
-          v-if="swipeOn && stopCount > 1 && (!phoneLanding || !atStart)"
-          ref="navEl"
-          class="bx-swipe-nav"
-          :class="{ 'bx-swipe-nav--arrived': arrived }"
-          aria-label="This box"
-        >
-          <span class="bx-rail-progress" aria-hidden="true"></span>
-          <div class="bx-swipe-where">
-            <button
-              type="button"
-              class="bx-rail-arrow bx-swipe-back"
-              aria-label="Previous"
-              title="Previous"
-              :disabled="atStart"
-              @click="prev"
-            >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.4"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M13 8H3m4-4L3 8l4 4" />
-              </svg>
-            </button>
-            <p class="bx-rail-where">
-              <span class="bx-rail-count">{{ pad2(stop + 1) }}</span>
-              <span class="bx-rail-of"> / {{ pad2(stopCount) }}</span>
-            </p>
-          </div>
-          <div class="bx-swipe-cues">
-            <button
-              type="button"
-              class="bx-cue bx-cue--more"
-              :disabled="atEnd"
-              @click="next"
-            >
-              <span>Explore more</span>
-              <svg
-                class="bx-cue-icon"
-                width="16"
-                height="16"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.4"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M3 8h10M9 4l4 4-4 4" />
-              </svg>
-            </button>
-            <button type="button" class="bx-cue bx-cue--on" @click="keepGoing">
-              <span>Keep going</span>
-              <svg
-                class="bx-cue-icon"
-                width="16"
-                height="16"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.4"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M8 3v10M4 9l4 4 4-4" />
-              </svg>
-            </button>
-          </div>
-        </nav>
+        <!-- On a phone (OPENBRAIN-210): one bar over the foot of the page.
+             Previous and Next turn it; on the last page Next carries on
+             down the chapter, so the box is never a trap. -->
+        <SwipeBar
+          v-if="swipeOn && stopCount > 1"
+          v-show="!barState.onCover"
+          :segments="barState.segments"
+          :current="barState.current"
+          :at-first="barState.atFirst"
+          :at-last="barState.atLast"
+          :caption="plate"
+          :first-back="phoneLanding ? 'Back to the cover' : ''"
+          @prev="prev"
+          @next="next"
+          @continue="keepGoing"
+        />
       </aside>
       <div
         v-if="floating"
@@ -1226,28 +1252,61 @@ onBeforeUnmount(() => arrival?.disconnect());
     container-type: normal;
   }
   .bx-rail-nav,
-  .bx-swipe-nav,
   .bx-snap {
     display: none;
   }
+  .bx.bx--swipe:not(.bx--floating) {
+    height: auto;
+    overflow: visible;
+  }
 }
 
-/* ── The swipe track (OPENBRAIN-187: phones, tablets) ─────────────────────
-   Below the two-column reader the box stays in the column and the page's
-   scroll is never taken over (a pin there is what made the page judder):
-   the track is a native horizontal scroller as wide as the box, a page at
-   a time, snapping to the points the box draws (.bx-snap). Its height is
-   in svh, never dvh: a block in the flow that follows the phone's address
-   bar moves the page under the reader (OPENBRAIN-185). A size container,
-   so each page sizes from it (100cqw is a page). No part ends on a page
-   of a few stray words: fitRailColumns evens its pages out (OPENBRAIN-194,
-   74). This height is the one for a screen too short to hold the box (a
-   phone on its side); on any other the box is one screen, below. */
+/* ── The swipe box (OPENBRAIN-187, OPENBRAIN-210: phones, tablets) ─────────
+   Phone-only rules, apart from the pinned track's above. Below the
+   two-column reader the box stays in the column and the page's scroll is
+   never taken over (a pin there is what made the page judder). It is one
+   whole screen (Maura's board, Figma 3889:29894: 390 x 844, edge to edge):
+   the track fills it, its pages one screen wide (a native swipe snapping to
+   the points the box draws, .bx-snap), and the bar (SwipeBar) lies over its
+   foot. svh, never dvh: a block in the flow that follows the phone's address
+   bar moves the page under the reader (OPENBRAIN-185). The track is a size
+   container, so each page sizes from it (100cqw is a page). The box's
+   heading is the cover's (BoxTitleCard) and only said here. */
+.bx.bx--swipe:not(.bx--floating) {
+  /* The bar's height, which a page's foot keeps clear of (SwipeBar: 3px of
+     progress, a 68px row, the phone's home-indicator inset). */
+  --bx-bar-h: calc(71px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--app-w, 100vw);
+  height: 100vh;
+  height: 100svh;
+  margin: 0 0 0 calc(50% - var(--app-w, 100vw) / 2);
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+}
+/* A phone on its side has no room for a screen's worth of page: the box is
+   as tall as its pages need and the page scrolls to the rest of it. */
+@media (max-height: 559px) {
+  .bx.bx--swipe:not(.bx--floating) {
+    height: auto;
+    min-height: 34rem;
+  }
+}
+.bx.bx--swipe:not(.bx--floating) .bx-hold {
+  flex: none;
+}
+.bx.bx--swipe:not(.bx--floating) .bx-intro {
+  padding: 1.5rem var(--reader-gutter-l, 1.25rem) 0.5rem;
+}
 .bx.bx--swipe:not(.bx--floating) .bx-body {
   position: relative;
-  height: clamp(22rem, 62vh, 40rem);
-  height: clamp(22rem, 62svh, 40rem);
-  margin: 0.5rem 0 0;
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+  margin: 0;
   padding: 0;
   overflow-x: auto;
   overflow-y: hidden;
@@ -1262,13 +1321,14 @@ onBeforeUnmount(() => arrival?.disconnect());
    shouldn't scroll me past a breakout box"). The box's top is a snap
    position of the page that a scroll may not pass over
    (scroll-snap-stop: always): a flick that would have carried the reader
-   past the box comes to rest with its heading under the top bar, and the
-   next one goes on (the box is taller than the screen, so inside it the
-   page scrolls freely). The browser's own scrolling does this, so nothing
-   is pinned and no script touches the page's scroll. The page is a snap
-   container only while it holds such a box, and only by proximity: away
-   from a box it never pulls (within a third of a screen above one, a
-   scroll that ends there settles on the box).
+   past the box comes to rest with the box filling the screen, and the next
+   one goes on. The browser's own scrolling does this, so nothing is pinned
+   and no script touches the page's scroll. The page is a snap container
+   only while it holds such a box, and only by proximity: away from a box it
+   never pulls. The snap area reaches well below the box, so it is always
+   taller than the screen: a snap area that covers the screen may rest
+   anywhere, and a reader who has scrolled on past the box is not pulled
+   back to its top.
    Only on iOS and iPadOS, where every browser is WebKit (the @supports
    below matches nothing else). WebKit stops at a snap-stop position
    between where a flick starts and where it would end before it looks at
@@ -1280,74 +1340,12 @@ onBeforeUnmount(() => arrival?.disconnect());
 .bx.bx--swipe:not(.bx--floating) {
   scroll-snap-align: start;
   scroll-snap-stop: always;
-  scroll-margin-top: calc(var(--reader-topbar-h, 4rem) + 0.5rem);
-  /* The snap area reaches well below the box, so it is always taller than
-     the screen: a snap area that covers the screen may rest anywhere, and
-     the reader who scrolls down inside the box to its buttons is not
-     pulled back to its top. */
+  scroll-margin-top: 0;
   scroll-margin-bottom: 75vh;
 }
 @supports (-webkit-touch-callout: none) {
   :global(html:has(.bx--swipe[data-section-slug])) {
     scroll-snap-type: y proximity;
-  }
-}
-/* One screen (Stuart, 20 Nov: "On my phone, I can't see the whole vertical
-   extent of the side scroll at once", OPENBRAIN-74). The box, heading,
-   track and buttons together, is as tall as what the reader sees with its
-   top resting where a jump or the snap leaves it (1rem under the top bar:
-   index.css's scroll-margin-top, readerJump's breathing room) and the
-   timeline strip below it: the track is what the heading and the buttons leave. A
-   picture is fitted to its page and the text is cut into pages of that
-   height, so everything is on screen at once and only sideways moves. svh,
-   the screen with the address bar showing: the box then fits whether or
-   not the bar is there, and never changes height as it comes and goes
-   (OPENBRAIN-185). Not on a screen under 560px tall, where the heading and
-   buttons would leave the track nothing, and never more than a tablet's
-   page needs. */
-@media (min-height: 560px) {
-  .bx.bx--swipe:not(.bx--floating) {
-    --bx-screen: calc(
-      100vh - var(--reader-topbar-h, 4rem) - var(--reader-timeline-h, 0px) -
-        1rem
-    );
-    display: flex;
-    flex-direction: column;
-    box-sizing: border-box;
-    height: min(var(--bx-screen), 56rem);
-    padding-top: 1rem;
-    padding-bottom: 0.75rem;
-  }
-  @supports (height: 100svh) {
-    .bx.bx--swipe:not(.bx--floating) {
-      --bx-screen: calc(
-        100svh - var(--reader-topbar-h, 4rem) - var(--reader-timeline-h, 0px) -
-          1rem
-      );
-    }
-  }
-  .bx.bx--swipe:not(.bx--floating) .bx-hold,
-  .bx.bx--swipe:not(.bx--floating) .bx-swipe-nav {
-    flex: none;
-  }
-  .bx.bx--swipe:not(.bx--floating) .bx-intro {
-    padding-top: 0.5rem;
-  }
-  .bx.bx--swipe:not(.bx--floating) .bx-title {
-    font-size: 1.25rem;
-  }
-  .bx.bx--swipe:not(.bx--floating) .bx-body {
-    flex: 1 1 0;
-    height: auto;
-    min-height: 0;
-  }
-  .bx.bx--swipe:not(.bx--floating) .bx-swipe-nav {
-    gap: 0.375rem;
-    margin-top: 0.5rem;
-    padding-top: 0.375rem;
-  }
-  .bx.bx--swipe:not(.bx--floating) .bx-cue {
-    min-height: 44px;
   }
 }
 .bx.bx--swipe .bx-body:focus-visible {
@@ -1378,17 +1376,8 @@ onBeforeUnmount(() => arrival?.disconnect());
   scroll-snap-align: start;
   pointer-events: none;
 }
-/* Retina's cover and its content share one native scroller. The controls
-   overlay the reserved foot of content pages, so entering never changes
-   the box's height. No touch interception: a widget owns its gestures. */
-.bx.bx--landing:not(.bx--floating) {
-  position: relative;
-  padding-top: 0;
-  padding-bottom: 0;
-}
-.bx.bx--landing:not(.bx--floating) .bx-body {
-  margin-top: 0;
-}
+/* The cover and the pages are one native scroller: the cover is the track's
+   first page, the box's own parts follow it. */
 .bx--landing .bx-body > .bx-landing-row {
   flex-direction: row;
 }
@@ -1396,112 +1385,38 @@ onBeforeUnmount(() => arrival?.disconnect());
   display: flex;
   flex-direction: column;
   width: max-content;
-  height: calc(100% - 112px);
+  height: 100%;
 }
-.bx.bx--landing .bx-swipe-nav {
-  position: absolute;
-  inset: auto 0 0;
-  height: 104px;
-  box-sizing: border-box;
-  margin-top: 0;
-  background: var(--bx-bg);
+/* Landed: while the box fills the screen the book's own chrome steps aside
+   (helper/boxLanded.js sets the attribute; it is cleared whenever the box
+   is not a phone box any more). Opacity fades them out, visibility takes
+   them out of the pointer's and the keyboard's way once they are gone. */
+:global(
+  html[data-box-landed]
+    :is(.reader-top-bar, .cover-logo-link, .ctl, .rv-fab, .listen-return)
+) {
+  opacity: 0;
+  visibility: hidden !important;
+  pointer-events: none;
+  transition:
+    opacity 0.2s ease,
+    visibility 0s linear 0.2s;
 }
-.bx--landing .bx-cue {
-  flex: 1 1 0;
-  min-width: 0;
+:global(
+  :root[data-reduce-motion="1"][data-box-landed]
+    :is(.reader-top-bar, .cover-logo-link, .ctl, .rv-fab, .listen-return)
+) {
+  transition: none;
 }
-.bx-swipe-nav {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin: 1rem var(--reader-gutter-l, 1.25rem) 0 var(--reader-gutter-l, 1.25rem);
-  padding-top: 0.5rem;
-  border-top: 1px solid var(--bx-hairline);
-}
-.bx-swipe-where {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-.bx-swipe-back {
-  width: 40px;
-  height: 40px;
-}
-.bx-swipe-cues {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-.bx-cue {
-  display: inline-flex;
-  flex: 1 1 9rem;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.6rem;
-  min-height: 48px;
-  padding: 0.5rem 0.9rem;
-  border: 1px solid var(--bx-ink);
-  border-radius: 0;
-  background: transparent;
-  color: var(--bx-ink);
-  font: 400 var(--ui-size-12) / 1.2 var(--font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 0.15s ease;
-}
-.bx-cue--more {
-  background: var(--bx-ink);
-  color: var(--bx-bg);
-}
-@media (hover: hover) {
-  .bx-cue:hover:not(:disabled) {
-    background: var(--bx-wash);
-  }
-  .bx-cue--more:hover:not(:disabled) {
-    background: var(--bx-ink-soft);
-  }
-}
-.bx-cue:disabled {
-  border-color: var(--bx-hairline);
-  background: transparent;
-  color: var(--bx-ink-soft);
-  opacity: 0.6;
-  cursor: default;
-}
-.bx-cue:focus-visible {
-  outline: 2px solid var(--bx-ink);
-  outline-offset: 2px;
-}
-.bx-cue-icon {
-  flex: none;
-}
-/* Arriving at the cues: each arrow nudges once the way it goes, the first
-   time only. Nothing loops, and under reduced motion nothing moves. */
-.bx-swipe-nav--arrived .bx-cue--more:not(:disabled) .bx-cue-icon {
-  animation: bx-nudge-x 0.9s ease-in-out 0.2s 1;
-}
-.bx-swipe-nav--arrived .bx-cue--on .bx-cue-icon {
-  animation: bx-nudge-y 0.9s ease-in-out 0.5s 1;
-}
-@keyframes bx-nudge-x {
-  0%,
-  100% {
-    transform: none;
-  }
-  40% {
-    transform: translateX(5px);
-  }
-}
-@keyframes bx-nudge-y {
-  0%,
-  100% {
-    transform: none;
-  }
-  40% {
-    transform: translateY(4px);
+@media (prefers-reduced-motion: reduce) {
+  :global(
+    :root:not([data-reduce-motion="0"])[data-box-landed] .reader-top-bar,
+    :root:not([data-reduce-motion="0"])[data-box-landed] .cover-logo-link,
+    :root:not([data-reduce-motion="0"])[data-box-landed] .ctl,
+    :root:not([data-reduce-motion="0"])[data-box-landed] .rv-fab,
+    :root:not([data-reduce-motion="0"])[data-box-landed] .listen-return
+  ) {
+    transition: none;
   }
 }
 /* A still title card (OPENBRAIN-77) sits on top of its box as one block:
@@ -1563,20 +1478,12 @@ onBeforeUnmount(() => arrival?.disconnect());
   }
 }
 
-:root[data-reduce-motion="1"] .bx-rail-arrow,
-:root[data-reduce-motion="1"] .bx-cue {
+:root[data-reduce-motion="1"] .bx-rail-arrow {
   transition: none;
 }
-:root[data-reduce-motion="1"] .bx-cue-icon {
-  animation: none !important;
-}
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-reduce-motion="0"]) .bx-rail-arrow,
-  :root:not([data-reduce-motion="0"]) .bx-cue {
+  :root:not([data-reduce-motion="0"]) .bx-rail-arrow {
     transition: none;
-  }
-  :root:not([data-reduce-motion="0"]) .bx-cue-icon {
-    animation: none !important;
   }
 }
 

@@ -214,6 +214,35 @@ describe("RailPart", () => {
     expect(fig.attributes("style")).toContain("--rf-count: 2");
   });
 
+  it("reads the text first and the pictures after on a phone, the pictures first on the track (OPENBRAIN-210)", async () => {
+    for (const [mode, order] of [
+      ["swipe", ["rp-text", "rp-figure"]],
+      ["track", ["rp-figure", "rp-text"]],
+    ]) {
+      const w = mountPart({ figures: ["figK"] }, mode);
+      await nextTick();
+      const kids = [...w.find("[data-rail-part]").element.children].filter(
+        (el) => !el.classList.contains("rp-on-card")
+      );
+      expect(
+        kids.map((el) => order.find((c) => el.classList.contains(c)))
+      ).toEqual(order);
+      w.unmount();
+    }
+  });
+
+  it("repeats a part's title on its later pages from the text block, and marks a titled part", async () => {
+    const w = mount(RailPart, {
+      props: { part: { id: "p1", title: "Humoral theory", explore: true } },
+      slots: { default: "<p>Text</p>" },
+      global: { stubs, provide: { exploreRail: ref("swipe") } },
+    });
+    await nextTick();
+    expect(w.find(".rp-text").classes()).toContain("rp-text--titled");
+    expect(w.find(".rp-text > h3.rp-title").text()).toBe("Humoral theory");
+    w.unmount();
+  });
+
   /* The box opens on a still title card (OPENBRAIN-77): the lead picture
      is on the card, so the first part leaves it off the track. */
   describe("under a still title card", () => {

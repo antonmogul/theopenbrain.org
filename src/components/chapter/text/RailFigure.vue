@@ -19,8 +19,13 @@ import { publicAsset } from "@/helper/publicAsset.mjs";
  *   sizes the figure to its images (fitRailFigures, helper/exploreRail.js:
  *   --rp-figure-w, --rp-plates-h); until it has, the images fit the column
  *   the CSS gives them.
- * - "swipe" (a phone): every plate is a page as wide as the track, its
- *   image as large as the page allows, its own label underneath.
+ * - "swipe" (a phone, OPENBRAIN-210; Figma 3889:29968, 30042): every plate
+ *   is a whole page as wide as the track. A photograph fills it (cover
+ *   crop, held on the image's focal point); line art and diagrams, which
+ *   have a white ground, sit centred on a white page with 24px gutters. The
+ *   label's row is not here: the box's bar carries it beside its arrows
+ *   (BreakoutBox reads it from the plate's data-plate-* attributes), and
+ *   opens the legend over the picture.
  *
  * The label's row is under the picture, where the figure pane has it
  * (Maura, 25 Nov, OPENBRAIN-83: "could we always place them at the bottom,
@@ -30,7 +35,11 @@ import { publicAsset } from "@/helper/publicAsset.mjs";
 import { computed, inject, ref, unref } from "vue";
 import DemoModal from "@/components/chapter/demos/DemoModal.vue";
 import FigureImages from "@/components/chapter/Illus/FigureImages.vue";
-import { railFigureLabel } from "@/helper/railFigure";
+import {
+  plateTone,
+  railFigureLabel,
+  sampleBorderTone,
+} from "@/helper/railFigure";
 
 const props = defineProps({
   /** "FIG E"; empty for a picture with no number. */
@@ -86,10 +95,19 @@ function openLabel(image, i) {
 /* Each image's width / height, known once it has loaded: the plates are
    sized by it (the CSS here, and the track's fit). */
 const ratios = ref({});
+/* What each picture is on a phone's page: "photo" or "art" (railFigure.js). */
+const tones = ref({});
 function onLoad(i, event) {
   const { naturalWidth: w, naturalHeight: h } = event.target || {};
   if (w > 0 && h > 0) ratios.value = { ...ratios.value, [i]: w / h };
+  if (mode.value === "swipe" && event.target && !tones.value[i])
+    tones.value = {
+      ...tones.value,
+      [i]: plateTone(props.images[i], sampleBorderTone(event.target)),
+    };
 }
+const toneOf = (image, i) =>
+  tones.value[i] || (image?.focus ? "photo" : undefined);
 const plateStyle = (i) =>
   ratios.value[i] ? { "--rf-ratio": String(ratios.value[i]) } : undefined;
 /* The tallest image's ratio, once every image has loaded: on the phone's
@@ -158,6 +176,10 @@ function open(i) {
         :key="image.src + i"
         class="rf-plate"
         data-rail-plate
+        :data-plate-label="plateLabel(image) || label || undefined"
+        :data-plate-name="image.title || title || name || image.alt"
+        :data-plate-legend="legendOf(image) || undefined"
+        :data-plate-tone="toneOf(image, i)"
         :style="plateStyle(i)"
       >
         <div class="rf-frame">
@@ -165,6 +187,11 @@ function open(i) {
             class="rf-img"
             :src="publicAsset(image.src)"
             :alt="image.alt || legendOf(image) || figureName"
+            :style="
+              image.focus && mode === 'swipe'
+                ? { objectPosition: image.focus }
+                : undefined
+            "
             decoding="async"
             draggable="false"
             @load="onLoad(i, $event)"
@@ -397,7 +424,6 @@ function open(i) {
   object-fit: contain;
 }
 .rf.rf--swipe {
-  --rf-gutter: var(--reader-gutter-l, 1.25rem);
   width: calc(var(--rf-count, 1) * 100cqw);
 }
 .rf--swipe .rf-plates {
@@ -406,7 +432,52 @@ function open(i) {
 .rf--swipe .rf-plate {
   box-sizing: border-box;
   flex: 1 1 0;
-  padding-inline: var(--rf-gutter);
+}
+/* ── A phone's page (OPENBRAIN-210), clearly apart from the track's rules
+   above: the plate is the whole page and the box's bar lies over its foot
+   (--bx-bar-h, BreakoutBox). */
+.rf--swipe .rf-plates {
+  flex: 1 1 auto;
+  align-items: stretch;
+  height: 100%;
+  max-height: none;
+}
+.rf--swipe .rf-plate {
+  position: relative;
+  justify-content: stretch;
+  height: 100%;
+  max-height: none;
+  padding: 0;
+  background: rgb(var(--color-dark-surface));
+}
+.rf--swipe .rf-plate[data-plate-tone="photo"] {
+  background: #000;
+}
+.rf--swipe .rf-plate[data-plate-tone="art"] {
+  background: #fff;
+}
+.rf--swipe .rf-frame {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  aspect-ratio: auto;
+  max-height: none;
+}
+.rf--swipe .rf-plate[data-plate-tone="art"] .rf-frame {
+  inset: 24px 24px calc(var(--bx-bar-h, 71px) + 24px);
+}
+.rf--swipe .rf-img {
+  object-fit: cover;
+  object-position: center;
+}
+.rf--swipe .rf-plate:not([data-plate-tone]) .rf-img {
+  opacity: 0;
+}
+.rf--swipe .rf-plate[data-plate-tone="art"] .rf-img {
+  object-fit: contain;
+}
+.rf--swipe .rf-bar {
+  display: none;
 }
 .rf--flow {
   height: auto;

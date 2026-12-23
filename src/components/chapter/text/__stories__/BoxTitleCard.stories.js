@@ -132,8 +132,37 @@ export const RetinaLanding = {
   }),
 };
 
-/** A phone's swipe track: the picture, the title and Skip, above the
- *  pages. */
+const phone = (args) => ({
+  components: { BoxTitleCard },
+  setup: () => ({ args }),
+  template: `<div data-chapter="fund" class="chapter-reader" style="${GROUND}width:min(390px,100%);height:844px;container-type:size"><BoxTitleCard v-bind="args" /></div>`,
+});
+
+/** A phone's box opens on this (OPENBRAIN-210, Figma 3889:29908): the
+ *  picture across the whole screen under a 25% overlay, the title bottom
+ *  left, three lines of the box's opening and the two pills. Best seen in
+ *  the toolbar's phone viewport. */
+export const PhoneCover = {
+  args: {
+    variant: "landing",
+    progress: null,
+    title: "Hippocrates: the sacred disease and the four humours",
+    picture: {
+      src: `${IMG}/narrative/hippocrates-bust.jpg`,
+      alt: "Marble bust of Hippocrates in profile, from the British Museum.",
+    },
+  },
+  render: phone,
+};
+
+/** A box with no picture opens on its own ground, with the same words. */
+export const PhoneCoverWithoutPicture = {
+  args: { ...PhoneCover.args, picture: null },
+  render: phone,
+};
+
+/** A phone's swipe track, before the cover (kept for the older still
+ *  block): the picture, the title and Skip, above the pages. */
 export const Phone = {
   args: {
     variant: "simple",

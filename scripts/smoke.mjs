@@ -1077,6 +1077,14 @@ async function main() {
                   if (!plate.getClientRects().length) continue;
                   const bar = plate.querySelector("[data-rail-figure-bar]");
                   const art = plate.querySelector(".rf-frame");
+                  // A phone's plate is the whole page; its caption and legend
+                  // live in the box's bottom bar (OPENBRAIN-210), so only the
+                  // press-to-open button is asked for there.
+                  if (track.dataset.railMode === "swipe") {
+                    if (!art?.querySelector("button.rf-zoom"))
+                      out.push(`${slug} has a plate that cannot be opened`);
+                    continue;
+                  }
                   // The picture is pressed to open it full screen
                   // (OPENBRAIN-82): its button lies over the frame.
                   if (

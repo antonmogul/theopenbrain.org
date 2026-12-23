@@ -25,7 +25,10 @@
  * on the pinned "track" a picture is a column of its own beside the text,
  * and picture and text are each centred in the track's height; on the
  * phone's "swipe" track every picture and every column of text is a page
- * as wide as the track, and the track snaps from page to page.
+ * as wide as the track, and the track snaps from page to page. There the
+ * text leads and the pictures follow (OPENBRAIN-210; Figma 3889:29894 reads
+ * epilepsy, bust, humours, woodcut, diagram): the order is the DOM's, not a
+ * CSS order, so a screen reader hears what a swipe shows.
  */
 import { computed, inject, unref } from "vue";
 import IllustrationInline from "@/components/chapter/Illus/IllustrationInline.vue";
@@ -124,6 +127,12 @@ const plates = computed(
     shownFigures.value.reduce((sum, fig) => sum + (fig.plates?.length || 1), 0)
 );
 
+/* The part's blocks in the order they are read: pictures first on the
+   track, the text first on a phone's pages. */
+const blocks = computed(() =>
+  mode.value === "swipe" ? ["text", "figures"] : ["figures", "text"]
+);
+
 const titleId = computed(() => `rail-part-title-${props.part.id}`);
 const label = computed(() =>
   props.part.title ? undefined : `Part ${props.index + 1} of ${props.count}`
@@ -167,43 +176,52 @@ const label = computed(() =>
       :caption="onCard.caption"
       :name="onCard.name"
     />
-    <RailFigure
-      v-if="shownPicture"
-      class="rp-figure rp-picture"
-      data-rail-figure
-      :images="shownPicture"
-      :name="part.title"
-    />
-    <template v-for="fig in shownFigures" :key="fig.id">
-      <RailFigure
-        v-if="fig.plates"
-        class="rp-figure"
-        data-rail-figure
-        :data-rail-figure-id="fig.id"
-        :label="fig.label"
-        :title="fig.title"
-        :images="fig.plates"
-        :caption="fig.caption"
-      />
+    <template v-for="block in blocks" :key="block">
+      <template v-if="block === 'figures'">
+        <RailFigure
+          v-if="shownPicture"
+          class="rp-figure rp-picture"
+          data-rail-figure
+          :images="shownPicture"
+          :name="part.title"
+        />
+        <template v-for="fig in shownFigures" :key="fig.id">
+          <RailFigure
+            v-if="fig.plates"
+            class="rp-figure"
+            data-rail-figure
+            :data-rail-figure-id="fig.id"
+            :label="fig.label"
+            :title="fig.title"
+            :images="fig.plates"
+            :caption="fig.caption"
+          />
+          <div
+            v-else
+            class="rp-figure rp-figure--shell"
+            data-rail-figure
+            :data-rail-figure-id="fig.id"
+          >
+            <IllustrationInline :animation-id="fig.id" />
+          </div>
+        </template>
+      </template>
+      <div v-else-if="part.screen" class="rp-screen" :aria-label="part.title">
+        <h3 :id="titleId" class="sr-only">{{ part.title }}</h3>
+        <slot />
+      </div>
       <div
         v-else
-        class="rp-figure rp-figure--shell"
-        data-rail-figure
-        :data-rail-figure-id="fig.id"
+        class="rp-text"
+        :class="{ 'rp-text--titled': !!part.title }"
+        data-rail-columns
       >
-        <IllustrationInline :animation-id="fig.id" />
+        <h3 v-if="part.title" :id="titleId" class="rp-title">
+          {{ part.title }}
+        </h3>
+        <slot />
       </div>
     </template>
-    <div v-if="part.screen" class="rp-screen" :aria-label="part.title">
-      <h3 :id="titleId" class="sr-only">{{ part.title }}</h3>
-      <slot />
-    </div>
-    <div v-else class="rp-text" data-rail-columns>
-      <h3 v-if="part.title" :id="titleId" class="rp-title">
-        {{ part.title }}
-      </h3>
-      <slot />
-    </div>
   </div>
 </template>
 
@@ -429,40 +447,110 @@ const label = computed(() =>
   break-inside: avoid;
 }
 
-/* ── On the phone's swipe track ───────────────────────────────────────────
-   Every picture and every column of text is a page exactly the track's
-   width, with the page's own gutters inside it, so the track's snap points
-   (BreakoutBox, one per page) fall on every one of them. A figure of
-   plates is a page for each image (RailFigure sizes itself). */
+/* ── On the phone's swipe track (OPENBRAIN-210) ───────────────────────────
+   Figma 3889:29926 / 29947 / 30013. Every picture and every column of text
+   is a whole page exactly the track's width, so the track's snap points
+   (BreakoutBox, one per page) fall on every one of them, and the box's bar
+   lies over the foot of each (--bx-bar-h). A page of text: the part's title
+   in Plex Sans SemiBold 24/28.8, centred, 62px down (and again on each page
+   the part runs on to: fitSwipeText copies it), the body 15/23.7 Regular on
+   24px gutters from 160px down (88px for a part with no title), no
+   hyphenation, and a foot that clears the bar. The columns are the text's
+   pages: no page is left with a few stray lines (fitSwipeText evens them out
+   with --rp-extra, negative; OPENBRAIN-74). */
 .rp--swipe {
-  --rp-gutter: var(--reader-gutter-l, 1.25rem);
+  --rp-gutter: 24px;
+  --rp-top: 88px;
+  --rp-foot: calc(var(--bx-bar-h, 71px) + 20px);
   gap: 0;
+}
+@media (max-height: 700px) {
+  .rp--swipe {
+    --rp-top: 72px;
+  }
 }
 .rp--swipe .rp-figure {
   min-width: 0;
   max-width: none;
+  overflow: visible;
 }
 .rp--swipe .rp-figure--shell {
   box-sizing: border-box;
   width: 100cqw;
-  padding: 0 var(--rp-gutter);
+  padding: 0 var(--rp-gutter) var(--bx-bar-h, 71px);
 }
-/* The pages of text are the track's height, less what this part's pages
-   each give up so that its last one is not a stray few lines (--rp-extra,
-   negative: fitRailColumns, OPENBRAIN-74). Only a part with a remainder is
-   cut, so the others' pages break where they did. */
+.rp--swipe .rp-text--titled {
+  --rp-top: 160px;
+}
+@media (max-height: 700px) {
+  .rp--swipe .rp-text--titled {
+    --rp-top: 128px;
+  }
+}
 .rp--swipe .rp-text {
+  position: relative;
   box-sizing: content-box;
   align-self: flex-start;
   width: calc(100cqw - 2 * var(--rp-gutter));
-  height: calc(100% + var(--rp-extra, 0px));
+  height: calc(100% - var(--rp-top) - var(--rp-foot) + var(--rp-extra, 0px));
+  margin-top: var(--rp-top);
   padding: 0 var(--rp-gutter);
   column-width: calc(100cqw - 2 * var(--rp-gutter));
   column-gap: calc(2 * var(--rp-gutter));
   column-fill: auto;
+  font-family: var(--font-body);
+  font-size: var(--ui-size-15);
+  font-weight: 400;
+  line-height: 1.58; /* 23.7px */
+  letter-spacing: 0; /* the page's inherited tracking is for the column */
+  hyphens: none;
+  -webkit-hyphens: none;
+  color: var(--bx-ink, #fff);
 }
-.rp--swipe .rp-title {
-  font-size: 1.35rem;
+.rp--swipe .rp-title,
+.rp--swipe .rp-text :deep(.rp-title--repeat) {
+  position: absolute;
+  top: calc(62px - var(--rp-top));
+  left: var(--rp-gutter);
+  width: calc(100cqw - 2 * var(--rp-gutter));
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.2; /* 28.8px */
+  letter-spacing: 0;
+  text-align: center;
+  text-wrap: balance;
+}
+/* The same title on a page the part runs on to: page n is n track widths
+   along (set by fitSwipeText as --rp-page). */
+.rp--swipe .rp-text :deep(.rp-title--repeat) {
+  left: calc(var(--rp-gutter) + var(--rp-page, 1) * 100cqw);
+}
+/* The body is set as the design's text, whatever it is made of: an
+   extract's medium weight, justified measure and chapter colour (index.css)
+   give way to plain white body copy. */
+.bx--swipe .rp.rp--swipe .rp-text :deep(.P),
+.bx--swipe .rp.rp--swipe .rp-text :deep(p),
+.bx--swipe .rp.rp--swipe .rp-text :deep(blockquote) {
+  font-size: inherit;
+  font-weight: 400;
+  line-height: inherit;
+  letter-spacing: 0;
+  hyphens: none;
+  -webkit-hyphens: none;
+  text-align: left;
+  color: var(--bx-ink, #fff);
+}
+.bx--swipe .rp.rp--swipe .rp-text :deep(blockquote) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  max-width: none;
+}
+/* A widget's page keeps its working area clear of the bar. */
+.rp--swipe .rp-screen {
+  box-sizing: border-box;
+  padding-bottom: var(--bx-bar-h, 71px);
 }
 
 /* On paper there is no sideways: the pictures, then the text in two
