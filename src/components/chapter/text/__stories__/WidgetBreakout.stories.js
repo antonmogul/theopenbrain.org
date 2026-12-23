@@ -148,7 +148,11 @@ export const AttentionBreakout = {
 /* Attention (OPENBRAIN-215): the two designs that used to be "Coming soon"
    cards, as the chapter's blocks leave them once the uploads are published
    (credit without "Build: to come"). The database is not updated until the
-   migrations are pushed, so the story supplies the uploads. */
+   migrations are pushed, so the story supplies the uploads. The story smoke
+   allows no outside request, so the Google Fonts links are left out here
+   (the widgets name fallback faces); the real chapter still loads them. */
+const withoutWebFonts = (html) =>
+  html.replace(/<link[^>]*fonts\.(?:googleapis|gstatic)\.com[^>]*>\s*/g, "");
 const attentionUpload = (slug, title) => ({
   api: {
     widget_uploads: async () => [
@@ -157,7 +161,7 @@ const attentionUpload = (slug, title) => ({
         title,
         ramp: "lear",
         status: "published",
-        html: await loadWidgetHtml(slug),
+        html: withoutWebFonts(await loadWidgetHtml(slug)),
       },
     ],
   },
