@@ -37,27 +37,6 @@ const slider = () => wrapper.get('[role="slider"]');
 const isOpen = () => dock().classes().includes("is-open");
 const live = () => wrapper.get('[aria-live="polite"]').text();
 const press = (key, opts = {}) => slider().trigger("keydown", { key, ...opts });
-const preview = () => wrapper.find('[data-testid="timeline-preview"]');
-const mapButton = () => wrapper.get('button[aria-label="Open chapter map"]');
-const dialog = () => document.querySelector('[role="dialog"]');
-
-/** Click the map button and wait for the map (loaded on first open). */
-async function openMap() {
-  await mapButton().trigger("click");
-  await vi.waitFor(() => {
-    if (!dialog()) throw new Error("no map yet");
-  });
-  await flushPromises();
-  return dialog();
-}
-
-/** A press of the pointer inside the map (teleported out of the dock). */
-function pressInMap(el, pointerType = "mouse") {
-  el.dispatchEvent(
-    new window.PointerEvent("pointerdown", { bubbles: true, pointerType })
-  );
-}
-
 /** The x (in the bars) of item `index`'s bar centre at the stubbed width. */
 function centerOf(index) {
   const bar = testBars(testModel(), WIDTH).find(
@@ -238,6 +217,15 @@ describe("ChapterTimeline — peek", () => {
     expect(isOpen()).toBe(false);
   });
 
+  it("offers no full-screen chapter map (OPENBRAIN-88)", async () => {
+    mountTimeline();
+    await slider().trigger("focus");
+    expect(wrapper.find('[aria-label="Open chapter map"]').exists()).toBe(
+      false
+    );
+    expect(wrapper.find('[aria-haspopup="dialog"]').exists()).toBe(false);
+  });
+
   it("previews the bar under the mouse and jumps on click", async () => {
     mountTimeline();
     await dock().trigger("pointerenter", { pointerType: "mouse" });
@@ -319,170 +307,6 @@ describe("ChapterTimeline — peek", () => {
   });
 });
 
-describe("ChapterTimeline — map", () => {
-  it("opens a modal dialog that traps Tab, closes on Escape and gives focus back", async () => {
-    mountTimeline({ layers: testLayers() });
-    await slider().trigger("focusin");
-    const button = wrapper.get('button[aria-label="Open chapter map"]');
-    expect(button.attributes("aria-haspopup")).toBe("dialog");
-    expect(button.attributes("tabindex")).toBe("0");
-
-    const map = await openMap();
-    expect(map.getAttribute("aria-modal")).toBe("true");
-    expect(map.textContent).toContain("Chapter map");
-    expect(map.textContent).toContain("The Eye");
-    expect(button.attributes("aria-expanded")).toBe("true");
-    const inline = () => document.documentElement.getAttribute("style") || "";
-    expect(inline()).toContain("overflow: hidden");
-
-    const focusable = [...map.querySelectorAll("button")];
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    expect(document.activeElement).toBe(first);
-    expect(first.getAttribute("aria-label")).toBe("Close chapter map");
-
-    // Shift+Tab from the first wraps to the last, Tab from the last back.
-    first.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: "Tab",
-        shiftKey: true,
-        bubbles: true,
-      })
-    );
-    expect(document.activeElement).toBe(last);
-    last.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Tab", bubbles: true })
-    );
-    expect(document.activeElement).toBe(first);
-
-    first.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
-    );
-    await flushPromises();
-    expect(dialog()).toBeNull();
-    expect(inline()).not.toContain("overflow");
-    expect(document.activeElement).toBe(button.element);
-    expect(isOpen()).toBe(true);
-
-    // Focus leaving the dock folds it again.
-    const outside = document.createElement("button");
-    document.body.appendChild(outside);
-    outside.focus();
-    await nextTick();
-    expect(isOpen()).toBe(false);
-    expect(preview().exists()).toBe(false);
-  });
-
-  it("jumps from a map entry to the section's heading and folds the dock", async () => {
-    // Long enough after the press on the map button that a focus coming
-    // back would read as the keyboard's.
-    let now = 1000;
-    vi.spyOn(performance, "now").mockImplementation(() => now);
-    mountTimeline();
-    await dock().trigger("pointerenter", { pointerType: "mouse" });
-    await dock().trigger("pointerdown", { pointerType: "mouse" });
-    await openMap();
-    now += 5000;
-    const entry = [...document.querySelectorAll(".map-section-head")].find(
-      (b) => b.textContent.includes("Circuits")
-    );
-    pressInMap(entry);
-    entry.click();
-    await flushPromises();
-
-    expect(wrapper.emitted("jump")).toEqual([
-      [{ index: 5, anchorId: "s2" }, { pointer: true }],
-    ]);
-    expect(dialog()).toBeNull();
-    // No peek left open, and no preview of the place the reader left (p2).
-    expect(isOpen()).toBe(false);
-    expect(dock().attributes("style")).toContain(`height: ${REST_H}px`);
-    expect(preview().exists()).toBe(false);
-    expect(document.activeElement).not.toBe(mapButton().element);
-    await wrapper.setProps({ position: 5.1 });
-    expect(isOpen()).toBe(false);
-  });
-
-  it("folds the dock when a click closes the map", async () => {
-    let now = 1000;
-    vi.spyOn(performance, "now").mockImplementation(() => now);
-    mountTimeline();
-    await dock().trigger("pointerenter", { pointerType: "mouse" });
-    await dock().trigger("pointerdown", { pointerType: "mouse" });
-    const map = await openMap();
-    now += 5000;
-    const close = map.querySelector('[aria-label="Close chapter map"]');
-    pressInMap(close);
-    close.click();
-    await flushPromises();
-
-    expect(dialog()).toBeNull();
-    expect(isOpen()).toBe(false);
-    expect(preview().exists()).toBe(false);
-    // Focus isn't left on <body>: it goes to the dock itself, not the
-    // slider (which would take the page's scroll keys), and doesn't peek.
-    expect(document.activeElement).toBe(dock().element);
-    expect(document.activeElement).not.toBe(slider().element);
-    // PageDown is the page's again: the slider's cursor doesn't move.
-    await dock().trigger("keydown", { key: "PageDown" });
-    expect(isOpen()).toBe(false);
-    // Nothing holds it open: hovering in and out works as before.
-    await dock().trigger("pointerenter", { pointerType: "mouse" });
-    expect(isOpen()).toBe(true);
-    await dock().trigger("pointerleave", { pointerType: "mouse" });
-    expect(isOpen()).toBe(false);
-  });
-
-  it("on touch, a tap that closes the map leaves the scroll fold working", async () => {
-    let now = 1000;
-    vi.spyOn(performance, "now").mockImplementation(() => now);
-    mountTimeline();
-    const bars = wrapper.get(".tl-bars");
-    const tapDock = async () => {
-      await bars.trigger("pointerdown", { pointerType: "touch", clientX: 4 });
-      await bars.trigger("click", { clientX: 4 });
-    };
-    await tapDock();
-    expect(isOpen()).toBe(true);
-    await mapButton().trigger("pointerdown", { pointerType: "touch" });
-    const map = await openMap();
-    now += 5000;
-    const close = map.querySelector('[aria-label="Close chapter map"]');
-    pressInMap(close, "touch");
-    close.click();
-    await flushPromises();
-    expect(isOpen()).toBe(false);
-    expect(preview().exists()).toBe(false);
-    expect(document.activeElement).toBe(dock().element);
-
-    // Peek again, then scroll the page past the fold distance.
-    now += 1000;
-    await tapDock();
-    expect(isOpen()).toBe(true);
-    const scrollY = Object.getOwnPropertyDescriptor(window, "scrollY");
-    Object.defineProperty(window, "scrollY", {
-      configurable: true,
-      value: 200,
-    });
-    try {
-      await wrapper.setProps({ position: 3.2 });
-      expect(isOpen()).toBe(false);
-    } finally {
-      if (scrollY) Object.defineProperty(window, "scrollY", scrollY);
-      else delete window.scrollY;
-    }
-  });
-
-  it("hides the map button with the peek", () => {
-    mountTimeline();
-    expect(
-      wrapper
-        .get('button[aria-label="Open chapter map"]')
-        .attributes("tabindex")
-    ).toBe("-1");
-  });
-});
-
 describe("ChapterTimeline — page contract", () => {
   it("publishes the resting and peek clearances while mounted", () => {
     // Read through the attribute: happy-dom's getPropertyValue goes stale
@@ -554,12 +378,10 @@ describe("ChapterTimeline — page contract", () => {
     const open = zIndex("../ChapterTimeline.vue", ".ctl.is-open");
     const sidebar = zIndex("../../ReaderSidebar.vue", ".toolkit-panel");
     const editBar = zIndex("../../TextComp.vue", ".edit-bar");
-    const map = zIndex("../TimelineMap.vue", ".ctl-map");
     // At rest under the sidebar; open, its preview card shows over it.
     expect(rest).toBeLessThan(sidebar);
     expect(open).toBeGreaterThan(sidebar);
     expect(open).toBeLessThan(editBar);
-    expect(open).toBeLessThan(map);
   });
 
   it("renders an empty chapter without bars", () => {

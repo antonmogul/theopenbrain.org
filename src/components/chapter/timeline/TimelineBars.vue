@@ -5,8 +5,8 @@
  * round dots, a little larger than the dashes. The read part fills in
  * chapter colour.
  *
- * Expanded, it adds the section labels above the bars, a trending cap on
- * the bars other readers highlight most, and two lanes under them: what the
+ * Expanded, it adds the section labels above the bars and two lanes under
+ * them: what the
  * chapter shows there (dashed widget frame, figure frame, video ▶, break ◆)
  * and what this reader left (highlights in their colour, notes ✎).
  *
@@ -32,7 +32,7 @@ const props = defineProps({
   position: { type: Number, default: 0 },
   /** px, the area reserved for marks (their height comes from CSS tokens). */
   barHeight: { type: Number, default: 12 },
-  /** Labels, trending caps and the two lanes. */
+  /** Labels and the two lanes. */
   expanded: { type: Boolean, default: false },
   /** Item index of the bar drawn in ink (pointer or keyboard), -1 for none. */
   cursor: { type: Number, default: -1 },
@@ -50,7 +50,7 @@ const props = defineProps({
 
 const emit = defineEmits(["hover", "pick"]);
 
-// Expanded geometry, top to bottom (px): labels, room for trending caps,
+// Expanded geometry, top to bottom (px): labels, a gap,
 // the bars, then the content lane and the "you" lane.
 const LABEL_H = 14;
 const CAP_ROOM = 4;
@@ -223,23 +223,6 @@ const labels = computed(() => {
     free = bar.x + run.label.length * LABEL_CHAR_W + LABEL_PAD;
   }
   return out;
-});
-
-const caps = computed(() => {
-  const trending = layers.value.trending;
-  if (!props.expanded || !trending?.size) return [];
-  const out = [];
-  let max = 0;
-  for (const bar of bars.value) {
-    let count = 0;
-    for (let i = bar.from; i < bar.to; i++)
-      for (const t of trending.get(i) || []) count += t.count || 0;
-    if (!count) continue;
-    max = Math.max(max, count);
-    out.push({ x: bar.x, w: bar.w, y: barTop(bar) - 3, count });
-  }
-  // More readers, a stronger cap.
-  return out.map((c) => ({ ...c, opacity: px(0.4 + (0.6 * c.count) / max) }));
 });
 
 function glyph(type, cx, cy) {
@@ -509,16 +492,6 @@ defineExpose({ centerOf });
         :d="cursorBar.d"
       />
 
-      <rect
-        v-for="cap in caps"
-        :key="cap.x"
-        class="tl-cap"
-        :x="cap.x"
-        :y="cap.y"
-        :width="cap.w"
-        height="2"
-        :opacity="cap.opacity"
-      />
       <path
         v-for="dot in yourMarks.dots"
         :key="dot.color"
@@ -607,10 +580,6 @@ defineExpose({ centerOf });
 /* The mark under the pointer or keyboard cursor. */
 .tl-cursor {
   fill: rgb(var(--color-ink));
-}
-
-.tl-cap {
-  fill: rgb(var(--tl-accent-deep));
 }
 
 .tl-dot {

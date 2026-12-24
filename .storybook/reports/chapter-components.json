@@ -1,8 +1,8 @@
 {
   "scope": "src/components/chapter/**/*.vue",
   "taxonomy": "Chapter",
-  "sourceCount": 92,
-  "coveredCount": 92,
+  "sourceCount": 91,
+  "coveredCount": 91,
   "excludedCount": 0,
   "excluded": [],
   "groups": {
@@ -421,11 +421,6 @@
     {
       "source": "src/components/chapter/timeline/TimelineBars.vue",
       "storyFile": "src/components/chapter/timeline/__stories__/TimelineBars.stories.js",
-      "story": "Default"
-    },
-    {
-      "source": "src/components/chapter/timeline/TimelineMap.vue",
-      "storyFile": "src/components/chapter/timeline/__stories__/TimelineMap.stories.js",
       "story": "Default"
     },
     {

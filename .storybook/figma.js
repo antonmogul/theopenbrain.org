@@ -88,7 +88,6 @@ export const FIGMA_BY_TITLE = {
   "Chapter/ReaderShell/ChapterTimeline": "136-866",
   "Chapter/ReaderShell/TimelineBars": "131-65",
   "Chapter/ReaderShell/TimelinePreview": "136-867",
-  "Chapter/ReaderShell/TimelineMap": "136-878",
   // Decks and the deck editor (OPENBRAIN-129)
   "Dashboard/Sections/Decks": "137-162",
   "Deck/Editor/NewDeckDialog": "137-63",
