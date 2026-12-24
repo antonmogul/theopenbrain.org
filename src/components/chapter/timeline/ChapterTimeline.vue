@@ -6,7 +6,7 @@
  * already read in the chapter colour. It replaces the 2px progress line that
  * ran along the top bar.
  *
- * Three states:
+ * Two states:
  *   rest  a 20px strip (REST_H, published as --reader-timeline-h so the
  *         figure pane stops above it; the sidebar keeps clear of PEEK_H)
  *         with the % read. Below 768px it is 28px (REST_H_PHONE, published
@@ -14,9 +14,9 @@
  *         sharing a dash (OPENBRAIN-72): one mark per paragraph in a phone's
  *         width left each about a pixel tall;
  *   peek  pointer over it, keyboard focus in it, or a tap on touch: PEEK_H
- *         tall, with section labels, the content and "you" lanes, a preview
- *         card for the bar under the pointer and the map button;
- *   map   TimelineMap, full screen (loaded on first open).
+ *         tall, with section labels, the content and "you" lanes and a preview
+ *         card for the bar under the pointer. There is no full-screen view
+ *         (OPENBRAIN-88).
  *
  * The bar area is the slider: the arrow keys move a cursor bar (its preview
  * shows and a polite live region reads it), PageUp/PageDown go by section,
@@ -26,15 +26,11 @@
  * keyboard does, so a click doesn't leave it holding the page's scroll keys.
  *
  * A jump moves focus to where it lands (useChapterTimeline.jumpTo), so the
- * dock folds behind it. Closing the map from the keyboard puts focus back on
- * the map button, in the peek; closing it with a click or tap folds the dock
- * and puts focus on the slider, without peeking. If the map's code fails to
- * load, the button lets go and the next click tries again.
+ * dock folds behind it.
  *
  * Presentational: useChapterTimeline measures the page, tracks the reading
  * position and gathers the layers; ChapterView passes them in and scrolls
- * when this emits `jump` with an item index, or `{ index, anchorId }` for a
- * section or subsection from the map (its heading), and `{ pointer }`: a
+ * when this emits `jump` with an item index and `{ pointer }`: a
  * click or tap made the jump, so the focus it moves shows no ring.
  */
 import {
@@ -42,7 +38,6 @@ import {
   defineAsyncComponent,
   nextTick,
   onBeforeUnmount,
-  onErrorCaptured,
   onMounted,
   ref,
   watch,
@@ -61,10 +56,8 @@ import TimelinePreview, {
   sectionName,
 } from "./TimelinePreview.vue";
 
-// Most readers never open the map: its code and styles load on first open.
-const TimelineMap = defineAsyncComponent(() => import("./TimelineMap.vue"));
-// Phones get the SoundCloud-style scrubber instead of the peek and the map
-// (OPENBRAIN-137): loaded the same way, on first open.
+// Phones get the SoundCloud-style scrubber instead of the peek
+// (OPENBRAIN-137): its code loads on first open.
 const TimelineScrubber = defineAsyncComponent(
   () => import("./TimelineScrubber.vue")
 );
@@ -100,7 +93,7 @@ const PEEK_BAR = 52;
 // sizes are the --tl-* tokens in the phone media query below.
 const REST_BAR_PHONE = 16;
 const MIN_BAR_PHONE = 10;
-// The bars' gutters: the % label and the map button live in the right one,
+// The bars' gutters: the % label lives in the right one,
 // so the bars don't move between states.
 const BARS_LEFT = 16;
 const BARS_RIGHT = 64;
@@ -113,7 +106,6 @@ const JUMP_SETTLE_MS = 1500;
 
 const rootEl = ref(null);
 const barsRef = ref(null);
-const mapButton = ref(null);
 
 const finePointer = useMediaQuery("(hover: hover) and (pointer: fine)");
 // A phone-width screen: the whole chapter in one screen width is too fine to
@@ -136,11 +128,9 @@ const hovered = ref(false);
 const keyboardInside = ref(false);
 const cursor = ref(-1);
 const cursorBy = ref(""); // "pointer" | "key"
-const mapOpen = ref(false);
 const announcement = ref("");
 let pointerDownAt = -Infinity;
 let openedAtY = 0;
-let quietFocus = false;
 let openAtPress = false;
 
 const items = computed(() => props.model?.items || []);
@@ -307,13 +297,7 @@ async function closeScrubber() {
 }
 
 function onFocusIn() {
-  // Focus we moved after a collapse (Escape on the map button).
-  if (quietFocus) {
-    quietFocus = false;
-    keyboardInside.value = true;
-    return;
-  }
-  // A click on the map button focuses it too; hover already has that.
+  // Focus from a press: hover already has the peek.
   if (pressedJustNow()) return;
   keyboardInside.value = true;
   open.value = true;
@@ -332,14 +316,7 @@ function onFocusOut(e) {
 function onEscape(e) {
   if (!open.value) return;
   e.preventDefault();
-  const slider = barsRef.value?.$el;
-  const active = document.activeElement;
   collapse();
-  // The map button hides with the peek: keep focus on something visible.
-  if (active !== slider && rootEl.value?.contains(active)) {
-    quietFocus = true;
-    slider?.focus();
-  }
 }
 
 /* ---- Bars ------------------------------------------------------------ */
@@ -407,12 +384,6 @@ function onSliderKeydown(e) {
   announcement.value = summary(cursor.value);
 }
 
-/* ---- Map ------------------------------------------------------------- */
-
-function openMap() {
-  mapOpen.value = true;
-}
-
 // Fold the dock all the way: no peek, no cursor, nothing held open.
 function fold() {
   hovered.value = false;
@@ -420,51 +391,10 @@ function fold() {
   collapse();
 }
 
-// From the keyboard, focus goes back to the map button, which only shows in
-// the peek. A click or tap folds the dock instead: the button hides with the
-// peek, and a peek nobody asked for would sit over the page (with a preview
-// of the bar being read) until the next click. Focus goes to the dock itself
-// (tabindex -1), so it isn't left on <body>: not to the slider, which would
-// take the page's scroll keys and, after a keyboard-opened map, paint its
-// ring. A focus this close to a press doesn't peek.
-async function closeMap({ pointer = false } = {}) {
-  mapOpen.value = false;
-  if (pointer) {
-    fold();
-    pointerDownAt = performance.now();
-    rootEl.value?.focus({ preventScroll: true });
-    return;
-  }
-  open.value = true;
-  keyboardInside.value = true;
-  await nextTick();
-  mapButton.value?.focus();
-}
-
-// The host moves focus to where the jump lands, so nothing comes back here:
-// the dock folds rather than preview the place the reader just left.
-function onMapJump(target, how) {
-  mapOpen.value = false;
-  fold();
-  holdValue();
-  emit("jump", target, how);
-}
-
-// The map's code didn't load (a tab left open across a deploy, or offline):
-// let go of the button rather than leave it pressed with nothing open, and
-// the tap-outside fold off. Vue forgets a failed load, so the next click
-// tries again.
-onErrorCaptured((err, instance) => {
-  if (instance?.$?.type !== TimelineMap) return;
-  mapOpen.value = false;
-  console.warn("[chapter timeline] the chapter map didn't load", err);
-  return false;
-});
-
 /* ---- Touch: fold away on a tap outside or a scroll ------------------- */
 
 function onDocumentPointerDown(e) {
-  if (mapOpen.value || rootEl.value?.contains(e.target)) return;
+  if (rootEl.value?.contains(e.target)) return;
   collapse();
 }
 
@@ -493,7 +423,6 @@ watch(
   (hidden) => {
     if (!hidden) return;
     collapse();
-    mapOpen.value = false;
   }
 );
 
@@ -581,23 +510,6 @@ onBeforeUnmount(() => {
 
     <span class="ctl-percent" aria-hidden="true">{{ percent }}%</span>
 
-    <button
-      ref="mapButton"
-      type="button"
-      class="ctl-map-button"
-      v-show="!phone"
-      :tabindex="open ? 0 : -1"
-      aria-label="Open chapter map"
-      aria-haspopup="dialog"
-      :aria-expanded="mapOpen ? 'true' : 'false'"
-      title="Chapter map"
-      @click="openMap"
-    >
-      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-        <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
-      </svg>
-    </button>
-
     <TimelinePreview
       v-if="previewItem"
       :item="previewItem"
@@ -624,20 +536,6 @@ onBeforeUnmount(() => {
         @close="closeScrubber"
       />
     </Teleport>
-
-    <Teleport to="body">
-      <TimelineMap
-        v-if="mapOpen"
-        :model="model"
-        :position="position"
-        :read-percent="readPercent"
-        :layers="layers"
-        :chapter-title="chapterTitle"
-        :touch="touchUI"
-        @close="closeMap"
-        @jump="onMapJump"
-      />
-    </Teleport>
   </div>
 </template>
 
@@ -645,7 +543,7 @@ onBeforeUnmount(() => {
 /* The played part is the chapter colour; the global accent (magenta) only
    where no chapter ramp is set (helper/chapterTheme sets data-chapter when
    it knows the module's subject). */
-/* Focusable only from script (tabindex -1, after a pointer closes the map). */
+/* Focusable only from script (tabindex -1, after the scrubber closes). */
 .ctl:focus {
   outline: none;
 }
@@ -678,7 +576,7 @@ onBeforeUnmount(() => {
 
 /* Open, its preview card reaches up over the reader sidebar's panel (190),
    which would otherwise hide the card for bars under it. Still under the
-   creator's edit bar (200), the map (250), the nav drawer (300) and the
+   creator's edit bar (200), the nav drawer (300) and the
    lightboxes and toolbars above them. */
 .ctl.is-open {
   z-index: 191;
@@ -743,8 +641,8 @@ onBeforeUnmount(() => {
   outline-offset: 2px;
 }
 
-/* At rest the % sits level with the bars; in the peek it moves up over
-   the map button. */
+/* At rest the % sits level with the bars; in the peek it moves up to the
+   top corner. */
 .ctl-percent {
   position: absolute;
   right: 16px;
@@ -762,51 +660,5 @@ onBeforeUnmount(() => {
   bottom: auto;
   top: 6px;
   color: rgb(var(--color-ink));
-}
-
-.ctl-map-button {
-  position: absolute;
-  right: 10px;
-  bottom: 34px;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 1px solid rgb(var(--color-line));
-  border-radius: var(--radius-control);
-  background: rgb(var(--color-paper));
-  color: rgb(var(--color-ink));
-  cursor: pointer;
-  visibility: hidden;
-  opacity: 0;
-  transition:
-    opacity 140ms ease,
-    border-color 120ms ease,
-    visibility 0s linear 140ms;
-}
-
-.ctl.is-open .ctl-map-button {
-  visibility: visible;
-  opacity: 1;
-  transition:
-    opacity 140ms ease 60ms,
-    border-color 120ms ease;
-}
-
-.ctl-map-button:hover {
-  border-color: rgb(var(--color-ink));
-}
-
-.ctl-map-button:focus-visible {
-  outline: 3px solid rgb(var(--color-accent));
-  outline-offset: 2px;
-}
-
-.ctl-map-button svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.4;
-  stroke-linecap: square;
 }
 </style>

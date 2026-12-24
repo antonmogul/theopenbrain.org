@@ -164,7 +164,7 @@
 }
 
 /* Timeline dialogs own reader input. Keep Feedback out of the phone's
-   scrubber strip and the desktop map, including their keyboard focus order. */
-:root:has(.tls[aria-modal="true"], .ctl-map[aria-modal="true"]) .rv-fab {
+   scrubber strip, including its keyboard focus order. */
+:root:has(.tls[aria-modal="true"]) .rv-fab {
   visibility: hidden;
 }

@@ -107,15 +107,13 @@ describe("TimelineBars", () => {
     expect(wrapper.get(".tl-dot").attributes("d")).toContain("a2.5");
   });
 
-  it("shows the layers expanded: trending caps, your dots and notes", async () => {
+  it("shows the layers expanded: your dots and notes, no line above the bars", async () => {
     const wrapper = await mountBars({
       expanded: true,
       barHeight: 52,
       layers: testLayers(),
     });
-    const caps = wrapper.findAll(".tl-cap");
-    expect(caps).toHaveLength(1);
-    expect(caps[0].attributes("opacity")).toBe("1");
+    expect(wrapper.find(".tl-cap").exists()).toBe(false);
     const dot = wrapper.get(".tl-dot");
     expect(dot.attributes("fill")).toBe(HIGHLIGHT_HEX.green);
     expect(wrapper.get(".tl-note").attributes("d")).toMatch(/M/);

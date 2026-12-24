@@ -4,8 +4,7 @@
  * paragraphs, videos, breaks and the three widgets the reader places in it.
  *
  * The dock is fixed to the bottom of the frame, over a page of the chapter.
- * Hover it (or Tab to it) to peek; the map button opens the full-screen map;
- * a click on a bar moves the story's reading position there. Peek, SignedIn,
+ * Hover it (or Tab to it) to peek; a click on a bar moves the story's reading position there. Peek, SignedIn,
  * Neutral and Phone open it in `play` by focusing the slider, as a keyboard
  * reader would, so the preview card shows the bar being read.
  *
@@ -89,7 +88,7 @@ export default {
     },
     onJump: {
       description:
-        "Emitted with the item index to scroll to, or `{ index, anchorId }` for a section or subsection picked in the map (its heading), then `{ pointer }`: true when a click or tap made the jump (its focus shows no ring).",
+        "Emitted with the item index to scroll to, then `{ pointer }`: true when a click or tap made the jump (its focus shows no ring).",
     },
   },
   render: (args) => ({
